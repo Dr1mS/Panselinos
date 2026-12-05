@@ -405,6 +405,8 @@ void APanPlayerController::TeleportOnFoot(double LatDeg, double LonDeg)
 			false, nullptr, ETeleportType::TeleportPhysics);
 		Walker->PanSetHeading(Heading);
 		Walker->HoldUntilGround();
+		UE_LOG(LogTemp, Display, TEXT("Téléportation à pied vers %.5f, %.5f : écart restant %.1f m"), LatDeg, LonDeg,
+			(Walker->GetActorLocation() - At).Length() / 100.0);
 		return;
 	}
 	ServerSpawnAndPossess(EPanMode::Foot, At, FRotationMatrix::MakeFromXZ(Heading, FPanMoon::UpAt(Georeference, At)).Rotator());

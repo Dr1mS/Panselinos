@@ -313,6 +313,10 @@ void APanCleaningNet::UpdateDisplay(bool bForce)
 		}
 	}
 
+	int32 CleanWindowTexels = 0;
+	for (const uint8 V : WindowTexels) { CleanWindowTexels += V != 0; }
+	UE_LOG(LogPanClean, Verbose, TEXT("Fenêtre du masque : %d tuiles, %d texels propres (révision %u)"), int32(Tiles.size()), CleanWindowTexels, Revision);
+
 	// Envoi au GPU (texture G8 non compressée, sans mips).
 	FUpdateTextureRegion2D* Region = new FUpdateTextureRegion2D(0, 0, 0, 0, kWindowTexels, kWindowTexels);
 	uint8* Copy = static_cast<uint8*>(FMemory::Malloc(WindowTexels.Num()));

@@ -111,5 +111,7 @@ private:
 	bool bWaitingForGround = false;
 	double GroundWait = 0.0;
 	double LastGroundWait = 0.0;
+	/** Diagnostic : position au tick précédent (saut de plus de 1 km journalisé). */
+	FVector LastTickLocation = FVector::ZeroVector;
 	double StableLoad = 0.0;
 };

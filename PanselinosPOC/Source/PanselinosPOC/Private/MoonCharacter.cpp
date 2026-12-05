@@ -129,6 +129,12 @@ void AMoonCharacter::Tick(float DeltaSeconds)
 
 	if (IsLocallyControlled())
 	{
+		if (!LastTickLocation.IsZero() && (GetActorLocation() - LastTickLocation).Length() > 100000.0)
+		{
+			UE_LOG(LogTemp, Display, TEXT("%s : saut de %.0f m (mode %d, attente du sol %d)"), *GetName(),
+				(GetActorLocation() - LastTickLocation).Length() / 100.0, int32(GetCharacterMovement()->MovementMode), bWaitingForGround ? 1 : 0);
+		}
+		LastTickLocation = GetActorLocation();
 		if (bWaitingForGround)
 		{
 			GroundWait += DeltaSeconds;
@@ -143,6 +149,7 @@ void AMoonCharacter::Tick(float DeltaSeconds)
 				const FVector Up = FPanMoon::UpAt(Geo, Ground);
 				SetActorLocation(Ground + Up * (GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 5.0), false, nullptr, ETeleportType::TeleportPhysics);
 				GetCharacterMovement()->SetMovementMode(MOVE_Falling);
+				LastTickLocation = GetActorLocation();
 				bWaitingForGround = false;
 				LastGroundWait = GroundWait;
 			}

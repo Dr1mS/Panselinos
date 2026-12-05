@@ -32,3 +32,5 @@ Thumbs.db
 
 # Données brutes téléchargées (MNT NASA, volumineuses)
 data/
+/build/
+__pycache__/

@@ -658,6 +658,19 @@ PanPatchResult BuildGroundPatch(const PanPatchRequest& Request, const PanHeightS
 	const double NominalCell = Rm * DetMath::kPi / double(int64_t(2) << P.featureLevel);
 	const double Slack = 10.0; // écart max entre position approchée et exacte (m), large
 
+	// PROPOSITION E0-8 : disques d'exclusion (objets patrimoniaux).
+	const double RimBoundFactor = 0.5 * ReachFactorBound;
+	auto Excluded = [&](const Vec3d& Dir, double ReachM) -> bool
+	{
+		for (const PanExclusionDisc& E : P.exclusions)
+		{
+			const double DX = Dir.X - E.dir[0], DY = Dir.Y - E.dir[1], DZ = Dir.Z - E.dir[2];
+			const double R = E.radiusM + ReachM;
+			if ((DX * DX + DY * DY + DZ * DZ) * Rm * Rm < R * R) return true;
+		}
+		return false;
+	};
+
 	// Cellules de semis qui peuvent toucher le patch : échantillonnage dense
 	// d'une zone élargie (marge d'influence + une cellule et demie).
 	std::vector<uint64_t> FeatureCells;
@@ -762,6 +775,7 @@ PanPatchResult BuildGroundPatch(const PanPatchRequest& Request, const PanHeightS
 				const Vec3d Dir = { Dir3[0], Dir3[1], Dir3[2] };
 				double AX, AY;
 				if (!ApproxPlane(Dir, AX, AY) || !BoxTouchesPatch(AX, AY, ReachBound + Slack)) continue;
+				if (!P.exclusions.empty() && Excluded(Dir, RimBoundFactor * R)) continue;
 				++Candidates;
 				CraterCand C;
 				C.Dir = Dir;
@@ -969,6 +983,7 @@ PanPatchResult BuildGroundPatch(const PanPatchRequest& Request, const PanHeightS
 		{
 			double AX, AY;
 			if (!ApproxPlane(Dir, AX, AY) || !BoxTouchesPatch(AX, AY, Slack)) return;
+			if (!P.exclusions.empty() && Excluded(Dir, RadiusM)) return;
 			double X, Y, Z;
 			ExactPlanePos(Dir, X, Y, Z);
 			if (X < PatchX0 || X > PatchX1 || Y < PatchY0 || Y > PatchY1) return;

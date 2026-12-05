@@ -7,6 +7,8 @@ public class PanselinosPOC : ModuleRules
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 		// Les bancs ont des constantes en espace de noms anonyme : pas de fichiers « unity » groupés.
 		bUseUnity = false;
+		// Télémétrie (lot E0-11) : comptage des touches par un préprocesseur d'entrée Slate.
+		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });
 
 		PublicDependencyModuleNames.AddRange(new string[]
 		{

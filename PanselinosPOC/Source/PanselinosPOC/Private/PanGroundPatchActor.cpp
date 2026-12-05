@@ -17,6 +17,8 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "PanDem.h"
+#include "Heritage/PanHeritageCatalog.h"
+#include "Heritage/PanHeritageGround.h"
 #include "PanMoon.h"
 #include "Misc/Paths.h"
 #include "ProceduralMeshComponent.h"
@@ -217,6 +219,30 @@ void APanGroundPatchActor::Tick(float DeltaSeconds)
 	UpdateMaterialParameters();
 }
 
+namespace
+{
+	/** Réglages du sol, avec les disques d'exclusion des objets patrimoniaux (lot E0-8,
+	 *  façon B) : aucun cratère ni bloc procédural sous un objet. Même liste sur chaque PC. */
+	const PanGround::PanGroundParams& GroundParams()
+	{
+		static const PanGround::PanGroundParams Params = []
+		{
+			PanGround::PanGroundParams P;
+			for (const Pan::Heritage::ExclusionDisc& D : Pan::Heritage::MakeExclusionDiscs(Pan::Heritage::HeritageCatalog::LoadBuiltIn()))
+			{
+				PanGround::PanExclusionDisc E;
+				E.dir[0] = D.Dir[0];
+				E.dir[1] = D.Dir[1];
+				E.dir[2] = D.Dir[2];
+				E.radiusM = D.RadiusM;
+				P.exclusions.push_back(E);
+			}
+			return P;
+		}();
+		return Params;
+	}
+}
+
 void APanGroundPatchActor::StartBuild(const FVector& PawnLocation)
 {
 	const double T0 = FPlatformTime::Seconds();
@@ -337,7 +363,7 @@ void APanGroundPatchActor::StartBuild(const FVector& PawnLocation)
 		{
 			ParallelFor(Num, [&Body](int32 Index) { Body(Index); });
 		};
-		Pending->Result = PanGround::BuildGroundPatch(Request, Sampler, PanGround::PanGroundParams(), UEParallelFor);
+		Pending->Result = PanGround::BuildGroundPatch(Request, Sampler, GroundParams(), UEParallelFor);
 		return Pending;
 	});
 }

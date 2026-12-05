@@ -120,6 +120,15 @@ namespace PanGround
 		PanPatchStats stats;
 	};
 
+	/** Disque où aucun cratère (rempart compris) ni bloc procédural ne doit
+	 *  toucher (PROPOSITION du lot E0-8 : objets patrimoniaux). dir : direction
+	 *  unitaire lune-fixe du centre ; radiusM : rayon sur la sphère. */
+	struct PanExclusionDisc
+	{
+		double dir[3] = { 1.0, 0.0, 0.0 };
+		double radiusM = 0.0;
+	};
+
 	/** Réglages. Les valeurs par défaut sont des PROPOSITIONS (voir README).
 	 *  Tous les joueurs d'une partie doivent utiliser les mêmes. */
 	struct PanGroundParams
@@ -174,6 +183,11 @@ namespace PanGround
 		double blockyCraterMaxDegradation = 0.15;
 		double ejectaBlocksAt10m = 12.0;  // nb de blocs pour D = 10 m (x (D/10)^2)
 		double ejectaMaxRangeRadii = 3.0;
+
+		// PROPOSITION E0-8 : disques d'exclusion (vide = comportement et hash inchangés).
+		// Un cratère dont le rempart borné, ou un bloc dont le disque, touche un disque
+		// n'est pas posé ; les tirages aléatoires restent dans le même ordre.
+		std::vector<PanExclusionDisc> exclusions;
 	};
 
 	/** Génère un patch. Thread-safe (aucun état global). */
