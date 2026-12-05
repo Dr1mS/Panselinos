@@ -122,8 +122,8 @@ def variant_fetch(field, u, v, kk):
     su = -1.0 if sym & 2 else 1.0
     sv = -1.0 if sym & 4 else 1.0
     tu, tv = (su * v, sv * u) if sym & 1 else (su * u, sv * v)
-    pick = rhash(kk, 211.0)
-    s = 0.7071 if pick < 0.3333 else (1.0 if pick < 0.6667 else 1.4142)
+    pick = math.floor(rhash(kk, 211.0) * 5.0)
+    s = (0.625, 0.75, 1.0, 1.25, 1.5)[int(pick)]
     return bilinear(field, tu * s + rhash(kk, 17.0), tv * s + rhash(kk, 59.0)) / s
 
 
