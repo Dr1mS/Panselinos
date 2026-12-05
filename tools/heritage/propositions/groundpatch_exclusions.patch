@@ -1,0 +1,68 @@
+--- a/PanselinosPOC/Source/PanselinosPOC/Public/GroundPatch/PanGroundPatch.h
++++ b/PanselinosPOC/Source/PanselinosPOC/Public/GroundPatch/PanGroundPatch.h
+@@ -120,6 +120,15 @@
+ 		PanPatchStats stats;
+ 	};
+ 
++	/** Disque où aucun cratère (rempart compris) ni bloc procédural ne doit
++	 *  toucher (PROPOSITION du lot E0-8 : objets patrimoniaux). dir : direction
++	 *  unitaire lune-fixe du centre ; radiusM : rayon sur la sphère. */
++	struct PanExclusionDisc
++	{
++		double dir[3] = { 1.0, 0.0, 0.0 };
++		double radiusM = 0.0;
++	};
++
+ 	/** Réglages. Les valeurs par défaut sont des PROPOSITIONS (voir README).
+ 	 *  Tous les joueurs d'une partie doivent utiliser les mêmes. */
+ 	struct PanGroundParams
+@@ -174,6 +183,11 @@
+ 		double blockyCraterMaxDegradation = 0.15;
+ 		double ejectaBlocksAt10m = 12.0;  // nb de blocs pour D = 10 m (x (D/10)^2)
+ 		double ejectaMaxRangeRadii = 3.0;
++
++		// PROPOSITION E0-8 : disques d'exclusion (vide = comportement et hash inchangés).
++		// Un cratère dont le rempart borné, ou un bloc dont le disque, touche un disque
++		// n'est pas posé ; les tirages aléatoires restent dans le même ordre.
++		std::vector<PanExclusionDisc> exclusions;
+ 	};
+ 
+ 	/** Génère un patch. Thread-safe (aucun état global). */
+--- a/PanselinosPOC/Source/PanselinosPOC/Private/GroundPatch/PanGroundPatch.cpp
++++ b/PanselinosPOC/Source/PanselinosPOC/Private/GroundPatch/PanGroundPatch.cpp
+@@ -658,6 +658,19 @@
+ 	const double NominalCell = Rm * DetMath::kPi / double(int64_t(2) << P.featureLevel);
+ 	const double Slack = 10.0; // écart max entre position approchée et exacte (m), large
+ 
++	// PROPOSITION E0-8 : disques d'exclusion (objets patrimoniaux).
++	const double RimBoundFactor = 0.5 * ReachFactorBound;
++	auto Excluded = [&](const Vec3d& Dir, double ReachM) -> bool
++	{
++		for (const PanExclusionDisc& E : P.exclusions)
++		{
++			const double DX = Dir.X - E.dir[0], DY = Dir.Y - E.dir[1], DZ = Dir.Z - E.dir[2];
++			const double R = E.radiusM + ReachM;
++			if ((DX * DX + DY * DY + DZ * DZ) * Rm * Rm < R * R) return true;
++		}
++		return false;
++	};
++
+ 	// Cellules de semis qui peuvent toucher le patch : échantillonnage dense
+ 	// d'une zone élargie (marge d'influence + une cellule et demie).
+ 	std::vector<uint64_t> FeatureCells;
+@@ -762,6 +775,7 @@
+ 				const Vec3d Dir = { Dir3[0], Dir3[1], Dir3[2] };
+ 				double AX, AY;
+ 				if (!ApproxPlane(Dir, AX, AY) || !BoxTouchesPatch(AX, AY, ReachBound + Slack)) continue;
++				if (!P.exclusions.empty() && Excluded(Dir, RimBoundFactor * R)) continue;
+ 				++Candidates;
+ 				CraterCand C;
+ 				C.Dir = Dir;
+@@ -969,6 +983,7 @@
+ 		{
+ 			double AX, AY;
+ 			if (!ApproxPlane(Dir, AX, AY) || !BoxTouchesPatch(AX, AY, Slack)) return;
++			if (!P.exclusions.empty() && Excluded(Dir, RadiusM)) return;
+ 			double X, Y, Z;
+ 			ExactPlanePos(Dir, X, Y, Z);
+ 			if (X < PatchX0 || X > PatchX1 || Y < PatchY0 || Y > PatchY1) return;

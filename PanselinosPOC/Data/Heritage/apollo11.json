@@ -1,0 +1,247 @@
+{
+  "_": "Base Tranquillité (Apollo 11), lot E0-8. Source unique des données patrimoniales de la slice de l'ère 0. Après chaque modification : python -I tools/heritage/make_heritage_data.py (régénère Private/Heritage/PanHeritageData.inl), puis les tests de tools/heritage/. Lecture du fichier : tools/heritage/README.md. Les propriétés qui commencent par « _ » sont des commentaires.",
+  "format_version": 1,
+  "contracts_version": 1,
+  "_conventions": "Positions : soit « lat_lon » (degrés, repère Mean Earth / IAU Moon 2000, hauteur en m au-dessus de la sphère de 1 737,4 km), soit « offset » (mètres vers l'est et vers le nord dans le plan tangent de l'objet « from »), soit « patins_lm » (repère photogrammétrique de l'ALSJ : origine au patin nord +Y, X vers l'ouest, Y vers le sud, en m ; converti par le générateur avec un écart patin-centre de 4,7 m et un repère supposé aligné nord-sud [H], d'où ±5° d'incertitude de cap). uncertainty_m : rayon d'incertitude horizontale à 1 sigma environ. estimated = vrai dès que uncertainty_m > 3 m ou que la position vient d'une description verbale (GDD §2.3 : « position estimée »).",
+
+  "sources": [
+    {
+      "id": "lroc2016",
+      "citation": "Wagner R.V., Nelson D.M., Plescia J.B., Robinson M.S., Speyerer E.J., Mazarico E. (2017), Coordinates of anthropogenic features on the Moon, Icarus 283, 92-103, doi:10.1016/j.icarus.2016.05.011 ; table « 2016 LROC Coordinates of Human Features » (LROC, ASU) : Apollo 11 LM 0,67416 N 23,47314 E, -1926 m, ±0,3 m ; Apollo 11 PSE 0,67322 N 23,47315 E, -1928 m, ±0,4 m (repère Mean Earth, élévations GLD100).",
+      "url": "https://lroc.im-ldi.com/data/support/downloads/2016_LROC_Coordinates_of_Human_Features.pdf",
+      "consulted": "2026-12-05"
+    },
+    {
+      "id": "davies1987",
+      "citation": "Davies M.E. et al. (1987), J. Geophys. Res. 92, 14177-14184, repris par l'Apollo Lunar Surface Journal (« Landing Site Coordinates ») et le NSSDC : Apollo 11 LM 0,67409 N 23,47298 E ; LRRR 0,67337 N 23,47293 E (repère IAU Mean Earth / Polar Axis). Seul l'écart LRRR - LM est utilisé ici, appliqué à la position LROC du LM.",
+      "url": "https://apollojournals.org/alsj/alsjcoords.html",
+      "consulted": "2026-12-05"
+    },
+    {
+      "id": "ilrs",
+      "citation": "International Laser Ranging Service, fiche Apollo 11 : réflecteur à 0,6734 N 23,473 E ; Wikipédia (List of retroreflectors on the Moon) : 0,6734 N 23,4731 E. Sert de contrôle (arrondis à 1e-4 degré, soit ±1,5 m).",
+      "url": "https://ilrs.gsfc.nasa.gov/missions/satellite_missions/current_missions/ap11_general.html",
+      "consulted": "2026-12-05"
+    },
+    {
+      "id": "alsj_clsout",
+      "citation": "Jones E.M., Apollo 11 Lunar Surface Journal, « EASEP Deployment and Closeout » : « the LRRR is 60 feet (18 meters) from the center of the minus-Y (southern) foot pad » ; la caméra stéréo de proximité (ALSCC) « left upright on a boulder about 2 [à 3] meters northeast of the LRRR » ; le paquet commémoratif lancé depuis le LM « falls to Neil's right », au pied de l'échelle.",
+      "url": "https://apollojournals.org/alsj/a11/a11.clsout.html",
+      "consulted": "2026-12-05"
+    },
+    {
+      "id": "alsj_photogrammetry",
+      "citation": "Pustynski V.-V. et Jones E.M., « Apollo 11 Photogrammetry » et « Pan Camera Station Locations » (ALSJ, révision 2012-2013) : repère d'origine le patin nord, X vers le patin ouest (+Z), Y vers le patin sud ; Pan 1 (pied de l'échelle) 5,71 / 3,95 m ; Pan 5 (bord de Little West) moyenne -51,9 / 25,8 m (écart-type 0,47 / 0,60 m) ; le bloc f est « 31 m from the center of the LM and only 10 m west of the TV camera ».",
+      "url": "https://apollojournals.org/alsj/a11/a11Photogrammetry.html",
+      "consulted": "2026-12-05"
+    },
+    {
+      "id": "sp214",
+      "citation": "NASA SP-214, Apollo 11 Preliminary Science Report (1969) : cratère de 33 m de diamètre (Little West) à environ 60 m à l'est du LM, point le plus lointain atteint (Armstrong) ; « The television camera can be seen beyond and to the right of the SWC » (fig. 1-29) ; drapeau et expériences « immediately outside the window » vus de la cabine.",
+      "url": "https://www.lpi.usra.edu/lunar/documents/NASA-SP-214.pdf",
+      "consulted": "2026-12-05"
+    },
+    {
+      "id": "usgs_transcript",
+      "citation": "Schleicher D. (éd.), Geologic Transcript from Apollo 11 Mission, USGS Interagency Report Astrogeology 20 (1969) : position du sismomètre « about in the nine or nine-thirty position » (horloge du LM, 12 h = +Z vers l'ouest, 9 h = sud) ; panorama « at the LM seven-thirty position at about 60 feet » (Pan 4, sud-est, cohérent avec le repère des patins).",
+      "url": "https://pubs.usgs.gov/of/1970/0287/report.pdf",
+      "consulted": "2026-12-05"
+    },
+    {
+      "id": "nasa2011",
+      "citation": "NASA (2011, rév. A), NASA's Recommendations to Space-Faring Entities: How to Protect and Preserve the Historic and Scientific Value of U.S. Government Lunar Artifacts, §A3-2 et figure 4 : « Apollo 11 AB [Artifact Boundary] extends 75 m from the LM descent stage ».",
+      "url": "https://www.nasa.gov/pdf/617743main_NASA-USG_LUNAR_HISTORIC_SITES_RevA-508.pdf",
+      "consulted": "2026-12-05"
+    },
+    {
+      "id": "lroc_m175124932",
+      "citation": "LROC, « A Stark Beauty All Its Own » (M. Robinson, 7 mars 2012), image NAC M175124932R prise à 24 km : traces autour du LM, du LRRR et du PSEP, couvercle largué du LRRR visible, une trace mène à Little West « around 50 meters to the east of the LM ».",
+      "url": "https://lroc.im-ldi.com/posts/484",
+      "consulted": "2026-12-05"
+    },
+    {
+      "id": "gdd",
+      "citation": "GDD Pansélinos v0.10, §2.3 (objets à placer : étage de descente, drapeau couché, sismomètre, rétroréflecteur, disque, sacs, traces ; drapeau renversé au décollage ; sac à vomi, deux collecteurs d'urine et un « defecation collection device » d'après le Catalogue of Manmade Material on the Moon de la NASA) et §6 (aucun gag dans un rayon de 50 m).",
+      "url": "Pansélinos _ Game Design Document v0.9.md",
+      "consulted": "2026-12-05"
+    },
+    {
+      "id": "lm_specs",
+      "citation": "Dimensions du LM : train d'atterrissage déployé de 9,4 m (31 ft) de diagonale entre patins, étage de descente d'environ 4,2 m de côté et 3,2 m de haut ; drapeau de 3 × 5 pieds (0,9 × 1,5 m) ; LRRR de 46 × 46 cm (NASA, Apollo News Reference et SP-214).",
+      "url": "https://www.lpi.usra.edu/lunar/documents/NASA-SP-214.pdf",
+      "consulted": "2026-12-05"
+    }
+  ],
+
+  "sites": [
+    {
+      "key": "base_tranquillite",
+      "name_key": "patrimoine.base_tranquillite.nom",
+      "codex_key": "codex.base_tranquillite",
+      "center_object": "etage_descente",
+      "quiet_radius_m": 125.0,
+      "_quiet_radius_m": "Proposition : 50 m (GDD §6) au-delà du périmètre de 75 m, soit 125 m du centre.",
+      "scan_range_m": 150.0,
+      "_scan_range_m": "Proposition : on scanne depuis l'extérieur du périmètre ; l'objet le plus éloigné du bord opposé (traces de Little West) est à ~131 m.",
+      "zones": [
+        {
+          "key": "zone_apollo11_artefacts",
+          "shape": "circle",
+          "radius_m": 75.0,
+          "sources": ["nasa2011"],
+          "_": "Limite des artefacts recommandée par la NASA : 75 m autour de l'étage de descente. Les outils s'y coupent (E0-1) ; tous les objets et toutes les traces connues sont dedans."
+        }
+      ],
+      "treated_area_cm2": 176714587,
+      "_treated_area_cm2": "Aire de la zone (pi × 75² m² = 17 671,46 m²) en cm², arrondie. Comptée comme surface traitée au premier scan accepté sur le site (Proposition, GDD §2.3)."
+    }
+  ],
+
+  "objects": [
+    {
+      "key": "etage_descente",
+      "site": "base_tranquillite",
+      "position": { "lat_lon": { "lat_deg": 0.67416, "lon_deg": 23.47314, "height_m": -1926.0 } },
+      "uncertainty_m": 0.3,
+      "estimated": false,
+      "sources": ["lroc2016", "lm_specs"],
+      "footprint_radius_m": 5.2,
+      "scannable": true,
+      "model": "nasa3d_apollo_lunar_module",
+      "placeholder": [
+        { "shape": "box", "size_m": [4.2, 4.2, 1.7], "offset_m": [0.0, 0.0, 1.5], "yaw_deg": 45.0 },
+        { "shape": "cylinder", "size_m": [0.9, 0.9, 0.1], "offset_m": [-4.7, 0.0, 0.0], "yaw_deg": 0.0 },
+        { "shape": "cylinder", "size_m": [0.9, 0.9, 0.1], "offset_m": [4.7, 0.0, 0.0], "yaw_deg": 0.0 },
+        { "shape": "cylinder", "size_m": [0.9, 0.9, 0.1], "offset_m": [0.0, 4.7, 0.0], "yaw_deg": 0.0 },
+        { "shape": "cylinder", "size_m": [0.9, 0.9, 0.1], "offset_m": [0.0, -4.7, 0.0], "yaw_deg": 0.0 }
+      ],
+      "_": "Seul l'étage de descente reste (l'étage de remontée est reparti). Patins : +Z (échelle) à l'ouest, +Y au nord. Rayon d'emprise : patins à 4,7 m + 0,5 m."
+    },
+    {
+      "key": "sismometre",
+      "site": "base_tranquillite",
+      "position": { "lat_lon": { "lat_deg": 0.67322, "lon_deg": 23.47315, "height_m": -1928.0 } },
+      "uncertainty_m": 0.4,
+      "estimated": false,
+      "sources": ["lroc2016", "usgs_transcript"],
+      "footprint_radius_m": 1.5,
+      "scannable": true,
+      "model": null,
+      "placeholder": [
+        { "shape": "box", "size_m": [0.6, 0.6, 0.6], "offset_m": [0.0, 0.0, 0.3], "yaw_deg": 0.0 },
+        { "shape": "box", "size_m": [0.9, 0.6, 0.02], "offset_m": [-0.8, 0.0, 0.4], "yaw_deg": 0.0 },
+        { "shape": "box", "size_m": [0.9, 0.6, 0.02], "offset_m": [0.8, 0.0, 0.4], "yaw_deg": 0.0 }
+      ],
+      "_": "Expérience sismique passive (PSEP) et ses deux panneaux solaires, à ~28,5 m au sud du centre du LM."
+    },
+    {
+      "key": "retroreflecteur",
+      "site": "base_tranquillite",
+      "position": { "offset": { "from": "etage_descente", "east_m": -1.51, "north_m": -21.81 } },
+      "uncertainty_m": 2.0,
+      "estimated": false,
+      "sources": ["davies1987", "ilrs", "alsj_clsout"],
+      "footprint_radius_m": 0.8,
+      "scannable": true,
+      "model": null,
+      "placeholder": [
+        { "shape": "box", "size_m": [0.46, 0.46, 0.3], "offset_m": [0.0, 0.0, 0.25], "yaw_deg": 0.0 }
+      ],
+      "_": "LRRR, toujours utilisé pour la télémétrie laser. Écart Davies 1987 (LRRR - LM) = -21,81 m nord, -1,51 m est ; contrôles : ALSJ (18 m du patin sud, soit ~22,7 m du centre) et ILRS (0,6734 N 23,4731 E, à ~1,5 m près)."
+    },
+    {
+      "key": "camera_stereo_alscc",
+      "site": "base_tranquillite",
+      "position": { "offset": { "from": "retroreflecteur", "east_m": 1.8, "north_m": 1.8 } },
+      "uncertainty_m": 2.0,
+      "estimated": true,
+      "sources": ["alsj_clsout"],
+      "footprint_radius_m": 0.5,
+      "scannable": true,
+      "model": null,
+      "placeholder": [
+        { "shape": "box", "size_m": [0.3, 0.3, 0.45], "offset_m": [0.0, 0.0, 0.45], "yaw_deg": 0.0 },
+        { "shape": "sphere", "size_m": [0.5, 0.5, 0.3], "offset_m": [0.0, 0.0, 0.1], "yaw_deg": 0.0 }
+      ],
+      "_": "Apollo Lunar Surface Closeup Camera, laissée debout sur un bloc « à 2 ou 3 m au nord-est du LRRR » (description verbale, d'où « position estimée »). Le magasin de film est revenu sur Terre."
+    },
+    {
+      "key": "drapeau",
+      "site": "base_tranquillite",
+      "position": { "offset": { "from": "etage_descente", "east_m": -7.0, "north_m": 5.0 } },
+      "uncertainty_m": 5.0,
+      "estimated": true,
+      "sources": ["gdd", "sp214", "alsj_photogrammetry", "lm_specs"],
+      "footprint_radius_m": 1.6,
+      "scannable": true,
+      "model": null,
+      "placeholder": [
+        { "shape": "box", "size_m": [1.5, 0.9, 0.02], "offset_m": [0.0, 0.0, 0.02], "yaw_deg": -35.0 },
+        { "shape": "cylinder", "size_m": [0.03, 0.03, 2.4], "offset_m": [0.0, 0.0, 0.03], "yaw_deg": -35.0, "lying": true }
+      ],
+      "_": "Drapeau couché par le souffle du moteur de remontée (GDD §2.3). Position estimée : à l'ouest-nord-ouest, devant les hublots (+Z) et entre la caméra TV et le LM sur les images TV (SP-214, ALSJ). Cartes de 1969 et 1978 non lisibles depuis le cloud : à recaler au PC (voir README)."
+    },
+    {
+      "key": "camera_tv",
+      "site": "base_tranquillite",
+      "position": { "offset": { "from": "etage_descente", "east_m": -13.0, "north_m": 17.0 } },
+      "uncertainty_m": 6.0,
+      "estimated": true,
+      "sources": ["alsj_photogrammetry", "sp214"],
+      "footprint_radius_m": 0.9,
+      "scannable": true,
+      "model": null,
+      "placeholder": [
+        { "shape": "cylinder", "size_m": [0.08, 0.08, 1.3], "offset_m": [0.0, 0.0, 0.65], "yaw_deg": 0.0 },
+        { "shape": "box", "size_m": [0.27, 0.43, 0.17], "offset_m": [0.0, 0.0, 1.4], "yaw_deg": 0.0 }
+      ],
+      "_": "Caméra de télévision noir et blanc sur trépied, au nord-ouest. Contrainte de l'ALSJ : le bloc f est à 31 m du centre du LM et à 10 m à l'ouest de la caméra, d'où ~21 m du LM. Direction estimée."
+    },
+    {
+      "key": "disque_commemoratif",
+      "site": "base_tranquillite",
+      "position": { "patins_lm": { "x_west_m": 6.2, "y_south_m": 4.7 } },
+      "uncertainty_m": 2.0,
+      "estimated": true,
+      "sources": ["gdd", "alsj_clsout", "alsj_photogrammetry"],
+      "footprint_radius_m": 0.4,
+      "scannable": true,
+      "model": null,
+      "placeholder": [
+        { "shape": "box", "size_m": [0.2, 0.12, 0.03], "offset_m": [0.0, 0.0, 0.02], "yaw_deg": 20.0 }
+      ],
+      "_": "Paquet commémoratif : disque de silicium aux messages de 73 pays (GDD §2.3), écusson d'Apollo 1, médailles soviétiques, rameau d'olivier. Tombé au pied de l'échelle (patin +Z), à côté de la station Pan 1 (5,71 / 3,95 m) ; placé à 1,5 m à l'ouest du patin."
+    },
+    {
+      "key": "sacs_largues",
+      "site": "base_tranquillite",
+      "position": { "patins_lm": { "x_west_m": 8.5, "y_south_m": 3.0 } },
+      "uncertainty_m": 4.0,
+      "estimated": true,
+      "sources": ["gdd"],
+      "footprint_radius_m": 2.0,
+      "scannable": true,
+      "model": null,
+      "placeholder": [
+        { "shape": "sphere", "size_m": [0.5, 0.4, 0.3], "offset_m": [0.0, 0.0, 0.15], "yaw_deg": 0.0 },
+        { "shape": "sphere", "size_m": [0.4, 0.4, 0.25], "offset_m": [0.9, 0.5, 0.12], "yaw_deg": 0.0 },
+        { "shape": "box", "size_m": [0.6, 0.3, 0.8], "offset_m": [-0.8, -0.6, 0.15], "yaw_deg": 60.0, "lying": true },
+        { "shape": "box", "size_m": [0.6, 0.3, 0.8], "offset_m": [-0.2, 1.1, 0.15], "yaw_deg": -15.0, "lying": true }
+      ],
+      "_": "Sacs (sac à vomi, collecteurs d'urine, « defecation collection device » : GDD §2.3) et sacs à dos PLSS jetés par l'écoutille avant le décollage, devant le porche (+Z, ouest). Patrimoine intouchable dans la slice (réponse par défaut validée le 2026-12-05). Position estimée."
+    },
+    {
+      "key": "traces_little_west",
+      "site": "base_tranquillite",
+      "position": { "patins_lm": { "x_west_m": -51.9, "y_south_m": 25.8 } },
+      "uncertainty_m": 7.0,
+      "estimated": true,
+      "sources": ["alsj_photogrammetry", "sp214", "lroc_m175124932"],
+      "footprint_radius_m": 3.0,
+      "scannable": true,
+      "model": null,
+      "placeholder": [],
+      "_": "Traces de pas de Neil Armstrong au bord ouest du cratère Little West (33 m de diamètre), point le plus lointain de la sortie. Station Pan 5 de l'ALSJ (8 photos, écart-type 0,5 m) ; incertitude dominée par le cap du repère des patins [H] et un biais de ~6 m noté par l'ALSJ pour Pan 5. Aucun objet : on scanne les traces, qui restent dans le masque de surface."
+    }
+  ]
+}
