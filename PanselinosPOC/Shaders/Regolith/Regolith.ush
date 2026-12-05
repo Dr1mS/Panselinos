@@ -1,0 +1,373 @@
+// Pansélinos : matériau de régolithe lunaire (lot A, étape 1 de l'étude « sol beau à hauteur de joueur »).
+//
+// À inclure depuis un nœud Custom du matériau des tuiles Cesium :
+//   Include File Paths : /Project/Regolith/Regolith.ush
+// (UE associe /Project au dossier PanselinosPOC/Shaders s'il existe au lancement de l'éditeur.)
+// Le branchement complet (entrées, MPC_Lune, import des textures) est décrit dans
+// tools/regolith/README.md.
+//
+// Ce que fait ce fichier :
+//   - détail procédural tuilable en trois couches mélangées selon la distance :
+//       grain  (texture « grain », période 0,5 m)   : 0 à ~12 m
+//       relief (texture « relief », période 8 m)    : 0 à ~150 m
+//       macro  (texture « relief » reprise à 64 m)   : ~5 m à ~1,5 km
+//     projection biplanaire sur les axes du monde (marche aux antipodes et au pôle),
+//     coordonnées déjà ramenées dans [0, 1) par le graphe (Frac sur la position LWC),
+//     donc aucune perte de précision à 1 737 km de l'origine ;
+//   - albédo : mers / hautes terres, curseur d'accentuation des couleurs (0 = réel),
+//     éjectas des cratères frais plus clairs, sol nettoyé plus sombre (propre/sale renforcé) ;
+//   - photométrie lunaire appliquée à BaseColor (donc soumise aux ombres) :
+//       lunaire-Lambert de McEwen (Lommel-Seeliger pondéré selon l'angle de phase),
+//       surcroît d'opposition (masquage des ombres, Hapke) : ~+40 % entre 4° et 0° de phase ;
+//   - ombres légèrement débouchées : petit émissif proportionnel à l'albédo et au soleil.
+//
+// Conventions :
+//   - SunDirection : vecteur unitaire de la surface VERS le soleil, repère monde UE
+//     (= -ForwardVector de la DirectionalLight). Inverser le signe inverse l'opposition.
+//   - CameraVector : vecteur unitaire de la surface vers la caméra (nœud CameraVector).
+//   - Normale de sortie en repère MONDE : décocher « Tangent Space Normal » sur le matériau.
+//   - Textures normales en convention DirectX (vert = Y-), importées en Normalmap (BC5).
+//
+// Tout ce qui n'est pas dans le GDD v0.9 (valeurs par défaut, plages de distance, teintes)
+// est une PROPOSITION à régler sur captures, face aux photos Apollo.
+
+// Garde d'inclusion classique (#pragma once n'est pas compris par tous les compilateurs) :
+// l'include est réinjecté pour chaque nœud Custom qui le liste.
+#ifndef PANSELINOS_REGOLITH_USH
+#define PANSELINOS_REGOLITH_USH
+
+// ---------------------------------------------------------------------------
+// Paramètres
+// ---------------------------------------------------------------------------
+
+struct FRegolithParams
+{
+	// Albédo régional (linéaire) et teintes. MareFactor : 1 = mer, 0 = hautes terres.
+	float MareAlbedo;
+	float HighlandAlbedo;
+	float MareFactor;
+	float3 MareTint;
+	float3 HighlandTint;
+	// Curseur du créateur : 0 = réel, 1 = couleurs et contraste mers/hautes terres accentués.
+	float ColorAccent;
+	// Poids de la couleur venue de Cesium (imagerie), 0 = albédo régional seul.
+	float CesiumColorWeight;
+
+	// Détail.
+	float NormalStrength;
+	float FreshBrighten;     // éclaircissement des éjectas de cratères frais (+25 % par défaut)
+	float MacroAlbedoWeight; // poids de la couche macro (64 m) sur l'albédo
+	float BiplanarSharpness; // 1 = transition douce entre plans, plus = plus nette
+	float2 GrainFade;        // m : début, fin du fondu de la couche grain
+	float2 ReliefFade;       // m : début, fin du fondu de la couche relief
+	float4 MacroFade;        // m : apparition (x -> y), disparition (z -> w) de la couche macro
+
+	// Photométrie.
+	float LunarLambertWeight; // 1 = McEwen (lune réelle), 0 = Lambert standard d'UE
+	float MaxPhotometricBoost;
+	float OppositionAmplitude; // B0 de Hapke
+	float OppositionWidth;     // h de Hapke (largeur angulaire du pic)
+
+	// Propre / sale. CleanMask : 0 = sale (poussière intacte), 1 = nettoyé.
+	float CleanMask;
+	float CleanDarken;          // fraction d'albédo perdue sur le sol nettoyé
+	float CleanOppositionLoss;  // fraction de l'opposition perdue (la structure en « château de fées » est détruite)
+	float CleanRoughness;
+
+	// Matière.
+	float Roughness;
+	float Specular;
+
+	// Ombres débouchées : émissif = albédo x ShadowFill x SunIlluminance / pi.
+	float ShadowFill;
+	float SunIlluminance; // lux, comme l'intensité de la DirectionalLight
+};
+
+FRegolithParams RegolithDefaultParams()
+{
+	FRegolithParams P;
+	P.MareAlbedo = 0.10;
+	P.HighlandAlbedo = 0.17;
+	P.MareFactor = 1.0;
+	P.MareTint = float3(0.97, 0.99, 1.04);
+	P.HighlandTint = float3(1.03, 1.00, 0.96);
+	P.ColorAccent = 0.0;
+	P.CesiumColorWeight = 0.0;
+
+	P.NormalStrength = 1.0;
+	P.FreshBrighten = 0.25;
+	P.MacroAlbedoWeight = 0.7;
+	P.BiplanarSharpness = 2.0;
+	P.GrainFade = float2(4.0, 12.0);
+	P.ReliefFade = float2(40.0, 150.0);
+	P.MacroFade = float4(5.0, 20.0, 400.0, 1500.0);
+
+	P.LunarLambertWeight = 1.0;
+	P.MaxPhotometricBoost = 3.0;
+	P.OppositionAmplitude = 0.85;
+	P.OppositionWidth = 0.02;
+
+	P.CleanMask = 0.0;
+	P.CleanDarken = 0.35;
+	P.CleanOppositionLoss = 0.8;
+	P.CleanRoughness = 0.85;
+
+	P.Roughness = 1.0;
+	P.Specular = 0.2;
+
+	P.ShadowFill = 0.02;
+	P.SunIlluminance = 10.0;
+	return P;
+}
+
+// Canal R des textures « pack » : albédo relatif = bias + scale x R (voir make_textures.py).
+static const float RegolithPackAlbedoBias = 0.5;
+static const float RegolithPackAlbedoScale = 1.5;
+
+// ---------------------------------------------------------------------------
+// Échantillonnage biplanaire
+// ---------------------------------------------------------------------------
+
+struct FRegolithLayer
+{
+	float3 Slope;  // pente du relief en repère monde (= -gradient de hauteur), à projeter sur le plan tangent
+	float Albedo;  // albédo relatif (moyenne 1)
+	float Mask;    // fraîcheur des cratères (0..1)
+	float Height;  // hauteur 0..1 (relative à la texture)
+};
+
+// Les coordonnées arrivent déjà en Frac() : un saut de 1 entre deux pixels voisins est une
+// couture, pas une vraie dérivée. On le retire pour que le choix de mip reste correct.
+float3 RegolithUnwrapDeriv(float3 D)
+{
+	return D - round(D);
+}
+
+void RegolithPlane(float3 Uvw, float3 Ddx, float3 Ddy, int Axis, bool bSwap,
+	out float2 Uv, out float2 UvDdx, out float2 UvDdy, out float3 AxisU, out float3 AxisV)
+{
+	if (Axis == 0)
+	{
+		Uv = Uvw.yz; UvDdx = Ddx.yz; UvDdy = Ddy.yz;
+		AxisU = float3(0, 1, 0); AxisV = float3(0, 0, 1);
+	}
+	else if (Axis == 1)
+	{
+		Uv = Uvw.xz; UvDdx = Ddx.xz; UvDdy = Ddy.xz;
+		AxisU = float3(1, 0, 0); AxisV = float3(0, 0, 1);
+	}
+	else
+	{
+		Uv = Uvw.xy; UvDdx = Ddx.xy; UvDdy = Ddy.xy;
+		AxisU = float3(1, 0, 0); AxisV = float3(0, 1, 0);
+	}
+	if (bSwap)
+	{
+		Uv = Uv.yx; UvDdx = UvDdx.yx; UvDdy = UvDdy.yx;
+		const float3 T = AxisU; AxisU = AxisV; AxisV = T;
+	}
+}
+
+void RegolithSamplePlane(
+	Texture2D NormalTex, SamplerState NormalSampler, Texture2D PackTex, SamplerState PackSampler,
+	float3 Uvw, float3 Ddx, float3 Ddy, int Axis, bool bSwap, float2 Offset, float Weight,
+	inout FRegolithLayer L)
+{
+	float2 Uv, UvDdx, UvDdy;
+	float3 AxisU, AxisV;
+	RegolithPlane(Uvw, Ddx, Ddy, Axis, bSwap, Uv, UvDdx, UvDdy, AxisU, AxisV);
+	Uv += Offset;
+
+	// Normale DirectX en espace tangent : (x, y) = composantes vers +u et +v. Seuls R et G
+	// sont lus (BC5) ; z est reconstruit. Pente = (x, y) / z.
+	const float2 Nxy = Texture2DSampleGrad(NormalTex, NormalSampler, Uv, UvDdx, UvDdy).rg * 2.0 - 1.0;
+	const float Nz = sqrt(saturate(1.0 - dot(Nxy, Nxy)));
+	const float2 S = Nxy / max(Nz, 0.2);
+	const float3 Pack = Texture2DSampleGrad(PackTex, PackSampler, Uv, UvDdx, UvDdy).rgb;
+
+	L.Slope += Weight * (S.x * AxisU + S.y * AxisV);
+	L.Albedo += Weight * (RegolithPackAlbedoBias + RegolithPackAlbedoScale * Pack.r);
+	L.Mask += Weight * Pack.g;
+	L.Height += Weight * Pack.b;
+}
+
+// Projection biplanaire (les deux axes du monde les plus proches de la normale).
+// La hauteur est définie sur les coordonnées du monde : la pente obtenue est la même
+// quel que soit le côté d'où l'on projette, sans correction de signe.
+FRegolithLayer RegolithSampleLayer(
+	Texture2D NormalTex, SamplerState NormalSampler, Texture2D PackTex, SamplerState PackSampler,
+	float3 Uvw, float3 Ddx, float3 Ddy, float3 N, bool bSwap, float2 Offset, float Sharpness)
+{
+	FRegolithLayer L;
+	L.Slope = 0;
+	L.Albedo = 0;
+	L.Mask = 0;
+	L.Height = 0;
+
+	const float3 An = abs(N);
+	const int Major = (An.x >= An.y && An.x >= An.z) ? 0 : ((An.y >= An.z) ? 1 : 2);
+	const int O1 = (Major == 0) ? 1 : 0;
+	const int O2 = (Major == 2) ? 1 : 2;
+	const int Median = (An[O1] >= An[O2]) ? O1 : O2;
+
+	// Poids de Quilez : nul quand la composante vaut 1/sqrt(3), plein à 1.
+	float2 W = saturate((float2(An[Major], An[Median]) - 0.5773) / (1.0 - 0.5773));
+	W = pow(W, Sharpness);
+	W /= max(W.x + W.y, 1e-4);
+	// Face strictement diagonale (W nul partout) : tout sur l'axe majeur.
+	W = (W.x + W.y < 0.5) ? float2(1, 0) : W;
+
+	RegolithSamplePlane(NormalTex, NormalSampler, PackTex, PackSampler, Uvw, Ddx, Ddy, Major, bSwap, Offset, W.x, L);
+	[branch]
+	if (W.y > 0.01)
+	{
+		RegolithSamplePlane(NormalTex, NormalSampler, PackTex, PackSampler, Uvw, Ddx, Ddy, Median, bSwap, Offset, W.y, L);
+	}
+	else
+	{
+		L.Slope /= W.x;
+		L.Albedo /= W.x;
+		L.Mask /= W.x;
+		L.Height /= W.x;
+	}
+	return L;
+}
+
+// ---------------------------------------------------------------------------
+// Photométrie
+// ---------------------------------------------------------------------------
+
+// Paramètre L du modèle lunaire-Lambert (McEwen 1991), angle de phase en degrés :
+// 1 à phase nulle (Lommel-Seeliger pur, pas d'assombrissement au bord), ~0,2 à 90°.
+float RegolithMcEwenL(float PhaseDeg)
+{
+	const float G = PhaseDeg;
+	return saturate(1.0 - 0.019 * G + 2.42e-4 * G * G - 1.46e-6 * G * G * G);
+}
+
+// Facteur multiplicatif de BaseColor qui transforme le Lambert d'UE (albédo x mu0)
+// en lunaire-Lambert x opposition. Clean = valeur du masque de propreté.
+float RegolithPhotometricFactor(float3 N, float3 V, float3 L, float Clean, FRegolithParams P)
+{
+	const float Mu0 = saturate(dot(N, L));
+	const float Mu = saturate(dot(N, V));
+	const float CosG = clamp(dot(V, L), -1.0, 1.0);
+	const float PhaseDeg = degrees(acos(CosG));
+
+	// Lommel-Seeliger normalisé à 1 au zénith : 2 mu0 / (mu0 + mu), soit 2 / (mu0 + mu) x Lambert.
+	// Dénominateur borné : au terminateur (mu0 -> 0) le facteur ne dépasse pas MaxPhotometricBoost.
+	const float Ls = 2.0 / max(Mu0 + Mu, 2.0 / max(P.MaxPhotometricBoost, 1.0));
+	const float Lw = saturate(P.LunarLambertWeight) * RegolithMcEwenL(PhaseDeg);
+	const float Photo = (1.0 - Lw) + Lw * Ls;
+
+	// Surcroît d'opposition (Hapke, masquage des ombres) : B(g) = 1 + B0 / (1 + tan(g/2) / h).
+	const float TanHalf = sqrt(saturate((1.0 - CosG) / max(1.0 + CosG, 1e-4)));
+	const float B0 = P.OppositionAmplitude * (1.0 - saturate(P.CleanOppositionLoss) * Clean);
+	const float Opposition = 1.0 + B0 / (1.0 + TanHalf / max(P.OppositionWidth, 1e-4));
+
+	return Photo * Opposition;
+}
+
+// ---------------------------------------------------------------------------
+// Point d'entrée
+// ---------------------------------------------------------------------------
+
+// UvwGrain / UvwRelief / UvwMacro : Frac(AbsoluteWorldPosition / période), période en cm
+//   (50, 800, 6400), calculés dans le graphe pour garder la précision LWC.
+// GeoNormal : normale géométrique monde (VertexNormalWS).
+// PixelDistance : distance caméra en mètres (PixelDepth x 0,01).
+// CesiumColor : couleur de base venue de Cesium (linéaire), ignorée si CesiumColorWeight = 0.
+void RegolithEvaluate(
+	float3 UvwGrain, float3 UvwRelief, float3 UvwMacro,
+	float3 GeoNormal, float3 CameraVector, float3 SunDirection, float PixelDistance,
+	float3 CesiumColor,
+	Texture2D GrainNormal, SamplerState GrainNormalSampler,
+	Texture2D GrainPack, SamplerState GrainPackSampler,
+	Texture2D ReliefNormal, SamplerState ReliefNormalSampler,
+	Texture2D ReliefPack, SamplerState ReliefPackSampler,
+	FRegolithParams P,
+	out float3 OutBaseColor, out float3 OutNormal, out float OutRoughness, out float OutSpecular, out float3 OutEmissive)
+{
+	const float3 N0 = normalize(GeoNormal);
+
+	// Dérivées hors de toute branche (obligatoire), coutures de Frac retirées.
+	const float3 GrainDdx = RegolithUnwrapDeriv(ddx(UvwGrain));
+	const float3 GrainDdy = RegolithUnwrapDeriv(ddy(UvwGrain));
+	const float3 ReliefDdx = RegolithUnwrapDeriv(ddx(UvwRelief));
+	const float3 ReliefDdy = RegolithUnwrapDeriv(ddy(UvwRelief));
+	const float3 MacroDdx = RegolithUnwrapDeriv(ddx(UvwMacro));
+	const float3 MacroDdy = RegolithUnwrapDeriv(ddy(UvwMacro));
+
+	const float D = max(PixelDistance, 0.0);
+	const float WGrain = 1.0 - smoothstep(P.GrainFade.x, P.GrainFade.y, D);
+	const float WRelief = 1.0 - smoothstep(P.ReliefFade.x, P.ReliefFade.y, D);
+	const float WMacro = smoothstep(P.MacroFade.x, P.MacroFade.y, D) * (1.0 - smoothstep(P.MacroFade.z, P.MacroFade.w, D));
+	const float Sharp = max(P.BiplanarSharpness, 0.25);
+
+	float3 Slope = 0;
+	float AlbedoRel = 1.0;
+	float Fresh = 0.0;
+
+	[branch]
+	if (WGrain > 0.001)
+	{
+		const FRegolithLayer G = RegolithSampleLayer(GrainNormal, GrainNormalSampler, GrainPack, GrainPackSampler,
+			UvwGrain, GrainDdx, GrainDdy, N0, false, float2(0, 0), Sharp);
+		Slope += WGrain * G.Slope;
+		AlbedoRel *= lerp(1.0, G.Albedo, WGrain);
+		Fresh = max(Fresh, WGrain * G.Mask);
+	}
+	[branch]
+	if (WRelief > 0.001)
+	{
+		const FRegolithLayer R = RegolithSampleLayer(ReliefNormal, ReliefNormalSampler, ReliefPack, ReliefPackSampler,
+			UvwRelief, ReliefDdx, ReliefDdy, N0, false, float2(0, 0), Sharp);
+		Slope += WRelief * R.Slope;
+		AlbedoRel *= lerp(1.0, R.Albedo, WRelief);
+		Fresh = max(Fresh, WRelief * R.Mask);
+	}
+	[branch]
+	if (WMacro > 0.001)
+	{
+		// Même texture que le relief, axes permutés et décalée : ne se superpose pas au relief.
+		const FRegolithLayer M = RegolithSampleLayer(ReliefNormal, ReliefNormalSampler, ReliefPack, ReliefPackSampler,
+			UvwMacro, MacroDdx, MacroDdy, N0, true, float2(0.37, 0.61), Sharp);
+		Slope += WMacro * M.Slope;
+		AlbedoRel *= lerp(1.0, M.Albedo, WMacro * P.MacroAlbedoWeight);
+		Fresh = max(Fresh, WMacro * M.Mask);
+	}
+
+	// Normale : pente projetée sur le plan tangent de la tuile.
+	const float3 TangentSlope = Slope - N0 * dot(Slope, N0);
+	const float3 N = normalize(N0 + P.NormalStrength * TangentSlope);
+
+	// Albédo régional, accentuation (0 = réel).
+	const float Accent = max(P.ColorAccent, 0.0);
+	float RegionAlbedo = lerp(P.HighlandAlbedo, P.MareAlbedo, saturate(P.MareFactor));
+	RegionAlbedo = max(0.135 + (RegionAlbedo - 0.135) * (1.0 + Accent), 0.01);
+	const float3 Tint = 1.0 + (lerp(P.HighlandTint, P.MareTint, saturate(P.MareFactor)) - 1.0) * (1.0 + 4.0 * Accent);
+	float3 Base = RegionAlbedo * Tint;
+	Base = lerp(Base, CesiumColor, saturate(P.CesiumColorWeight));
+
+	const float Clean = saturate(P.CleanMask);
+	const float3 Albedo = Base * AlbedoRel
+		* (1.0 + P.FreshBrighten * Fresh)
+		* (1.0 - saturate(P.CleanDarken) * Clean);
+
+	// Photométrie (sans soleil connu, Lambert standard).
+	float Photometric = 1.0;
+	const float SunLen2 = dot(SunDirection, SunDirection);
+	[flatten]
+	if (SunLen2 > 0.25)
+	{
+		Photometric = RegolithPhotometricFactor(N, normalize(CameraVector), SunDirection * rsqrt(SunLen2), Clean, P);
+	}
+
+	OutBaseColor = saturate(Albedo * Photometric);
+	OutNormal = N;
+	OutRoughness = lerp(P.Roughness, P.CleanRoughness, Clean);
+	OutSpecular = P.Specular;
+	OutEmissive = Albedo * (P.ShadowFill * P.SunIlluminance / 3.14159265);
+}
+
+#endif // PANSELINOS_REGOLITH_USH
