@@ -9,7 +9,6 @@
 
 #include <cstdint>
 #include <string>
-#include <utility>
 #include <vector>
 
 namespace Pan::CleaningTools::Json
@@ -32,7 +31,10 @@ namespace Pan::CleaningTools::Json
 		int64_t Integer = 0;
 		std::string Text;  // chaîne, ou texte d'un nombre à virgule
 		std::vector<Value> Items;
-		std::vector<std::pair<std::string, Value>> Members;
+		// Membres d'un objet, en deux tableaux parallèles : un vector<pair<string,
+		// Value>> dans Value ne compile pas sous clang en C++20 (Unreal 5).
+		std::vector<std::string> MemberKeys;
+		std::vector<Value> MemberValues;
 
 		/** Membre d'un objet, nullptr s'il manque (ou si ce n'est pas un objet). */
 		const Value* Find(const char* Key) const;

@@ -3,15 +3,16 @@
 #include "PanToolJson.h"
 
 #include <cstring>
+#include <utility>
 
 namespace Pan::CleaningTools::Json
 {
 	const Value* Value::Find(const char* Key) const
 	{
 		if (Kind != Type::Object) return nullptr;
-		for (const auto& Member : Members)
+		for (size_t I = 0; I < MemberKeys.size(); ++I)
 		{
-			if (Member.first == Key) return &Member.second;
+			if (MemberKeys[I] == Key) return &MemberValues[I];
 		}
 		return nullptr;
 	}
@@ -100,11 +101,12 @@ namespace Pan::CleaningTools::Json
 					SkipSpace();
 					Value Member;
 					if (!ParseValue(Member, Depth + 1)) return false;
-					for (const auto& Existing : Out.Members)
+					for (const std::string& Existing : Out.MemberKeys)
 					{
-						if (Existing.first == Key) return Fail("clé en double dans un objet");
+						if (Existing == Key) return Fail("clé en double dans un objet");
 					}
-					Out.Members.emplace_back(std::move(Key), std::move(Member));
+					Out.MemberKeys.push_back(std::move(Key));
+					Out.MemberValues.push_back(std::move(Member));
 					SkipSpace();
 					if (Peek() == ',') { ++Pos; continue; }
 					if (Peek() == '}') { ++Pos; return true; }

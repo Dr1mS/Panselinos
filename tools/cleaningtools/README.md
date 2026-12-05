@@ -35,7 +35,7 @@ ctest --test-dir build/cleaningtools --output-on-failure
 
 Sous Windows : `powershell -ExecutionPolicy Bypass -File tools/cleaningtools/check_msvc.ps1` (MSVC en `/fp:precise` puis `/fp:fast /arch:AVX2`).
 
-Résultat attendu (157 vérifications, g++ 13 et clang 18, Release et Debug, clang aussi en `-DPAN_FAST_FP=ON`, g++ avec ASan et UBSan) :
+Résultat attendu (157 vérifications, g++ 13 et clang 18, en C++17 et en C++20 (`-DPAN_CXX_STANDARD=20`, la norme d'Unreal 5), Release et Debug, clang aussi en `-DPAN_FAST_FP=ON`, g++ avec ASan et UBSan) :
 
 ```
   brosse_a_dents     débit 0.0020 m²/s (GDD 0.0020), 100.00 % du GDD, 600 passages, 1 ré-ancrages
