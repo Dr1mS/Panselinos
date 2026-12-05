@@ -1,0 +1,62 @@
+{
+  "albedo_png": "albedo absolu encode sRGB (importer avec sRGB coche)",
+  "crater_law": "N(>D) = k * 1.54 * D^-2 par m2 (equilibre, Minton et al. 2019)",
+  "generator": "tools/regolith/make_textures.py",
+  "k_saturation": 0.05,
+  "normal_convention": "DirectX (vert = Y-), espace tangent, u = colonnes, v = lignes vers le bas",
+  "pack_layout": "R = (albedo relatif - 0.5) / 1.5 (lineaire), G = masque fraicheur, B = hauteur 8 bits",
+  "seed": 1969,
+  "sets": {
+    "grain": {
+      "albedo_mean_linear": 0.13,
+      "albedo_relative_max": 1.9696912651054208,
+      "albedo_relative_min": 0.5211893373649769,
+      "build_seconds": 17.3,
+      "crater_d_max_m": 0.08,
+      "crater_d_min_m": 0.003,
+      "crater_fresh_d_max_m": null,
+      "crater_k_saturation": 0.05,
+      "craters": 2136,
+      "height_max_m": 0.009526459298363231,
+      "height_min_m": -0.01265828391005105,
+      "pebble_d_max_m": 0.025,
+      "pebble_d_min_m": 0.002,
+      "pebbles": 470,
+      "period_m": 0.5,
+      "pixel_m": 0.000244140625,
+      "sha256_pixels": {
+        "albedo": "ed092888739f6bfb3a0062a000c054608dcf29581dbcf9928771a0a3b728a6e3",
+        "height": "2c13e0882864f51829df743d7aecb583c544b827e3451419e063faaef30f6749",
+        "mask": "abe7e236bad009ae98106016ec2512e11026e56b7d9eb296335af60f397b94a1",
+        "normal": "0863c0f16ec55250ecc71fa941681a37872ff6731362d652aade5a304d900bf8",
+        "pack": "03697fdad36569bcac9bb7a628b123d5183a2e4760ded6ada1356f15b26bad89"
+      },
+      "size_px": 2048
+    },
+    "relief": {
+      "albedo_mean_linear": 0.13,
+      "albedo_relative_max": 1.398541550586856,
+      "albedo_relative_min": 0.817105809241422,
+      "build_seconds": 18.0,
+      "crater_d_max_m": 2.5,
+      "crater_d_min_m": 0.03,
+      "crater_fresh_d_max_m": 0.8,
+      "crater_k_saturation": 0.05,
+      "craters": 5475,
+      "height_max_m": 0.02127339319397511,
+      "height_min_m": -0.12080664054601323,
+      "period_m": 8.0,
+      "pixel_m": 0.00390625,
+      "sha256_pixels": {
+        "albedo": "c1db4d0d62374b1cbd991c058081dbd5f23bc308caa20e1165a91404f651855b",
+        "height": "ac436c11d9e06e372f365fe3399b968f80bd667c06b0c59c9f52bb665476f4a7",
+        "mask": "98c9f938fc760ee804b5613568179a5ab4607a512d1eb4342b652e9c21c9071e",
+        "normal": "d9251ccb7cb734a69cf082af86541dddbf816119ee1f38c976bf5c3d65022db0",
+        "pack": "b20a5fbfcb428b77e37b6bbfdbb3984731c75430c7f5c30dac81c7ca33e862b4"
+      },
+      "size_px": 2048
+    }
+  },
+  "size_px": 2048,
+  "version": "1.1"
+}
