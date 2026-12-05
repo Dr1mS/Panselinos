@@ -35,8 +35,9 @@ endif()
 
 if(Python3_FOUND)
   # Lot A : textures et photométrie du régolithe (Python seul, sans dépendance).
+  # Lancé par run_regolithe.py, qui fige la durée écrite dans le manifeste (sinon test instable).
   if(EXISTS ${PAN_ROOT}/tools/regolith/test_regolith.py)
-    add_test(NAME regolithe COMMAND ${Python3_EXECUTABLE} -B ${PAN_ROOT}/tools/regolith/test_regolith.py)
+    add_test(NAME regolithe COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/run_regolithe.py)
   endif()
 
   # E0-5 écrit Data/Balance/ere0.json ; le vérificateur est celui de E0-0.

@@ -18,7 +18,9 @@
 
 4. **Script PC, première exécution.** `powershell -ExecutionPolicy Bypass -File tools\ci\pc\build_pc.ps1` : tests MSVC (`/fp:precise` puis `/fp:fast /arch:AVX2`), build packagé chronométré (gate J0 : moins de 60 min), tests d'automatisation filtrés sur « Pan ». Tout va dans `C:\Dev\PanselinosCI\<date>\`, hors du dépôt, car le build contient l'asset du jeton Cesium et les journaux peuvent contenir des URL avec le jeton ; le script cherche les secrets dans ces journaux. Il n'a pas pu être testé dans le cloud : me renvoyer la sortie en cas d'erreur.
 
-5. **Branche par défaut protégée (facultatif).** Une fois la CI verte une première fois, exiger les trois jobs avant de fusionner dans `main` (Settings > Branches). Cela ne s'impose pas aux poussées directes du fil POC si la règle les autorise.
+5. **Test du régolithe instable.** `tools/regolith/test_regolith.py` compare deux `manifest.json`, qui contiennent la durée de génération (`build_seconds`) : la première CI a échoué une fois sur trois pour 0,1 s d'écart. La CI passe par `tools/ci/run_regolithe.py`, qui fige cette durée. Correctif durable proposé : retirer `build_seconds` des manifestes avant de les comparer dans `test_determinism()`.
+
+6. **Branche par défaut protégée (facultatif).** Une fois la CI verte une première fois, exiger les trois jobs avant de fusionner dans `main` (Settings > Branches). Cela ne s'impose pas aux poussées directes du fil POC si la règle les autorise.
 
 ## Pour E0-12 (mode de jeu de la slice)
 

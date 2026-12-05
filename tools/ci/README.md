@@ -17,6 +17,8 @@
 | `tools/ci/check_empreintes.py` | Les empreintes de déterminisme sont les mêmes avec g++, clang et clang en fast-math, et valent les références |
 | `tools/ci/empreintes_reference.json` | Références des lots déjà livrés (contrats, patch de sol) |
 | `tools/ci/run_bench.py` | Lance le banc du patch de sol ; un test de temps hors cible n'y est pas bloquant |
+| `tools/ci/run_regolithe.py` | Lance le test du régolithe en figeant la durée écrite dans son manifeste (sinon instable) |
+| `tools/ci/annoter_echecs.py` | Affiche la fin de la sortie de chaque test en échec dans la page du job GitHub |
 | `tools/ci/pc/build_pc.ps1` | Sur le PC : tests MSVC et empreintes, build packagé chronométré (gate J0), tests d'automatisation Unreal |
 | `Public/Telemetry/PanTelemetry.h`, `Private/Telemetry/PanTelemetry.cpp` | Cœur C++17 pur : journal de session (JSON Lines) |
 | `Public/Telemetry/PanTelemetrySubsystem.h`, `Private/Telemetry/PanTelemetrySubsystem.cpp` | Colle Unreal mince : fichier, touches, vitesse, images par seconde |
