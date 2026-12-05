@@ -2,11 +2,39 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Interfaces/MovementBaseInterface.h"
 #include "PanDrivable.h"
 #include "MoonCharacter.generated.h"
 
 class UCameraComponent;
+class UStaticMeshComponent;
 class URadialGravityComponent;
+
+/**
+ * Character Movement du POC en réseau (architecture validée le 2026-12-05) :
+ * - position décidée par le client (l'hôte n'a pas le sol sous un joueur éloigné) ;
+ * - pas d'extrapolation sur les personnages distants : ils suivent les positions reçues, lissées,
+ *   sans tomber quand la machine n'a pas le sol sous eux.
+ */
+UCLASS()
+class PANSELINOSPOC_API UPanCharacterMovement : public UCharacterMovementComponent
+{
+	GENERATED_BODY()
+
+public:
+	UPanCharacterMovement();
+
+	/**
+	 * Pas de mise à jour forcée par l'hôte quand le client se tait (attente du sol, chargement) :
+	 * l'hôte simulerait une chute sur un sol qu'il n'a pas, et avancerait son horloge de mouvement,
+	 * ce qui lui fait ensuite rejeter toutes les positions du client (« TimeStamp expired »).
+	 */
+	virtual bool ForcePositionUpdate(float DeltaTime) override { return false; }
+
+protected:
+	virtual void SimulateMovement(float DeltaTime) override;
+};
 
 /** Personnage à pied : gravité radiale vers le centre de la Lune, vue à la première personne. */
 UCLASS()
@@ -15,7 +43,11 @@ class PANSELINOSPOC_API AMoonCharacter : public ACharacter, public IPanDrivable
 	GENERATED_BODY()
 
 public:
-	AMoonCharacter();
+	AMoonCharacter(const FObjectInitializer& ObjectInitializer);
+
+	virtual void Tick(float DeltaSeconds) override;
+	virtual void SetBase(UPrimitiveComponent* NewBase, const FName BoneName = NAME_None, bool bNotifyActor = true) override;
+	virtual void SetBase(FMovementBaseInterfaceData* MovementBaseInterfaceData, const FName BoneName = NAME_None, bool bNotifyActor = true) override;
 
 	UFUNCTION(BlueprintPure, Category = "Gravité")
 	URadialGravityComponent* GetRadialGravity() const { return RadialGravity; }
@@ -25,6 +57,16 @@ public:
 	virtual FString PanModeName() const override { return TEXT("À pied"); }
 	virtual FVector PanHeading() const override;
 	virtual void PanSetHeading(const FVector& InHeading) override;
+
+	/**
+	 * Porte d'apparition : le personnage reste figé tant que le terrain fin n'est pas chargé sous
+	 * lui (tracé vers le bas qui touche, et chargement Cesium stable 1 s). À appeler après une
+	 * apparition ou une téléportation. Agit seulement sur la machine qui pilote.
+	 */
+	void HoldUntilGround();
+	bool IsWaitingForGround() const { return bWaitingForGround; }
+	/** Secondes passées à attendre le sol à la dernière apparition. */
+	double GetLastGroundWaitSeconds() const { return LastGroundWait; }
 
 	/** Vitesses de marche et de course, cm/s. */
 	UPROPERTY(EditAnywhere, Category = "Déplacement")
@@ -37,14 +79,34 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Déplacement")
 	float LookSensitivity = 0.15f;
 
+	/** Vitesse imposée par un banc (cm/s, 0 = vitesses normales). */
+	float BenchSpeedOverride = 0.f;
+
 protected:
+	virtual void BeginPlay() override;
+
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Gravité")
 	TObjectPtr<URadialGravityComponent> RadialGravity;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Caméra")
 	TObjectPtr<UCameraComponent> Camera;
 
+	/** Silhouette vue par les autres joueurs (cachée à son propre pilote). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Apparence")
+	TObjectPtr<UStaticMeshComponent> Body;
+
 private:
+	/** Le cap n'est pas dans le mouvement répliqué du Character : le pilote l'envoie à l'hôte. */
+	UFUNCTION(Server, Unreliable)
+	void ServerSetHeading(FVector_NetQuantizeNormal InHeading);
+
 	FVector Heading = FVector::ZeroVector;
+	FVector SentHeading = FVector::ZeroVector;
+	double HeadingSendTimer = 0.0;
 	float Pitch = 0.f;
+
+	bool bWaitingForGround = false;
+	double GroundWait = 0.0;
+	double LastGroundWait = 0.0;
+	double StableLoad = 0.0;
 };

@@ -40,10 +40,28 @@ public:
 	/** Replace le joueur au-dessus du site d'Apollo 11, en vol. */
 	void ResetToSite();
 
+	/**
+	 * Téléporte le joueur à pied en (latitude, longitude), avec la porte d'apparition (il attend le
+	 * sol fin). Pour les bancs (-PanNet) ; le cap est l'est local.
+	 */
+	void TeleportOnFoot(double LatDeg, double LonDeg);
+
+	/** Le pion piloté vient de changer (possession reçue) : applique le cap mémorisé. */
+	virtual void AcknowledgePossession(APawn* P) override;
+
 private:
 	bool AnyJustPressed(std::initializer_list<FKey> Keys) const;
 	bool AnyDown(std::initializer_list<FKey> Keys) const;
-	APawn* SpawnFor(EPanMode NewMode, const FVector& Near, const FVector& Heading);
+	/** Point d'apparition calculé sur la machine qui pilote (elle seule a le sol fin sous le joueur). */
+	bool ComputeSpawn(EPanMode NewMode, const FVector& Near, const FVector& Heading, FVector& OutLocation, FRotator& OutRotation) const;
+
+	/** Apparition et possession par l'hôte, au point fourni par le client. */
+	UFUNCTION(Server, Reliable)
+	void ServerSpawnAndPossess(EPanMode NewMode, FVector Location, FRotator Rotation);
+	void SpawnAndPossess(EPanMode NewMode, const FVector& Location, const FRotator& Rotation);
+
+	/** Cap à appliquer au prochain pion reçu. */
+	FVector PendingHeading = FVector::ZeroVector;
 
 	UPROPERTY(Transient) TObjectPtr<ACesiumGeoreference> Georeference;
 	UPROPERTY(Transient) TObjectPtr<AMoonRover> ParkedRover;

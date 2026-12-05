@@ -1,12 +1,42 @@
 #include "MoonCharacter.h"
 
 #include "Camera/CameraComponent.h"
+#include "Cesium3DTileset.h"
 #include "Components/CapsuleComponent.h"
-#include "GameFramework/CharacterMovementComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Net/UnrealNetwork.h"
+#include "PanMoon.h"
 #include "RadialGravityComponent.h"
+#include "UObject/ConstructorHelpers.h"
 
-AMoonCharacter::AMoonCharacter()
+UPanCharacterMovement::UPanCharacterMovement()
 {
+	// Position décidée par le client : l'hôte la prend telle quelle, sans correction.
+	bServerAcceptClientAuthoritativePosition = true;
+	bIgnoreClientMovementErrorChecksAndCorrection = true;
+	// Personnages distants : interpolation linéaire entre positions reçues.
+	NetworkSmoothingMode = ENetworkSmoothingMode::Linear;
+}
+
+void UPanCharacterMovement::SimulateMovement(float DeltaTime)
+{
+	// Pas d'extrapolation physique des personnages distants : la machine qui les voit n'a souvent pas
+	// le sol fin sous eux (Cesium charge selon sa propre caméra) et les ferait tomber entre deux
+	// positions reçues. Le lissage réseau fait le reste.
+	if (CharacterOwner && CharacterOwner->GetLocalRole() == ROLE_SimulatedProxy)
+	{
+		return;
+	}
+	Super::SimulateMovement(DeltaTime);
+}
+
+AMoonCharacter::AMoonCharacter(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer.SetDefaultSubobjectClass<UPanCharacterMovement>(ACharacter::CharacterMovementComponentName))
+{
+	PrimaryActorTick.bCanEverTick = true;
 	RadialGravity = CreateDefaultSubobject<URadialGravityComponent>(TEXT("RadialGravity"));
 
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
@@ -15,10 +45,23 @@ AMoonCharacter::AMoonCharacter()
 	Camera->bUsePawnControlRotation = false;
 	Camera->SetFieldOfView(80.f);
 
+	// Silhouette simple (cylindre de 1,8 m) : visible des autres joueurs seulement.
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderMesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Body"));
+	Body->SetupAttachment(GetCapsuleComponent());
+	Body->SetStaticMesh(CylinderMesh.Object);
+	Body->SetRelativeScale3D(FVector(0.6, 0.6, 1.8)); // cylindre du moteur : 100 cm de haut
+	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Body->SetOwnerNoSee(true);
+
 	// L'orientation est pilotée ici (repère local de la gravité), pas par le contrôleur.
 	bUseControllerRotationYaw = false;
 	bUseControllerRotationPitch = false;
 	bUseControllerRotationRoll = false;
+
+	// Réseau : bulle de détail de 2 km ; rotations répliquées finement (au 1/180 de degré).
+	SetNetCullDistanceSquared(4.0e10);
+	GetReplicatedMovement_Mutable().RotationQuantizationLevel = ERotatorQuantization::ShortComponents;
 
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	Move->bOrientRotationToMovement = false;
@@ -27,6 +70,113 @@ AMoonCharacter::AMoonCharacter()
 	Move->AirControl = 0.35f;
 	Move->BrakingDecelerationWalking = 600.f;
 	Move->GroundFriction = 4.f;
+}
+
+void AMoonCharacter::BeginPlay()
+{
+	Super::BeginPlay();
+	HoldUntilGround();
+}
+
+void AMoonCharacter::SetBase(UPrimitiveComponent* NewBase, const FName BoneName, bool bNotifyActor)
+{
+	// Une tuile Cesium ou le patch de sol local n'existent que sur cette machine : en faire la « base de
+	// mouvement » fait envoyer à l'hôte une position RELATIVE à un objet qu'il ne connaît pas (il la
+	// lit alors comme absolue : 690 m d'écart mesurés en R1). Seuls les objets répliqués (rover…)
+	// peuvent servir de base.
+	if (NewBase && (!NewBase->GetOwner() || !NewBase->GetOwner()->GetIsReplicated()))
+	{
+		NewBase = nullptr;
+	}
+	Super::SetBase(NewBase, BoneName, bNotifyActor);
+}
+
+void AMoonCharacter::SetBase(FMovementBaseInterfaceData* MovementBaseInterfaceData, const FName BoneName, bool bNotifyActor)
+{
+	// Variante utilisée par le Character Movement depuis UE 5.6 : même règle que ci-dessus.
+	if (MovementBaseInterfaceData && MovementBaseInterfaceData->IsValid())
+	{
+		const AActor* BaseOwner = Cast<AActor>(MovementBaseInterfaceData->GetMovementBaseObjectOwner());
+		if (const UActorComponent* Comp = Cast<UActorComponent>(MovementBaseInterfaceData->GetMovementBaseObject()))
+		{
+			BaseOwner = Comp->GetOwner();
+		}
+		if (!BaseOwner || !BaseOwner->GetIsReplicated())
+		{
+			FMovementBaseInterfaceData Empty;
+			Super::SetBase(&Empty, NAME_None, bNotifyActor);
+			return;
+		}
+	}
+	Super::SetBase(MovementBaseInterfaceData, BoneName, bNotifyActor);
+}
+
+void AMoonCharacter::HoldUntilGround()
+{
+	bWaitingForGround = true;
+	GroundWait = 0.0;
+	StableLoad = 0.0;
+}
+
+void AMoonCharacter::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	const ACesiumGeoreference* Geo = FPanMoon::Find(GetWorld());
+	if (!Geo)
+	{
+		return;
+	}
+
+	if (IsLocallyControlled())
+	{
+		if (bWaitingForGround)
+		{
+			GroundWait += DeltaSeconds;
+			const ACesium3DTileset* Tileset = nullptr;
+			for (TActorIterator<ACesium3DTileset> It(GetWorld()); It; ++It) { Tileset = *It; break; }
+			StableLoad = (!Tileset || Tileset->GetLoadProgress() >= 99.99f) ? StableLoad + DeltaSeconds : 0.0;
+			FVector Ground, Normal;
+			const bool bHit = FPanMoon::TraceGround(GetWorld(), Geo, GetActorLocation(), Ground, Normal, this);
+			if (bHit && StableLoad > 1.0)
+			{
+				// Sol fin chargé : on repose le personnage juste au-dessus et on le libère.
+				const FVector Up = FPanMoon::UpAt(Geo, Ground);
+				SetActorLocation(Ground + Up * (GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 5.0), false, nullptr, ETeleportType::TeleportPhysics);
+				GetCharacterMovement()->SetMovementMode(MOVE_Falling);
+				bWaitingForGround = false;
+				LastGroundWait = GroundWait;
+			}
+			else
+			{
+				GetCharacterMovement()->StopMovementImmediately();
+				GetCharacterMovement()->SetMovementMode(MOVE_None);
+			}
+		}
+
+		// Cap envoyé à l'hôte quand il change (20 fois par seconde au plus).
+		HeadingSendTimer += DeltaSeconds;
+		if (!HasAuthority() && HeadingSendTimer > 0.05 && !Heading.Equals(SentHeading, 1e-4))
+		{
+			HeadingSendTimer = 0.0;
+			SentHeading = Heading;
+			ServerSetHeading(Heading);
+		}
+	}
+	else if (HasAuthority() && !Heading.IsNearlyZero())
+	{
+		// Copie du joueur distant sur l'hôte : orientation = cap reçu, dans le repère local.
+		const FVector Up = -RadialGravity->GetGravityDirection();
+		const FVector Forward = FPanMoon::Tangent(Heading, Up);
+		if (!Forward.IsNearlyZero())
+		{
+			SetActorRotation(FRotationMatrix::MakeFromXZ(Forward, Up).Rotator());
+		}
+	}
+}
+
+void AMoonCharacter::ServerSetHeading_Implementation(FVector_NetQuantizeNormal InHeading)
+{
+	Heading = InHeading;
 }
 
 FVector AMoonCharacter::PanHeading() const
@@ -65,7 +215,7 @@ void AMoonCharacter::PanApplyInput(const FPanInput& Input, float DeltaTime)
 		AddMovementInput(Wish.GetClampedToMaxSize(1.0), 1.f);
 	}
 
-	GetCharacterMovement()->MaxWalkSpeed = Input.bBoost ? SprintSpeed : WalkSpeed;
+	GetCharacterMovement()->MaxWalkSpeed = BenchSpeedOverride > 0.f ? BenchSpeedOverride : (Input.bBoost ? SprintSpeed : WalkSpeed);
 
 	if (Input.bUpPressed)
 	{

@@ -50,6 +50,7 @@ protected:
 	virtual void BeginPlay() override;
 
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UBoxComponent> Body;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<class UPanClientAuthorityComponent> Authority;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Chassis;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Mast;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<USpringArmComponent> Arm;

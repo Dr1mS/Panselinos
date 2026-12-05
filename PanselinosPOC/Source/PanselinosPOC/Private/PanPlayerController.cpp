@@ -14,6 +14,7 @@
 #include "MoonRover.h"
 #include "PanDrivable.h"
 #include "PanMoon.h"
+#include "PanWorldSetup.h"
 
 APanPlayerController::APanPlayerController()
 {
@@ -24,6 +25,11 @@ void APanPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
 	Georeference = FPanMoon::Find(GetWorld());
+	// Mise en scène locale (lumière, ciel, patch de sol) sur chaque machine qui a un joueur à l'écran.
+	if (IsLocalController())
+	{
+		APanWorldSetup::EnsureFor(GetWorld());
+	}
 	SetInputMode(FInputModeGameOnly());
 	FParse::Value(FCommandLine::Get(), TEXT("PanMouse="), MouseScale);
 }
@@ -67,7 +73,7 @@ void APanPlayerController::PlayerTick(float DeltaTime)
 	// Au démarrage : en vol au-dessus du site ; dès que le terrain est chargé, on pose le joueur à pied.
 	// Les bancs automatiques (-PanCapture, -PanWalk…) pilotent eux-mêmes la caméra et le pion.
 	static const bool bBench = FParse::Param(FCommandLine::Get(), TEXT("PanCapture")) || FParse::Param(FCommandLine::Get(), TEXT("PanWalk"))
-		|| FParse::Param(FCommandLine::Get(), TEXT("PanPrecision"));
+		|| FParse::Param(FCommandLine::Get(), TEXT("PanPrecision")) || FParse::Param(FCommandLine::Get(), TEXT("PanNet"));
 	if (bBench)
 	{
 		return;
@@ -109,43 +115,96 @@ void APanPlayerController::PlayerTick(float DeltaTime)
 	}
 }
 
-APawn* APanPlayerController::SpawnFor(EPanMode NewMode, const FVector& Near, const FVector& Heading)
+bool APanPlayerController::ComputeSpawn(EPanMode NewMode, const FVector& Near, const FVector& Heading, FVector& OutLocation, FRotator& OutRotation) const
 {
 	UWorld* World = GetWorld();
 	const FVector Up = FPanMoon::UpAt(Georeference, Near);
 	FVector Ground, Normal;
 	const bool bGround = FPanMoon::TraceGround(World, Georeference, Near, Ground, Normal, GetPawn());
-	FActorSpawnParameters Params;
-	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	const FRotator Rotation = FRotationMatrix::MakeFromXZ(Heading, Up).Rotator();
-
+	OutRotation = FRotationMatrix::MakeFromXZ(Heading, Up).Rotator();
 	switch (NewMode)
 	{
 	case EPanMode::Foot:
-	{
-		const FVector At = bGround ? Ground + Up * 120.0 : Near;
-		AMoonCharacter* Walker = World->SpawnActor<AMoonCharacter>(AMoonCharacter::StaticClass(), At, Rotation, Params);
-		return Walker;
-	}
+		OutLocation = bGround ? Ground + Up * 120.0 : Near;
+		return true;
 	case EPanMode::Rover:
-	{
-		// On reprend le rover garé s'il est à moins de 100 m, sinon on en fait apparaître un.
-		if (ParkedRover && (ParkedRover->GetActorLocation() - Near).Length() < 10000.0)
-		{
-			return ParkedRover;
-		}
-		if (ParkedRover)
-		{
-			ParkedRover->Destroy();
-		}
-		const FVector At = (bGround ? Ground : Near) + Up * 150.0 + Heading * 400.0;
-		ParkedRover = World->SpawnActor<AMoonRover>(AMoonRover::StaticClass(), At, Rotation, Params);
-		return ParkedRover;
-	}
+		OutLocation = (bGround ? Ground : Near) + Up * 150.0 + Heading * 400.0;
+		return true;
 	case EPanMode::Flyer:
 	default:
-		return World->SpawnActor<AMoonFlyer>(AMoonFlyer::StaticClass(), Near + Up * 500.0, Rotation, Params);
+		OutLocation = Near + Up * 500.0;
+		return true;
 	}
+}
+
+void APanPlayerController::ServerSpawnAndPossess_Implementation(EPanMode NewMode, FVector Location, FRotator Rotation)
+{
+	SpawnAndPossess(NewMode, Location, Rotation);
+}
+
+void APanPlayerController::SpawnAndPossess(EPanMode NewMode, const FVector& Location, const FRotator& Rotation)
+{
+	// Sur l'hôte : le point d'apparition vient du client, qui seul a le sol fin sous lui.
+	UWorld* World = GetWorld();
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	Params.Owner = this;
+	APawn* Old = GetPawn();
+	APawn* New = nullptr;
+	switch (NewMode)
+	{
+	case EPanMode::Foot:
+		New = World->SpawnActor<AMoonCharacter>(AMoonCharacter::StaticClass(), Location, Rotation, Params);
+		break;
+	case EPanMode::Rover:
+		// On reprend le rover garé s'il est à moins de 100 m, sinon on en fait apparaître un.
+		if (ParkedRover && (ParkedRover->GetActorLocation() - Location).Length() < 10000.0)
+		{
+			New = ParkedRover;
+		}
+		else
+		{
+			if (ParkedRover)
+			{
+				ParkedRover->Destroy();
+			}
+			ParkedRover = World->SpawnActor<AMoonRover>(AMoonRover::StaticClass(), Location, Rotation, Params);
+			New = ParkedRover;
+		}
+		break;
+	case EPanMode::Flyer:
+	default:
+		New = World->SpawnActor<AMoonFlyer>(AMoonFlyer::StaticClass(), Location, Rotation, Params);
+		break;
+	}
+	if (!New || New == Old)
+	{
+		return;
+	}
+	UnPossess();
+	Possess(New);
+	// Le rover reste garé ; le personnage et le véhicule volant disparaissent.
+	if (Old && Old != ParkedRover)
+	{
+		Old->Destroy();
+	}
+	Mode = NewMode;
+}
+
+void APanPlayerController::AcknowledgePossession(APawn* P)
+{
+	Super::AcknowledgePossession(P);
+	if (IPanDrivable* Drivable = Cast<IPanDrivable>(P))
+	{
+		if (!PendingHeading.IsNearlyZero())
+		{
+			Drivable->PanSetHeading(PendingHeading);
+		}
+	}
+	if (Cast<AMoonCharacter>(P)) { Mode = EPanMode::Foot; }
+	else if (Cast<AMoonRover>(P)) { Mode = EPanMode::Rover; }
+	else if (Cast<AMoonFlyer>(P)) { Mode = EPanMode::Flyer; }
+	SetViewTarget(P);
 }
 
 void APanPlayerController::SwitchTo(EPanMode NewMode)
@@ -165,26 +224,36 @@ void APanPlayerController::SwitchTo(EPanMode NewMode)
 			Heading = H;
 		}
 	}
-
-	APawn* New = SpawnFor(NewMode, Near, Heading);
-	if (!New || New == Old)
+	FVector Location;
+	FRotator Rotation;
+	if (!ComputeSpawn(NewMode, Near, Heading, Location, Rotation))
 	{
 		return;
 	}
-	if (IPanDrivable* Drivable = Cast<IPanDrivable>(New))
-	{
-		Drivable->PanSetHeading(Heading);
-	}
-	UnPossess();
-	Possess(New);
-	SetViewTarget(New);
+	PendingHeading = Heading;
+	ServerSpawnAndPossess(NewMode, Location, Rotation);
+}
 
-	// Le rover reste garé ; le personnage et le véhicule volant disparaissent.
-	if (Old && Old != ParkedRover)
+void APanPlayerController::TeleportOnFoot(double LatDeg, double LonDeg)
+{
+	if (!Georeference)
 	{
-		Old->Destroy();
+		return;
 	}
-	Mode = NewMode;
+	// Apparition à 10 m au-dessus de l'ellipsoïde local inconnu : la porte d'apparition recale le
+	// personnage sur le sol dès qu'il est chargé.
+	const FVector At = FPanMoon::LlhToUnreal(Georeference, LatDeg, LonDeg, 3000.0);
+	const FVector Heading = FPanMoon::EastAt(Georeference, At);
+	PendingHeading = Heading;
+	if (AMoonCharacter* Walker = Cast<AMoonCharacter>(GetPawn()))
+	{
+		Walker->SetActorLocationAndRotation(At, FRotationMatrix::MakeFromXZ(Heading, FPanMoon::UpAt(Georeference, At)).Rotator(),
+			false, nullptr, ETeleportType::TeleportPhysics);
+		Walker->PanSetHeading(Heading);
+		Walker->HoldUntilGround();
+		return;
+	}
+	ServerSpawnAndPossess(EPanMode::Foot, At, FRotationMatrix::MakeFromXZ(Heading, FPanMoon::UpAt(Georeference, At)).Rotator());
 }
 
 void APanPlayerController::ResetToSite()
@@ -194,20 +263,9 @@ void APanPlayerController::ResetToSite()
 		return;
 	}
 	const FVector At = FPanMoon::LlhToUnreal(Georeference, FPanMoon::Apollo11Lat, FPanMoon::Apollo11Lon, 1500.0);
-	FActorSpawnParameters Params;
-	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	const FVector Heading = -FPanMoon::EastAt(Georeference, At); // soleil dans le dos
-	AMoonFlyer* Flyer = GetWorld()->SpawnActor<AMoonFlyer>(AMoonFlyer::StaticClass(), At,
-		FRotationMatrix::MakeFromXZ(Heading, FPanMoon::UpAt(Georeference, At)).Rotator(), Params);
-	Flyer->PanSetHeading(Heading);
-	APawn* Old = GetPawn();
-	UnPossess();
-	Possess(Flyer);
-	if (Old && Old != ParkedRover)
-	{
-		Old->Destroy();
-	}
-	Mode = EPanMode::Flyer;
+	PendingHeading = Heading;
+	ServerSpawnAndPossess(EPanMode::Flyer, At, FRotationMatrix::MakeFromXZ(Heading, FPanMoon::UpAt(Georeference, At)).Rotator());
 	bAutoLanded = false;
 	LoadStableTime = 0.0;
 }
