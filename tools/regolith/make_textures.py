@@ -2,9 +2,10 @@
 """Textures de régolithe tuilables et déterministes pour Pansélinos (lot A, étape 1).
 
 Pur Python (bibliothèque standard + zlib), sans numpy ni Pillow. Même graine et
-même taille donnent des pixels identiques sur toute machine (PRNG splitmix64
-maison, arithmétique IEEE double) : les empreintes SHA-256 des pixels bruts sont
-écrites dans manifest.json pour le vérifier.
+même taille donnent les mêmes pixels à système, Python et bibliothèque C égaux
+(PRNG splitmix64 maison ; pow, cos, exp viennent de la libm, qui peut différer d'un
+dernier bit entre systèmes). Les empreintes SHA-256 des pixels bruts sont écrites
+dans manifest.json pour le vérifier.
 
 Deux jeux de textures, chacun tuilable sur sa période :
   grain  : période 0,5 m  (grain fin, mottes, cailloux de 2 à 25 mm, cratères de 3 mm à 8 cm)
@@ -48,7 +49,7 @@ INV_2_53 = 1.0 / 9007199254740992.0
 # Saturation géométrique des cratères (Gault 1970) : N_sat(>D) = 1,54 D^-2 par m².
 GEOMETRIC_SATURATION = 1.54
 
-SCRIPT_VERSION = "1.0"
+SCRIPT_VERSION = "1.1"
 
 # Canal R du pack : albédo relatif = PACK_ALBEDO_BIAS + PACK_ALBEDO_SCALE x R (plage 0,5 à 2,0).
 PACK_ALBEDO_BIAS = 0.5
@@ -176,8 +177,12 @@ def crater_profile(r, freshness):
     return old + (fresh - old) * w
 
 
-def stamp_craters(height, mask, n, period_m, d_min, d_max, k, rng, stats):
-    """Pose les cratères (sur 3 rayons pour les éjectas), additivement, avec repliement torique."""
+def stamp_craters(height, mask, n, period_m, d_min, d_max, k, rng, stats, fresh_d_max=None):
+    """Pose les cratères (sur 3 rayons pour les éjectas), additivement, avec repliement torique.
+
+    fresh_d_max : au-delà de ce diamètre, le cratère est forcément usé. Un grand cratère frais
+    serait reconnaissable et se répéterait à chaque période de la texture.
+    """
     px = period_m / n
     count = crater_count(period_m * period_m, d_min, d_max, k)
     craters = []
@@ -187,6 +192,8 @@ def stamp_craters(height, mask, n, period_m, d_min, d_max, k, rng, stats):
         cy = rng.u01() * n
         # Fraîcheur très asymétrique : à l'équilibre, la plupart des cratères sont usés.
         fresh = rng.u01() ** 4
+        if fresh_d_max is not None and d > fresh_d_max:
+            fresh = min(fresh, 0.1)
         craters.append((d, cx, cy, fresh))
     # Les grands (en moyenne plus vieux) d'abord ; l'ordre ne change pas la hauteur (somme).
     craters.sort(key=lambda c: -c[0])
@@ -273,6 +280,7 @@ SETS = {
     "grain": {
         "period_m": 0.5,
         "crater_d": (0.003, 0.08),
+        "fresh_d_max": None,
         "fbm": (8, 9, 0.0012, 0.62),
         "pebbles": (0.002, 0.025, 0.03),
         "albedo_fbm": (4, 9, 0.10, 0.80),
@@ -281,6 +289,7 @@ SETS = {
     "relief": {
         "period_m": 8.0,
         "crater_d": (0.03, 2.5),
+        "fresh_d_max": 0.8,
         "fbm": (2, 9, 0.020, 0.55),
         "pebbles": None,
         "albedo_fbm": (2, 8, 0.07, 0.75),
@@ -305,7 +314,8 @@ def build_set(name, n, seed, k, albedo_mean):
     mask = new_field(n)
     d_min, d_max = cfg["crater_d"]
     d_min = max(d_min, 3.0 * px)
-    stamp_craters(height, mask, n, period, d_min, d_max, k, rng, stats)
+    stamp_craters(height, mask, n, period, d_min, d_max, k, rng, stats, cfg["fresh_d_max"])
+    stats["crater_fresh_d_max_m"] = cfg["fresh_d_max"]
 
     pebble_tone = new_field(n, 1.0)
     if cfg["pebbles"]:

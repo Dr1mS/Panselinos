@@ -11,9 +11,10 @@
       "albedo_mean_linear": 0.13,
       "albedo_relative_max": 1.9696912651054208,
       "albedo_relative_min": 0.5211893373649769,
-      "build_seconds": 16.9,
+      "build_seconds": 17.3,
       "crater_d_max_m": 0.08,
       "crater_d_min_m": 0.003,
+      "crater_fresh_d_max_m": null,
       "crater_k_saturation": 0.05,
       "craters": 2136,
       "height_max_m": 0.009526459298363231,
@@ -34,27 +35,28 @@
     },
     "relief": {
       "albedo_mean_linear": 0.13,
-      "albedo_relative_max": 1.3874643961590716,
-      "albedo_relative_min": 0.8106339191291768,
-      "build_seconds": 15.1,
+      "albedo_relative_max": 1.398541550586856,
+      "albedo_relative_min": 0.817105809241422,
+      "build_seconds": 18.0,
       "crater_d_max_m": 2.5,
       "crater_d_min_m": 0.03,
+      "crater_fresh_d_max_m": 0.8,
       "crater_k_saturation": 0.05,
       "craters": 5475,
-      "height_max_m": 0.0675465778406746,
-      "height_min_m": -0.2464925236105473,
+      "height_max_m": 0.02127339319397511,
+      "height_min_m": -0.12080664054601323,
       "period_m": 8.0,
       "pixel_m": 0.00390625,
       "sha256_pixels": {
-        "albedo": "af09d14047063800d45e72a29487df7b14be4e9b22f851fa17fc381bfb58abc7",
-        "height": "7609986511f54ba51e253e8629ea478f6b2e5be1050e32bab6b309c23d300f04",
-        "mask": "89ed5da6107b48f892d0c70145fadc2503636193bab3916ef18dc8b64a144e74",
-        "normal": "9e82d603f050534ec1a12cdf35b4753d18a18ace0e15d00e9660000fd7490c22",
-        "pack": "de21bf038200fb6a34701a939665f72a8ee654aabfb61a0c055c183509b346e8"
+        "albedo": "c1db4d0d62374b1cbd991c058081dbd5f23bc308caa20e1165a91404f651855b",
+        "height": "ac436c11d9e06e372f365fe3399b968f80bd667c06b0c59c9f52bb665476f4a7",
+        "mask": "98c9f938fc760ee804b5613568179a5ab4607a512d1eb4342b652e9c21c9071e",
+        "normal": "d9251ccb7cb734a69cf082af86541dddbf816119ee1f38c976bf5c3d65022db0",
+        "pack": "b20a5fbfcb428b77e37b6bbfdbb3984731c75430c7f5c30dac81c7ca33e862b4"
       },
       "size_px": 2048
     }
   },
   "size_px": 2048,
-  "version": "1.0"
+  "version": "1.1"
 }

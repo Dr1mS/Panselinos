@@ -57,9 +57,15 @@ Par jeu, dans `art/regolith/` :
 | `regolith_<jeu>_preview.png` | gris sRGB | aperçu 2×2 tuiles, soleil rasant à 5° venant de la droite, ombres portées |
 
 Déterminisme : PRNG splitmix64 maison, pas de `random` ni de numpy. Même graine et même
-taille donnent les mêmes pixels sur toute machine : `manifest.json` contient le SHA-256
-des pixels bruts de chaque image (`sha256_pixels`). Les octets PNG eux-mêmes peuvent
-varier avec la version de zlib, pas les pixels.
+taille donnent les mêmes pixels à système, Python et bibliothèque C égaux (empreintes
+mesurées sous Windows 11, Python 3.10.11) : `manifest.json` contient le SHA-256 des pixels
+bruts de chaque image (`sha256_pixels`). Sur un autre système, `pow`, `cos` et `exp` de la
+libm peuvent différer d'un dernier bit et changer quelques pixels quantifiés. Sans enjeu
+pour la coop : les textures sont versionnées, tous les joueurs reçoivent les mêmes fichiers.
+
+Les cratères de plus de 0,8 m du jeu `relief` sont toujours usés : un grand cratère frais
+se reconnaîtrait et se répéterait tous les 8 m. Les grands cratères frais relèvent du patch
+local (étape 2).
 
 ## 2. Import dans l'éditeur (fil POC)
 
@@ -103,8 +109,10 @@ au champ Material du tileset devrait suffire (à vérifier ; sinon partir d'une 
 
 **Coordonnées (précision LWC).** Ne pas passer la position monde au nœud Custom. Dans le graphe :
 `Absolute World Position` → `Multiply` par la constante → `Frac` → entrée du Custom.
-Multiply et Frac gèrent les doubles d'UE 5 (`WSFracDemote`) : la phase reste exacte
-même aux antipodes (3 474 km de l'origine) et rien ne glisse si l'origine bouge.
+Dans le traducteur d'UE 5.8, un Multiply LWC × float reste LWC et Frac sur un LWC devient
+`WSFracDemote` : la phase reste exacte même aux antipodes (3 474 km de l'origine) et rien
+ne glisse si l'origine bouge. Vérifié dans la source du moteur, pas encore à l'écran : à
+contrôler par la marche de 10 min caméra au ras du sol (aucun tremblement de texture).
 
 Nœud Custom : Output Type `CMOT Float 3`, Include File Paths `/Project/Regolith/Regolith.ush`,
 Code = contenu de `tools/regolith/custom_node_code.hlsl`. UE n'associe `/Project` au
