@@ -45,6 +45,9 @@ def main():
 
     georef = actors.spawn_actor_from_class(unreal.CesiumGeoreference, unreal.Vector(0, 0, 0))
     georef.set_actor_label("Georeference_Lune")
+    # Tag cherché par ACesiumGeoreference::GetDefaultGeoreference : sans lui, Cesium crée une
+    # seconde georeference (Terre, WGS84) pour les acteurs qui la demandent, dont notre gravité.
+    georef.tags = ["DEFAULT_GEOREFERENCE"]
     # Les setters C++ de Cesium ne sont pas tous exposés à Python : on passe par les
     # propriétés, ce qui déclenche aussi PostEditChangeProperty.
     georef.set_editor_property("ellipsoid", ellipsoid)
@@ -68,9 +71,12 @@ def main():
     sun_comp.set_editor_property("atmosphere_sun_light", False)
 
     # Pion de vol libre de Cesium (gère les grandes distances) pour l'étape 2.
+    world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+    # Recommandé par Cesium : les acteurs très loin de l'origine ne doivent pas être détruits.
+    world.get_world_settings().set_editor_property("enable_world_bounds_checks", False)
+
     game_mode = unreal.load_object(None, FLOATING_GAME_MODE)
     if game_mode is not None:
-        world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
         world.get_world_settings().set_editor_property("default_game_mode", game_mode)
     else:
         log("FloatingGameMode introuvable, mode de jeu par défaut conservé.")
