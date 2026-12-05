@@ -28,6 +28,14 @@ Chaque trame (ou chaque seconde) : `Authority->UpdateResidency(Positions)`, avec
 
 Passages : sur l'hôte, `ApplyStroke(Passage, Limites)` ; diffuser les passages acceptés (`ReplicatedStroke`) ; sur chaque client, les rejouer dans l'ordre avec `ApplyStroke` : les tuiles communes ont les mêmes octets (`MaskHash`, `TileHash` pour le vérifier).
 
+### Dans `APanCleaningNet` (version provisoire de main, commit 2d9d320)
+
+1. `State` : `MakeShared<Pan::Cleanliness::CleanlinessAuthority>(Cfg)` au lieu de `Pan::Provisional::FCleaning`, avec `Cfg.bAuthority = HasAuthority()` (à fixer dans `BeginPlay`, le rôle n'est pas connu dans le constructeur) et la densité de poussière d'équilibrage (le provisoire utilisait 100 g/m²).
+2. Résidence, nouveau et indispensable : dans `Tick`, `State->UpdateResidency(...)` avec les positions lune-fixes des pions (tous sur l'hôte, le pion local sur un client). Sans cela un client n'a aucune tuile et rejoue tout en `NotLoaded` ; l'hôte, lui, charge seul les tuiles sous chaque passage.
+3. Rejeu sur un client : `NotLoaded` est normal pour un passage loin du joueur local (la tuile lui arrivera par `ImportTile`) ; garder l'avertissement « copie désynchronisée » pour les autres refus seulement.
+4. Fenêtre de rendu : dimensionner `Buffer` avec `F.TexelsPerSide` (768 ici, 800 dans le provisoire). Les texels sont des couvertures 0..255 ; les marges des tuiles voisines contiennent les mêmes traces, donc les reporter toutes dans la fenêtre ne change rien.
+5. `Pan::Provisional::kProvisionalReserveG` (réserve) n'est pas du ressort de E0-1 : il vient de E0-3 et de `Data/Balance/`.
+
 ## Rendu du masque (E0-2)
 
 - Tuiles à afficher : `TilesNear(PositionCamera, 160 m, Ids)`. Pour chaque tuile : `GetTileFrame` (repère), puis, si `TileRevision` a changé depuis la dernière copie, `CopyTexels(Id, 0, 0, 768, 768, Buffer)` vers une texture R8 de 768 × 768 (ou seulement la région touchée). Valeur = couverture 0..255 : `CleanMask = V / 255`, branché sur l'entrée `CleanMask` de `M_Regolith` (`Regolith_CleanDarken = 0,35`).
