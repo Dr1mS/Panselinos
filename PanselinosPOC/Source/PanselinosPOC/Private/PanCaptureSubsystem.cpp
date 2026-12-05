@@ -149,7 +149,9 @@ void UPanCaptureSubsystem::PlaceSun()
 	const FVector SiteEcef = Georeference->TransformUnrealPositionToEarthCenteredEarthFixed(LlhToUnreal(Apollo11Lat, Apollo11Lon, 0.0));
 	const FVector UpEcef = SiteEcef.GetSafeNormal();
 	const FVector EastEcef = FVector::CrossProduct(FVector::UnitZ(), UpEcef).GetSafeNormal();
-	const double Elevation = FMath::DegreesToRadians(20.0);
+	double ElevationDeg = 20.0;
+	FParse::Value(FCommandLine::Get(), TEXT("PanCaptureSunElevation="), ElevationDeg);
+	const double Elevation = FMath::DegreesToRadians(ElevationDeg);
 	const FVector ToSunEcef = EastEcef * FMath::Cos(Elevation) + UpEcef * FMath::Sin(Elevation);
 	const FVector ToSun = Georeference->TransformEarthCenteredEarthFixedDirectionToUnreal(ToSunEcef).GetSafeNormal();
 

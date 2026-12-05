@@ -15,10 +15,11 @@ public:
 	APanGameMode();
 
 	virtual void StartPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
 	virtual APawn* SpawnDefaultPawnAtTransform_Implementation(AController* NewPlayer, const FTransform& SpawnTransform) override;
 
 	/** Hauteur du soleil au-dessus de l'horizon d'Apollo 11, degrés ; réglable par -PanSunElevation=. */
-	UPROPERTY(EditAnywhere, Category = "Lumière") float SunElevationDeg = 20.f;
+	UPROPERTY(EditAnywhere, Category = "Lumière") float SunElevationDeg = 12.f;
 	/** Azimut du soleil, degrés depuis le nord vers l'est ; réglable par -PanSunAzimuth=. */
 	UPROPERTY(EditAnywhere, Category = "Lumière") float SunAzimuthDeg = 110.f;
 	/** Lumière d'appoint (ombres légèrement débouchées), fraction du soleil ; -PanFill=. */
@@ -27,9 +28,12 @@ public:
 	/** Correction d'exposition en diaphragmes (exposition manuelle) ; -PanExposure=. */
 	UPROPERTY(EditAnywhere, Category = "Lumière") float ExposureBias = 0.0f;
 	/** Éclairement du soleil (lux, avec l'exposition fixe du projet) ; -PanSunLux=. */
-	UPROPERTY(EditAnywhere, Category = "Lumière") float SunIntensityLux = 30.f;
+	UPROPERTY(EditAnywhere, Category = "Lumière") float SunIntensityLux = 10.f;
 
 private:
+	UPROPERTY(Transient) TObjectPtr<class UMaterialParameterCollection> MoonParameters;
+	UPROPERTY(Transient) TObjectPtr<class ADirectionalLight> SunActor;
+
 	void SetupLighting();
 	void SetupPostProcess();
 };

@@ -7,6 +7,8 @@
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
 #include "Engine/PostProcessVolume.h"
+#include "Kismet/KismetMaterialLibrary.h"
+#include "Materials/MaterialParameterCollection.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Misc/CommandLine.h"
@@ -21,6 +23,36 @@ APanGameMode::APanGameMode()
 	PlayerControllerClass = APanPlayerController::StaticClass();
 	HUDClass = APanHUD::StaticClass();
 	DefaultPawnClass = AMoonFlyer::StaticClass();
+	PrimaryActorTick.bCanEverTick = true;
+}
+
+void APanGameMode::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	// Paramètres du matériau régolithe (contrat MPC_Lune du lot A) : direction et éclairement du soleil.
+	if (!MoonParameters)
+	{
+		MoonParameters = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Regolith/MPC_Lune.MPC_Lune"));
+		if (!MoonParameters)
+		{
+			return;
+		}
+	}
+	if (!SunActor)
+	{
+		for (TActorIterator<ADirectionalLight> It(GetWorld()); It; ++It)
+		{
+			if (Cast<UDirectionalLightComponent>(It->GetLightComponent())->CastShadows) { SunActor = *It; break; }
+		}
+		if (!SunActor)
+		{
+			return;
+		}
+	}
+	const FVector ToSun = -SunActor->GetActorForwardVector();
+	UKismetMaterialLibrary::SetVectorParameterValue(this, MoonParameters, TEXT("SunDirection"), FLinearColor(ToSun.X, ToSun.Y, ToSun.Z, 0.f));
+	UKismetMaterialLibrary::SetScalarParameterValue(this, MoonParameters, TEXT("SunIlluminance"), SunActor->GetLightComponent()->Intensity);
 }
 
 void APanGameMode::StartPlay()

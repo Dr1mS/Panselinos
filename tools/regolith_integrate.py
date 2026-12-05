@@ -1,0 +1,259 @@
+"""Intègre le lot régolithe dans le projet : textures, MPC_Lune, matériau M_Regolith, tileset.
+
+Lancement (éditeur fermé) :
+  UnrealEditor-Cmd.exe C:/Dev/Panselinos/PanselinosPOC/PanselinosPOC.uproject ^
+      -run=pythonscript -script="C:/Dev/Panselinos/tools/regolith_integrate.py /Game/Maps/Apollo11_Balade" -unattended
+
+Suit tools/regolith/README.md (lot A). Ajout du POC : au-delà de ~1,5 km, la couleur de base
+vient de l'imagerie Cesium (paramètres glTF « baseColorTexture » et « baseColorFactor »,
+que Cesium remplit sur toute instance du matériau), pour garder les mers et hautes terres réelles.
+"""
+
+import os
+import sys
+
+import unreal
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ART = os.path.join(ROOT, "art", "regolith")
+DEST = "/Game/Regolith"
+MAPS = sys.argv[1:] or ["/Game/Maps/Apollo11_Balade"]
+CODE_FILE = os.path.join(ROOT, "tools", "regolith", "custom_node_code.hlsl")
+
+mel = unreal.MaterialEditingLibrary
+assets = unreal.AssetToolsHelpers.get_asset_tools()
+
+
+def log(msg):
+    unreal.log("[regolith_integrate] " + msg)
+
+
+def import_texture(name, normal):
+    task = unreal.AssetImportTask()
+    task.filename = os.path.join(ART, name + ".png")
+    task.destination_path = DEST + "/Textures"
+    task.automated = True
+    task.replace_existing = True
+    task.save = False
+    assets.import_asset_tasks([task])
+    tex = unreal.load_asset(DEST + "/Textures/" + name)
+    if tex is None:
+        raise RuntimeError("Import raté : " + name)
+    tex.set_editor_property("srgb", False)
+    if normal:
+        tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
+        tex.set_editor_property("flip_green_channel", False)
+        tex.set_editor_property("lod_group", unreal.TextureGroup.TEXTUREGROUP_WORLD_NORMAL_MAP)
+    else:
+        tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_BC7)
+        tex.set_editor_property("lod_group", unreal.TextureGroup.TEXTUREGROUP_WORLD)
+    unreal.EditorAssetLibrary.save_loaded_asset(tex)
+    return tex
+
+
+def make_mpc():
+    path = DEST + "/MPC_Lune"
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        unreal.EditorAssetLibrary.delete_asset(path)
+    mpc = assets.create_asset("MPC_Lune", DEST, unreal.MaterialParameterCollection,
+                              unreal.MaterialParameterCollectionFactoryNew())
+
+    def scalar(name, value):
+        p = unreal.CollectionScalarParameter()
+        p.set_editor_property("parameter_name", name)
+        p.set_editor_property("default_value", value)
+        return p
+
+    v = unreal.CollectionVectorParameter()
+    v.set_editor_property("parameter_name", "SunDirection")
+    v.set_editor_property("default_value", unreal.LinearColor(0, 0, 0, 0))
+    mpc.set_editor_property("vector_parameters", [v])
+    mpc.set_editor_property("scalar_parameters", [
+        scalar("SunIlluminance", 30.0),
+        scalar("Regolith_ColorAccent", 0.0),
+        scalar("Regolith_CleanDarken", 0.35),
+        scalar("Regolith_ShadowFill", 0.02),
+    ])
+    unreal.EditorAssetLibrary.save_loaded_asset(mpc)
+    return mpc
+
+
+def make_material(textures, mpc):
+    path = DEST + "/M_Regolith"
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        unreal.EditorAssetLibrary.delete_asset(path)
+    mat = assets.create_asset("M_Regolith", DEST, unreal.Material, unreal.MaterialFactoryNew())
+    mat.set_editor_property("tangent_space_normal", False)
+
+    y = [0]
+
+    def node(cls, x=-1400):
+        y[0] += 90
+        return mel.create_material_expression(mat, cls, x, y[0])
+
+    def connect(a, a_out, b, b_in):
+        if not mel.connect_material_expressions(a, a_out, b, b_in):
+            raise RuntimeError("Connexion impossible : %s.%s -> %s.%s" % (a.get_name(), a_out, b.get_name(), b_in))
+
+    custom = mel.create_material_expression(mat, unreal.MaterialExpressionCustom, -300, 0)
+    with open(CODE_FILE, encoding="utf-8") as f:
+        code = f.read()
+    names = ["UvwGrain", "UvwRelief", "UvwMacro", "GeoNormal", "CameraVec", "SunDir", "PixelDist", "CesiumColor",
+             "GrainNormal", "GrainPack", "ReliefNormal", "ReliefPack", "MareFactor", "ColorAccent",
+             "CesiumColorWeight", "CleanMask", "CleanDarken", "ShadowFill", "SunIlluminance",
+             "NormalStrength", "OppositionAmplitude", "LunarLambertWeight"]
+    inputs = []
+    for n in names:
+        ci = unreal.CustomInput()
+        ci.set_editor_property("input_name", n)
+        inputs.append(ci)
+    outs = []
+    for n, t in [("RegNormal", unreal.CustomMaterialOutputType.CMOT_FLOAT3),
+                 ("RegRoughness", unreal.CustomMaterialOutputType.CMOT_FLOAT1),
+                 ("RegSpecular", unreal.CustomMaterialOutputType.CMOT_FLOAT1),
+                 ("RegEmissive", unreal.CustomMaterialOutputType.CMOT_FLOAT3)]:
+        co = unreal.CustomOutput()
+        co.set_editor_property("output_name", n)
+        co.set_editor_property("output_type", t)
+        outs.append(co)
+    custom.set_editor_property("code", code)
+    custom.set_editor_property("description", "Regolith")
+    custom.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+    custom.set_editor_property("inputs", inputs)
+    custom.set_editor_property("additional_outputs", outs)
+    custom.set_editor_property("include_file_paths", ["/Project/Regolith/Regolith.ush"])
+
+    # Coordonnées : Frac(position absolue × échelle), calculé dans le graphe (précision LWC).
+    for name, scale in [("UvwGrain", 0.02), ("UvwRelief", 0.00125), ("UvwMacro", 0.00015625)]:
+        wp = node(unreal.MaterialExpressionWorldPosition)
+        mul = node(unreal.MaterialExpressionMultiply, -1100)
+        mul.set_editor_property("const_b", scale)
+        frac = node(unreal.MaterialExpressionFrac, -800)
+        connect(wp, "", mul, "A")
+        connect(mul, "", frac, "")
+        connect(frac, "", custom, name)
+
+    connect(node(unreal.MaterialExpressionVertexNormalWS), "", custom, "GeoNormal")
+    connect(node(unreal.MaterialExpressionCameraVectorWS), "", custom, "CameraVec")
+
+    def collection(param, rgb=False):
+        c = node(unreal.MaterialExpressionCollectionParameter, -1100)
+        c.set_editor_property("collection", mpc)
+        c.set_editor_property("parameter_name", param)
+        if not rgb:
+            return c
+        m = node(unreal.MaterialExpressionComponentMask, -800)
+        m.set_editor_property("r", True)
+        m.set_editor_property("g", True)
+        m.set_editor_property("b", True)
+        m.set_editor_property("a", False)
+        connect(c, "", m, "")
+        return m
+
+    connect(collection("SunDirection", rgb=True), "", custom, "SunDir")
+    connect(collection("Regolith_ColorAccent"), "", custom, "ColorAccent")
+    connect(collection("Regolith_CleanDarken"), "", custom, "CleanDarken")
+    connect(collection("Regolith_ShadowFill"), "", custom, "ShadowFill")
+    connect(collection("SunIlluminance"), "", custom, "SunIlluminance")
+
+    depth = node(unreal.MaterialExpressionPixelDepth)
+    depth_m = node(unreal.MaterialExpressionMultiply, -1100)
+    depth_m.set_editor_property("const_b", 0.01)
+    connect(depth, "", depth_m, "A")
+    connect(depth_m, "", custom, "PixelDist")
+
+    # Couleur Cesium (glTF) : texture × facteur, et poids qui passe de 0 à 1 entre 300 m et 1,5 km.
+    base_tex = node(unreal.MaterialExpressionTextureSampleParameter2D, -1100)
+    base_tex.set_editor_property("parameter_name", "baseColorTexture")
+    base_tex.set_editor_property("texture", unreal.load_asset("/Engine/EngineResources/WhiteSquareTexture"))
+    base_fac = node(unreal.MaterialExpressionVectorParameter, -1100)
+    base_fac.set_editor_property("parameter_name", "baseColorFactor")
+    base_fac.set_editor_property("default_value", unreal.LinearColor(1, 1, 1, 1))
+    base_mul = node(unreal.MaterialExpressionMultiply, -800)
+    connect(base_tex, "RGB", base_mul, "A")
+    connect(base_fac, "", base_mul, "B")
+    base_rgb = node(unreal.MaterialExpressionComponentMask, -600)
+    base_rgb.set_editor_property("r", True)
+    base_rgb.set_editor_property("g", True)
+    base_rgb.set_editor_property("b", True)
+    base_rgb.set_editor_property("a", False)
+    connect(base_mul, "", base_rgb, "")
+    connect(base_rgb, "", custom, "CesiumColor")
+
+    dist_sub = node(unreal.MaterialExpressionSubtract, -800)
+    dist_sub.set_editor_property("const_b", 300.0)
+    connect(depth_m, "", dist_sub, "A")
+    dist_div = node(unreal.MaterialExpressionDivide, -600)
+    dist_div.set_editor_property("const_b", 1200.0)
+    connect(dist_sub, "", dist_div, "A")
+    dist_sat = node(unreal.MaterialExpressionSaturate, -400)
+    connect(dist_div, "", dist_sat, "")
+    connect(dist_sat, "", custom, "CesiumColorWeight")
+
+    def tex_object(tex, input_name):
+        t = node(unreal.MaterialExpressionTextureObject, -800)
+        t.set_editor_property("texture", tex)
+        connect(t, "", custom, input_name)
+
+    tex_object(textures["regolith_grain_normal"], "GrainNormal")
+    tex_object(textures["regolith_grain_pack"], "GrainPack")
+    tex_object(textures["regolith_relief_normal"], "ReliefNormal")
+    tex_object(textures["regolith_relief_pack"], "ReliefPack")
+
+    def param(name, value, input_name=None):
+        p = node(unreal.MaterialExpressionScalarParameter, -800)
+        p.set_editor_property("parameter_name", name)
+        p.set_editor_property("default_value", value)
+        connect(p, "", custom, input_name or name)
+
+    param("MareFactor", 1.0)
+    param("NormalStrength", 1.0)
+    param("OppositionAmplitude", 0.6)
+    param("LunarLambertWeight", 1.0)
+    clean = node(unreal.MaterialExpressionConstant, -800)
+    clean.set_editor_property("r", 0.0)
+    connect(clean, "", custom, "CleanMask")
+
+    mel.connect_material_property(custom, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    mel.connect_material_property(custom, "RegNormal", unreal.MaterialProperty.MP_NORMAL)
+    mel.connect_material_property(custom, "RegRoughness", unreal.MaterialProperty.MP_ROUGHNESS)
+    mel.connect_material_property(custom, "RegSpecular", unreal.MaterialProperty.MP_SPECULAR)
+    mel.connect_material_property(custom, "RegEmissive", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    zero = node(unreal.MaterialExpressionConstant, -300)
+    zero.set_editor_property("r", 0.0)
+    mel.connect_material_property(zero, "", unreal.MaterialProperty.MP_METALLIC)
+
+    mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_loaded_asset(mat)
+    return mat
+
+
+def assign(material):
+    level = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+    actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    for map_path in MAPS:
+        if not level.load_level(map_path):
+            raise RuntimeError("Carte introuvable : " + map_path)
+        n = 0
+        for a in actors.get_all_level_actors():
+            if isinstance(a, unreal.Cesium3DTileset):
+                a.set_editor_property("material", material)
+                n += 1
+        level.save_current_level()
+        log("%s : matériau posé sur %d tileset(s)" % (map_path, n))
+
+
+def main():
+    textures = {}
+    for name, normal in [("regolith_grain_normal", True), ("regolith_grain_pack", False),
+                         ("regolith_relief_normal", True), ("regolith_relief_pack", False)]:
+        textures[name] = import_texture(name, normal)
+    log("textures importées")
+    mpc = make_mpc()
+    log("MPC_Lune créé")
+    mat = make_material(textures, mpc)
+    log("M_Regolith créé")
+    assign(mat)
+
+
+main()
