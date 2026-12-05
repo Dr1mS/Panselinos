@@ -1,0 +1,49 @@
+// Pansélinos - Outils, réserve et dépôt (lot E0-3)
+// Lecteur JSON minimal, C++17 pur, pour Data/Balance/ere0.json.
+//
+// Interne au lot : les entiers sont lus exactement (int64), sans passer par un
+// double, pour que les valeurs d'équilibrage restent identiques sur chaque PC.
+// Les nombres à virgule sont acceptés par le lecteur mais rejetés par le
+// chargeur de PanToolBalance (le schéma n'a que des entiers).
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace Pan::CleaningTools::Json
+{
+	enum class Type : uint8_t
+	{
+		Null,
+		Bool,
+		Integer,   // entier exact (int64)
+		Fraction,  // nombre avec virgule ou exposant (texte gardé tel quel)
+		String,
+		Array,
+		Object,
+	};
+
+	struct Value
+	{
+		Type Kind = Type::Null;
+		bool Bool = false;
+		int64_t Integer = 0;
+		std::string Text;  // chaîne, ou texte d'un nombre à virgule
+		std::vector<Value> Items;
+		std::vector<std::pair<std::string, Value>> Members;
+
+		/** Membre d'un objet, nullptr s'il manque (ou si ce n'est pas un objet). */
+		const Value* Find(const char* Key) const;
+		bool IsObject() const { return Kind == Type::Object; }
+		bool IsArray() const { return Kind == Type::Array; }
+		bool IsInteger() const { return Kind == Type::Integer; }
+		bool IsString() const { return Kind == Type::String; }
+		bool IsBool() const { return Kind == Type::Bool; }
+	};
+
+	/** Analyse Text. Renvoie false et une erreur en français (avec la ligne) si le
+	 *  texte n'est pas du JSON valide. Profondeur limitée à 64. */
+	bool Parse(const std::string& Text, Value& Out, std::string& OutError);
+}
