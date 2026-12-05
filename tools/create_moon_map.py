@@ -8,9 +8,14 @@ Le terrain ne s'affiche qu'une fois le projet connecté à Cesium ion (panneau C
 et l'asset « Cesium Moon » (ex-« Cesium Moon Terrain ») ajouté au compte depuis l'Asset Depot.
 """
 
+import sys
+
 import unreal
 
-MAP_PATH = "/Game/Maps/Moon_POC"
+# Arguments facultatifs : <chemin de carte> <classe de mode de jeu>
+#   ex. -script="create_moon_map.py /Game/Maps/Apollo11_Balade /Script/PanselinosPOC.PanGameMode"
+MAP_PATH = sys.argv[1] if len(sys.argv) > 1 else "/Game/Maps/Moon_POC"
+GAME_MODE_CLASS = sys.argv[2] if len(sys.argv) > 2 else None
 MOON_ELLIPSOID = "/CesiumForUnreal/Ellipsoids/IAU2015_Moon.IAU2015_Moon"
 CESIUM_MOON_ION_ASSET_ID = 2684829
 FLOATING_GAME_MODE = "/CesiumForUnreal/FloatingGameMode.FloatingGameMode_C"
@@ -75,7 +80,7 @@ def main():
     # Recommandé par Cesium : les acteurs très loin de l'origine ne doivent pas être détruits.
     world.get_world_settings().set_editor_property("enable_world_bounds_checks", False)
 
-    game_mode = unreal.load_object(None, FLOATING_GAME_MODE)
+    game_mode = unreal.load_class(None, GAME_MODE_CLASS) if GAME_MODE_CLASS else unreal.load_object(None, FLOATING_GAME_MODE)
     if game_mode is not None:
         world.get_world_settings().set_editor_property("default_game_mode", game_mode)
     else:

@@ -1,0 +1,159 @@
+#include "PanGameMode.h"
+
+#include "CesiumGeoreference.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Engine/Canvas.h"
+#include "Engine/DirectionalLight.h"
+#include "Engine/Engine.h"
+#include "Engine/Font.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "MoonFlyer.h"
+#include "PanDrivable.h"
+#include "PanMoon.h"
+#include "PanPlayerController.h"
+
+APanGameMode::APanGameMode()
+{
+	PlayerControllerClass = APanPlayerController::StaticClass();
+	HUDClass = APanHUD::StaticClass();
+	DefaultPawnClass = AMoonFlyer::StaticClass();
+}
+
+void APanGameMode::StartPlay()
+{
+	const TCHAR* Cmd = FCommandLine::Get();
+	FParse::Value(Cmd, TEXT("PanSunElevation="), SunElevationDeg);
+	FParse::Value(Cmd, TEXT("PanSunAzimuth="), SunAzimuthDeg);
+	FParse::Value(Cmd, TEXT("PanFill="), FillFraction);
+	SetupLighting();
+	Super::StartPlay();
+}
+
+APawn* APanGameMode::SpawnDefaultPawnAtTransform_Implementation(AController* NewPlayer, const FTransform& SpawnTransform)
+{
+	// Départ en vol à 1,5 km au-dessus de l'ellipsoïde (~900 m au-dessus du sol d'Apollo 11).
+	const ACesiumGeoreference* Geo = FPanMoon::Find(GetWorld());
+	if (!Geo)
+	{
+		return Super::SpawnDefaultPawnAtTransform_Implementation(NewPlayer, SpawnTransform);
+	}
+	const FVector At = FPanMoon::LlhToUnreal(Geo, FPanMoon::Apollo11Lat, FPanMoon::Apollo11Lon, 1500.0);
+	// Regard vers l'ouest : le soleil (à l'est) est dans le dos, le sol est éclairé.
+	const FVector Heading = -FPanMoon::EastAt(Geo, At);
+	FActorSpawnParameters Params;
+	Params.Instigator = GetInstigator();
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	AMoonFlyer* Flyer = GetWorld()->SpawnActor<AMoonFlyer>(AMoonFlyer::StaticClass(), At,
+		FRotationMatrix::MakeFromXZ(Heading, FPanMoon::UpAt(Geo, At)).Rotator(), Params);
+	if (Flyer)
+	{
+		Flyer->PanSetHeading(Heading);
+	}
+	return Flyer;
+}
+
+void APanGameMode::SetupLighting()
+{
+	const ACesiumGeoreference* Geo = FPanMoon::Find(GetWorld());
+	if (!Geo)
+	{
+		return;
+	}
+
+	// Direction du soleil vue d'Apollo 11, calculée en repère centré Lune (droitier).
+	const FVector Site = FPanMoon::LlhToUnreal(Geo, FPanMoon::Apollo11Lat, FPanMoon::Apollo11Lon, 0.0);
+	const FVector UpE = Geo->TransformUnrealPositionToEarthCenteredEarthFixed(Site).GetSafeNormal();
+	const FVector EastE = FVector::CrossProduct(FVector::UnitZ(), UpE).GetSafeNormal();
+	const FVector NorthE = FVector::CrossProduct(UpE, EastE).GetSafeNormal();
+	auto Direction = [&](double AzimuthDeg, double ElevationDeg)
+	{
+		const double Az = FMath::DegreesToRadians(AzimuthDeg), El = FMath::DegreesToRadians(ElevationDeg);
+		const FVector E = (NorthE * FMath::Cos(Az) + EastE * FMath::Sin(Az)) * FMath::Cos(El) + UpE * FMath::Sin(El);
+		return Geo->TransformEarthCenteredEarthFixedDirectionToUnreal(E).GetSafeNormal();
+	};
+
+	ADirectionalLight* Sun = nullptr;
+	for (TActorIterator<ADirectionalLight> It(GetWorld()); It; ++It) { Sun = *It; break; }
+	if (!Sun)
+	{
+		return;
+	}
+	Sun->GetRootComponent()->SetMobility(EComponentMobility::Movable);
+	Sun->SetActorRotation((-Direction(SunAzimuthDeg, SunElevationDeg)).Rotation());
+	UDirectionalLightComponent* SunLight = Cast<UDirectionalLightComponent>(Sun->GetLightComponent());
+
+	// Lumière d'appoint sans ombre, à l'opposé du soleil : ombres légèrement débouchées (choix de DA).
+	FActorSpawnParameters Params;
+	ADirectionalLight* Fill = GetWorld()->SpawnActor<ADirectionalLight>(ADirectionalLight::StaticClass(),
+		FVector::ZeroVector, (-Direction(SunAzimuthDeg + 180.0, 35.0)).Rotation(), Params);
+	if (Fill && SunLight)
+	{
+		Fill->GetRootComponent()->SetMobility(EComponentMobility::Movable);
+		UDirectionalLightComponent* FillLight = Cast<UDirectionalLightComponent>(Fill->GetLightComponent());
+		FillLight->SetIntensity(SunLight->Intensity * FillFraction);
+		FillLight->SetCastShadows(false);
+		FillLight->SetAtmosphereSunLight(false);
+		FillLight->SetAffectTranslucentLighting(false);
+		FillLight->SetLightingChannels(true, false, false);
+		// Le soleil reste la lumière principale (ombrage avant, brouillard, translucides).
+		FillLight->ForwardShadingPriority = 0;
+		SunLight->ForwardShadingPriority = 1;
+		FillLight->MarkRenderStateDirty();
+		SunLight->MarkRenderStateDirty();
+	}
+}
+
+void APanHUD::DrawHUD()
+{
+	Super::DrawHUD();
+	APanPlayerController* PC = Cast<APanPlayerController>(GetOwningPlayerController());
+	APawn* Pawn = PC ? PC->GetPawn() : nullptr;
+	if (!PC || !Pawn || !PC->GetGeoreference() || !Canvas)
+	{
+		return;
+	}
+	const ACesiumGeoreference* Geo = PC->GetGeoreference();
+	const double Dt = FMath::Max(1e-4, (double)GetWorld()->GetDeltaSeconds());
+	const FVector Location = Pawn->GetActorLocation();
+	if (bHasLast)
+	{
+		const double Speed = (Location - LastLocation).Length() / 100.0 / Dt;
+		SmoothedSpeedMs = FMath::Lerp(SmoothedSpeedMs, Speed, 0.1);
+	}
+	LastLocation = Location;
+	bHasLast = true;
+	SmoothedFrameMs = FMath::Lerp(SmoothedFrameMs, Dt * 1000.0, 0.05);
+
+	double AboveGround = -1.0;
+	FVector Ground, Normal;
+	if (FPanMoon::TraceGround(GetWorld(), Geo, Location, Ground, Normal, Pawn))
+	{
+		AboveGround = (Location - Ground).Length() / 100.0;
+	}
+	const FVector Llh = FPanMoon::UnrealToLlh(Geo, Location);
+	const FVector Site = FPanMoon::LlhToUnreal(Geo, FPanMoon::Apollo11Lat, FPanMoon::Apollo11Lon, Llh.Z);
+	const double SiteKm = (Location - Site).Length() / 100000.0;
+	const IPanDrivable* Drivable = Cast<IPanDrivable>(Pawn);
+
+	UFont* Font = GEngine->GetMediumFont();
+	const FLinearColor Text(0.9f, 0.9f, 0.85f);
+	const FLinearColor Dim(0.6f, 0.6f, 0.6f);
+	float Y = 20.f;
+	auto Line = [&](const FString& S, const FLinearColor& C)
+	{
+		DrawText(S, C, 24.f, Y, Font, 1.2f);
+		Y += 26.f;
+	};
+
+	Line(FString::Printf(TEXT("Mode : %s    Vitesse : %.0f km/h    Altitude : %s"),
+		Drivable ? *Drivable->PanModeName() : TEXT("?"), SmoothedSpeedMs * 3.6,
+		AboveGround >= 0.0 ? *FString::Printf(TEXT("%.1f m"), AboveGround) : TEXT("?")), Text);
+	Line(FString::Printf(TEXT("%.5f° %s  %.5f° %s    Apollo 11 à %.2f km    %.0f img/s (%.1f ms)"),
+		FMath::Abs(Llh.Y), Llh.Y >= 0 ? TEXT("N") : TEXT("S"), FMath::Abs(Llh.X), Llh.X >= 0 ? TEXT("E") : TEXT("O"),
+		SiteKm, 1000.0 / SmoothedFrameMs, SmoothedFrameMs), Text);
+	Y = Canvas->ClipY - 40.f;
+	Line(TEXT("1 à pied   2 rover   3 vol   ZQSD/WASD bouger   souris regarder   Espace sauter/freiner/monter   Ctrl descendre   Maj accélérer   R retour à Apollo 11   Échap quitter"), Dim);
+}

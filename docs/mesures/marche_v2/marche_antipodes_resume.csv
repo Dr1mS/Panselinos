@@ -1,0 +1,8 @@
+critere,valeur,unite
+fin,10.00 km parcourus en 502 s,
+P3_derive_au_repos,0.0000,mm sur 60 s
+M1_angle_verticale_max,0.0001,deg
+M1_angle_gravite_max,0.005718,deg
+M2_hauteur_min_sur_sol,0.019,m
+M2_echantillons_sous_le_sol,0,
+M2_temps_en_chute,0.0,s

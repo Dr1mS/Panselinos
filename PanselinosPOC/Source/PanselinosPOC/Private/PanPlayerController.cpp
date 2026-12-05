@@ -1,0 +1,205 @@
+#include "PanPlayerController.h"
+
+#include "Cesium3DTileset.h"
+#include "CesiumGeoreference.h"
+#include "Components/CapsuleComponent.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "InputCoreTypes.h"
+#include "Kismet/KismetSystemLibrary.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "MoonCharacter.h"
+#include "MoonFlyer.h"
+#include "MoonRover.h"
+#include "PanDrivable.h"
+#include "PanMoon.h"
+
+APanPlayerController::APanPlayerController()
+{
+	bShowMouseCursor = false;
+}
+
+void APanPlayerController::BeginPlay()
+{
+	Super::BeginPlay();
+	Georeference = FPanMoon::Find(GetWorld());
+	SetInputMode(FInputModeGameOnly());
+	FParse::Value(FCommandLine::Get(), TEXT("PanMouse="), MouseScale);
+}
+
+bool APanPlayerController::AnyJustPressed(std::initializer_list<FKey> Keys) const
+{
+	for (const FKey& K : Keys)
+	{
+		if (WasInputKeyJustPressed(K))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+bool APanPlayerController::AnyDown(std::initializer_list<FKey> Keys) const
+{
+	for (const FKey& K : Keys)
+	{
+		if (IsInputKeyDown(K))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+void APanPlayerController::PlayerTick(float DeltaTime)
+{
+	Super::PlayerTick(DeltaTime);
+	if (!Georeference)
+	{
+		Georeference = FPanMoon::Find(GetWorld());
+		if (!Georeference)
+		{
+			return;
+		}
+	}
+
+	// Au démarrage : en vol au-dessus du site ; dès que le terrain est chargé, on pose le joueur à pied.
+	if (!bAutoLanded)
+	{
+		const ACesium3DTileset* Tileset = nullptr;
+		for (TActorIterator<ACesium3DTileset> It(GetWorld()); It; ++It) { Tileset = *It; break; }
+		LoadStableTime = (Tileset && Tileset->GetLoadProgress() >= 99.99f) ? LoadStableTime + DeltaTime : 0.0;
+		if (LoadStableTime > 2.0 && GetPawn())
+		{
+			bAutoLanded = true;
+			SwitchTo(EPanMode::Foot);
+		}
+	}
+
+	if (AnyJustPressed({ EKeys::One, EKeys::NumPadOne, EKeys::Ampersand, EKeys::F1 })) { SwitchTo(EPanMode::Foot); }
+	if (AnyJustPressed({ EKeys::Two, EKeys::NumPadTwo, EKeys::E_AccentAigu, EKeys::F2 })) { SwitchTo(EPanMode::Rover); }
+	if (AnyJustPressed({ EKeys::Three, EKeys::NumPadThree, EKeys::Quote, EKeys::F3 })) { SwitchTo(EPanMode::Flyer); }
+	if (AnyJustPressed({ EKeys::R })) { ResetToSite(); }
+	if (AnyJustPressed({ EKeys::Escape })) { UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, false); }
+
+	FPanInput Input;
+	Input.Move.Y = (AnyDown({ EKeys::W, EKeys::Z, EKeys::Up }) ? 1.0 : 0.0) - (AnyDown({ EKeys::S, EKeys::Down }) ? 1.0 : 0.0);
+	Input.Move.X = (AnyDown({ EKeys::D, EKeys::Right }) ? 1.0 : 0.0) - (AnyDown({ EKeys::A, EKeys::Q, EKeys::Left }) ? 1.0 : 0.0);
+	float MouseX = 0.f, MouseY = 0.f;
+	GetInputMouseDelta(MouseX, MouseY);
+	// Échelle proche des réglages par défaut d'Unreal (2,5° par unité de souris).
+	Input.Look = FVector2D(MouseX, MouseY) * MouseScale;
+	Input.bUp = AnyDown({ EKeys::SpaceBar });
+	Input.bUpPressed = AnyJustPressed({ EKeys::SpaceBar });
+	Input.bDown = AnyDown({ EKeys::LeftControl, EKeys::C });
+	Input.bBoost = AnyDown({ EKeys::LeftShift, EKeys::RightShift });
+
+	if (IPanDrivable* Drivable = Cast<IPanDrivable>(GetPawn()))
+	{
+		Drivable->PanApplyInput(Input, DeltaTime);
+	}
+}
+
+APawn* APanPlayerController::SpawnFor(EPanMode NewMode, const FVector& Near, const FVector& Heading)
+{
+	UWorld* World = GetWorld();
+	const FVector Up = FPanMoon::UpAt(Georeference, Near);
+	FVector Ground, Normal;
+	const bool bGround = FPanMoon::TraceGround(World, Georeference, Near, Ground, Normal, GetPawn());
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	const FRotator Rotation = FRotationMatrix::MakeFromXZ(Heading, Up).Rotator();
+
+	switch (NewMode)
+	{
+	case EPanMode::Foot:
+	{
+		const FVector At = bGround ? Ground + Up * 120.0 : Near;
+		AMoonCharacter* Walker = World->SpawnActor<AMoonCharacter>(AMoonCharacter::StaticClass(), At, Rotation, Params);
+		return Walker;
+	}
+	case EPanMode::Rover:
+	{
+		// On reprend le rover garé s'il est à moins de 100 m, sinon on en fait apparaître un.
+		if (ParkedRover && (ParkedRover->GetActorLocation() - Near).Length() < 10000.0)
+		{
+			return ParkedRover;
+		}
+		if (ParkedRover)
+		{
+			ParkedRover->Destroy();
+		}
+		const FVector At = (bGround ? Ground : Near) + Up * 150.0 + Heading * 400.0;
+		ParkedRover = World->SpawnActor<AMoonRover>(AMoonRover::StaticClass(), At, Rotation, Params);
+		return ParkedRover;
+	}
+	case EPanMode::Flyer:
+	default:
+		return World->SpawnActor<AMoonFlyer>(AMoonFlyer::StaticClass(), Near + Up * 500.0, Rotation, Params);
+	}
+}
+
+void APanPlayerController::SwitchTo(EPanMode NewMode)
+{
+	if (!Georeference)
+	{
+		return;
+	}
+	APawn* Old = GetPawn();
+	const FVector Near = Old ? Old->GetActorLocation() : FPanMoon::LlhToUnreal(Georeference, FPanMoon::Apollo11Lat, FPanMoon::Apollo11Lon, 1500.0);
+	FVector Heading = FPanMoon::EastAt(Georeference, Near);
+	if (const IPanDrivable* Drivable = Cast<IPanDrivable>(Old))
+	{
+		const FVector H = FPanMoon::Tangent(Drivable->PanHeading(), FPanMoon::UpAt(Georeference, Near));
+		if (!H.IsNearlyZero())
+		{
+			Heading = H;
+		}
+	}
+
+	APawn* New = SpawnFor(NewMode, Near, Heading);
+	if (!New || New == Old)
+	{
+		return;
+	}
+	if (IPanDrivable* Drivable = Cast<IPanDrivable>(New))
+	{
+		Drivable->PanSetHeading(Heading);
+	}
+	UnPossess();
+	Possess(New);
+	SetViewTarget(New);
+
+	// Le rover reste garé ; le personnage et le véhicule volant disparaissent.
+	if (Old && Old != ParkedRover)
+	{
+		Old->Destroy();
+	}
+	Mode = NewMode;
+}
+
+void APanPlayerController::ResetToSite()
+{
+	if (!Georeference)
+	{
+		return;
+	}
+	const FVector At = FPanMoon::LlhToUnreal(Georeference, FPanMoon::Apollo11Lat, FPanMoon::Apollo11Lon, 1500.0);
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	const FVector Heading = -FPanMoon::EastAt(Georeference, At); // soleil dans le dos
+	AMoonFlyer* Flyer = GetWorld()->SpawnActor<AMoonFlyer>(AMoonFlyer::StaticClass(), At,
+		FRotationMatrix::MakeFromXZ(Heading, FPanMoon::UpAt(Georeference, At)).Rotator(), Params);
+	Flyer->PanSetHeading(Heading);
+	APawn* Old = GetPawn();
+	UnPossess();
+	Possess(Flyer);
+	if (Old && Old != ParkedRover)
+	{
+		Old->Destroy();
+	}
+	Mode = EPanMode::Flyer;
+	bAutoLanded = false;
+	LoadStableTime = 0.0;
+}
