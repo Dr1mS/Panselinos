@@ -1,0 +1,520 @@
+{
+  "_commentaire": "Lot E0-6. Chaîne d'objectifs de l'ère 0 et lignes de P.É.N.É.L.O.P.E. Forme décrite dans tools/narrative/README.md. statut \"gdd\" = repris du GDD v0.10 (§1.4) ; \"proposition\" = à relire par Adrien. Les seuils de surface sont à recaler avec le simulateur E0-5. Après modification : python3 -I tools/narrative/export.py",
+  "format": 1,
+  "reglages": {
+    "ecart_min_ms": 20000,
+    "pause_min_ms": 1000,
+    "silence_ms": 300000,
+    "duree_file_objectif_ms": 120000,
+    "duree_file_aide_ms": 45000,
+    "duree_file_commentaire_ms": 45000,
+    "duree_file_ambiance_ms": 15000,
+    "marge_humour_m": 30,
+    "ms_par_caractere": 70,
+    "duree_min_ms": 2500,
+    "radio_ms": 600
+  },
+  "objectifs": [
+    {
+      "cle": "obj_premier_m2",
+      "statut": "proposition",
+      "titre": "Nettoyez un premier mètre carré",
+      "condition": { "type": "surface_equipe", "m2": 1 },
+      "marqueur": { "ancre": "chantier" },
+      "relance": { "delai_s": 120, "max": 2 }
+    },
+    {
+      "cle": "obj_premier_depot",
+      "statut": "proposition",
+      "titre": "Videz une réserve au dépôt",
+      "condition": { "type": "evenement", "evenement": "depot_vide", "nombre": 1 },
+      "marqueur": { "ancre": "depot" },
+      "relance": { "delai_s": 180, "max": 2 }
+    },
+    {
+      "cle": "obj_balayette",
+      "statut": "proposition",
+      "titre": "Achetez la balayette dans la Matrice",
+      "condition": { "type": "evenement", "evenement": "outil_debloque", "ref": "balayette" },
+      "marqueur": { "ecran": "matrice" },
+      "relance": { "delai_s": 240, "max": 2 }
+    },
+    {
+      "cle": "obj_cent_m2",
+      "statut": "proposition",
+      "titre": "Nettoyez 100 m² en équipe",
+      "condition": { "type": "surface_equipe", "m2": 100 },
+      "marqueur": { "ancre": "chantier" },
+      "relance": { "delai_s": 240, "max": 1 }
+    },
+    {
+      "cle": "obj_balai_brosse",
+      "statut": "proposition",
+      "titre": "Débloquez le balai-brosse industriel",
+      "condition": { "type": "evenement", "evenement": "outil_debloque", "ref": "balai_brosse" },
+      "marqueur": { "ecran": "matrice" },
+      "relance": { "delai_s": 300, "max": 2 }
+    },
+    {
+      "cle": "obj_scan_base",
+      "statut": "proposition",
+      "titre": "Scannez un objet de la Base Tranquillité",
+      "condition": { "type": "evenement", "evenement": "scan", "nombre": 1 },
+      "marqueur": { "ancre": "base_tranquillite" },
+      "relance": { "delai_s": 300, "max": 2 }
+    },
+    {
+      "cle": "obj_parking",
+      "statut": "proposition",
+      "titre": "Nettoyez 1 000 m², un parking de supermarché",
+      "condition": { "type": "surface_equipe", "m2": 1000 },
+      "marqueur": { "ancre": "chantier" },
+      "relance": { "delai_s": 300, "max": 1 }
+    },
+    {
+      "cle": "obj_aspirateur",
+      "statut": "proposition",
+      "titre": "Débloquez l'aspirateur dorsal",
+      "condition": { "type": "evenement", "evenement": "outil_debloque", "ref": "aspirateur_dorsal" },
+      "marqueur": { "ecran": "matrice" },
+      "relance": { "delai_s": 300, "max": 2 }
+    },
+    {
+      "cle": "obj_autolaveuse",
+      "statut": "proposition",
+      "titre": "Débloquez l'autolaveuse à conducteur",
+      "condition": { "type": "evenement", "evenement": "machine_debloquee", "ref": "autolaveuse" },
+      "marqueur": { "ecran": "matrice" },
+      "relance": { "delai_s": 420, "max": 2 }
+    }
+  ],
+  "lignes": [
+    {
+      "cle": "pen_accueil",
+      "statut": "gdd",
+      "ton": "humour",
+      "priorite": "objectif",
+      "une_fois": true,
+      "quand": [ { "evenement": "session_debut" }, { "evenement": "joueur_arrive", "qui": "moi" } ],
+      "texte": "Bienvenue sur la Lune, collaborateur·rice ! Votre brosse à dents vous est prêtée à titre gracieux. Sa perte sera retenue sur un salaire que vous ne percevez pas encore.",
+      "texte_dit": "Bienvenue sur la Lune, collaboratrice, collaborateur ! Votre brosse à dents vous est prêtée à titre gracieux. Sa perte sera retenue sur un salaire que vous ne percevez pas encore."
+    },
+
+    {
+      "cle": "pen_obj_premier_m2",
+      "statut": "proposition",
+      "ton": "humour",
+      "priorite": "objectif",
+      "quand": [ { "evenement": "objectif_debut", "ref": "obj_premier_m2" } ],
+      "texte": "Contrat n° 0001 du siège : nettoyez un premier mètre carré. Maintenez l'action principale et avancez sur le sol clair. Oui, avec la brosse à dents.",
+      "texte_dit": "Contrat zéro zéro zéro un du siège : nettoyez un premier mètre carré. Maintenez l'action principale et avancez sur le sol clair. Oui, avec la brosse à dents."
+    },
+    {
+      "cle": "pen_obj_premier_depot",
+      "statut": "proposition",
+      "ton": "humour",
+      "priorite": "objectif",
+      "quand": [ { "evenement": "objectif_debut", "ref": "obj_premier_depot" } ],
+      "texte": "Contrat n° 0002 : apportez votre poussière au dépôt, suivez le marqueur. Le siège la rachète au prix du marché. Le siège fixe aussi le prix du marché.",
+      "texte_dit": "Contrat zéro zéro zéro deux : apportez votre poussière au dépôt, suivez le marqueur. Le siège la rachète au prix du marché. Le siège fixe aussi le prix du marché."
+    },
+    {
+      "cle": "pen_obj_balayette",
+      "statut": "proposition",
+      "ton": "humour",
+      "priorite": "objectif",
+      "quand": [ { "evenement": "objectif_debut", "ref": "obj_balayette" } ],
+      "texte": "Contrat n° 0003 : achetez une balayette dans la Matrice de Productivité, sur votre visière. Elle nettoie vingt-cinq fois plus vite. La brosse à dents reste la propriété de l'entreprise.",
+      "texte_dit": "Contrat zéro zéro zéro trois : achetez une balayette dans la Matrice de Productivité, sur votre visière. Elle nettoie vingt-cinq fois plus vite. La brosse à dents reste la propriété de l'entreprise."
+    },
+    {
+      "cle": "pen_obj_cent_m2",
+      "statut": "proposition",
+      "ton": "humour",
+      "priorite": "objectif",
+      "quand": [ { "evenement": "objectif_debut", "ref": "obj_cent_m2" } ],
+      "texte": "Contrat n° 0004 : cent mètres carrés pour l'équipe. Le compteur d'équipe est sur votre visière. La direction le regarde aussi, avec bienveillance et un tableur.",
+      "texte_dit": "Contrat zéro zéro zéro quatre : cent mètres carrés pour l'équipe. Le compteur d'équipe est sur votre visière. La direction le regarde aussi, avec bienveillance et un tableur."
+    },
+    {
+      "cle": "pen_obj_balai_brosse",
+      "statut": "proposition",
+      "ton": "humour",
+      "priorite": "objectif",
+      "quand": [ { "evenement": "objectif_debut", "ref": "obj_balai_brosse" } ],
+      "texte": "Contrat n° 0005 : débloquez le balai-brosse industriel dans la Matrice. Soixante centimètres de large. Le manche est garanti jusqu'à la première utilisation.",
+      "texte_dit": "Contrat zéro zéro zéro cinq : débloquez le balai-brosse industriel dans la Matrice. Soixante centimètres de large. Le manche est garanti jusqu'à la première utilisation."
+    },
+    {
+      "cle": "pen_obj_scan_base",
+      "statut": "proposition",
+      "ton": "sobre",
+      "priorite": "objectif",
+      "quand": [ { "evenement": "objectif_debut", "ref": "obj_scan_base" } ],
+      "texte": "Contrat n° 0006 : suivez le marqueur jusqu'à la Base Tranquillité, le site d'Apollo 11, et scannez un de ses objets. Là-bas, on ne nettoie rien : on balise, on scanne, on respecte.",
+      "texte_dit": "Contrat zéro zéro zéro six : suivez le marqueur jusqu'à la Base Tranquillité, le site d'Apollo onze, et scannez un de ses objets. Là-bas, on ne nettoie rien : on balise, on scanne, on respecte."
+    },
+    {
+      "cle": "pen_obj_parking",
+      "statut": "proposition",
+      "ton": "humour",
+      "priorite": "objectif",
+      "quand": [ { "evenement": "objectif_debut", "ref": "obj_parking" } ],
+      "texte": "Contrat n° 0007 : mille mètres carrés au total, soit un parking de supermarché. Le service marketing y voit déjà des places à louer.",
+      "texte_dit": "Contrat zéro zéro zéro sept : mille mètres carrés au total, soit un parking de supermarché. Le service marketing y voit déjà des places à louer."
+    },
+    {
+      "cle": "pen_obj_aspirateur",
+      "statut": "proposition",
+      "ton": "humour",
+      "priorite": "objectif",
+      "quand": [ { "evenement": "objectif_debut", "ref": "obj_aspirateur" } ],
+      "texte": "Contrat n° 0008 : débloquez l'aspirateur dorsal. Un mètre de large, le débit de quatre cents brosses à dents, dans un seul sac à dos.",
+      "texte_dit": "Contrat zéro zéro zéro huit : débloquez l'aspirateur dorsal. Un mètre de large, le débit de quatre cents brosses à dents, dans un seul sac à dos."
+    },
+    {
+      "cle": "pen_obj_autolaveuse",
+      "statut": "proposition",
+      "ton": "humour",
+      "priorite": "objectif",
+      "quand": [ { "evenement": "objectif_debut", "ref": "obj_autolaveuse" } ],
+      "texte": "Contrat n° 0009 : débloquez l'autolaveuse à conducteur. Vous serez assis. La direction considère cela comme un avantage en nature.",
+      "texte_dit": "Contrat zéro zéro zéro neuf : débloquez l'autolaveuse à conducteur. Vous serez assis. La direction considère cela comme un avantage en nature."
+    },
+
+    {
+      "cle": "pen_premier_m2",
+      "statut": "gdd",
+      "ton": "humour",
+      "priorite": "objectif",
+      "une_fois": true,
+      "quand": [ { "evenement": "premier_m2" } ],
+      "texte": "Un mètre carré. Plus que 37 899 999 999 999. Je suis fière de vous, dans les limites prévues par la grille d'évaluation.",
+      "texte_dit": "Un mètre carré. Plus que trente-sept mille huit cent quatre-vingt-dix-neuf milliards, neuf cent quatre-vingt-dix-neuf millions, neuf cent quatre-vingt-dix-neuf mille neuf cent quatre-vingt-dix-neuf. Je suis fière de vous, dans les limites prévues par la grille d'évaluation."
+    },
+    {
+      "cle": "pen_depot_premier",
+      "statut": "proposition",
+      "ton": "humour",
+      "priorite": "commentaire",
+      "une_fois": true,
+      "quand": [ { "evenement": "depot_vide", "qui": "moi" } ],
+      "texte": "Poussière réceptionnée. Elle sera tamisée, ensachée, puis vendue comme poussière lunaire authentique. Pour une fois, l'étiquette dit vrai."
+    },
+    {
+      "cle": "pen_vente",
+      "statut": "proposition",
+      "ton": "humour",
+      "priorite": "commentaire",
+      "groupe": "vente",
+      "une_fois": true,
+      "rearmement_s": 600,
+      "quand": [ { "evenement": "vente" } ],
+      "texte": "Vente enregistrée. Les Crédits Albédo sont versés au compte de l'équipe, déduction faite des frais de versement."
+    },
+    {
+      "cle": "pen_vente_2",
+      "statut": "proposition",
+      "ton": "humour",
+      "priorite": "commentaire",
+      "groupe": "vente",
+      "une_fois": true,
+      "rearmement_s": 600,
+      "quand": [ { "evenement": "vente" } ],
+      "texte": "Nouvelle vente. Le cours de la poussière lunaire reste stable : le Groupe Albédo en est l'unique acheteur."
+    },
+    {
+      "cle": "pen_vente_3",
+      "statut": "proposition",
+      "ton": "humour",
+      "priorite": "commentaire",
+      "groupe": "vente",
+      "une_fois": true,
+      "rearmement_s": 600,
+      "quand": [ { "evenement": "vente" } ],
+      "texte": "Vente conclue. Le service comptable vous remercie, et vous rappelle que la gratitude n'est pas convertible en Crédits."
+    },
+    {
+      "cle": "pen_achat",
+      "statut": "proposition",
+      "ton": "humour",
+      "priorite": "commentaire",
+      "groupe": "achat",
+      "une_fois": true,
+      "rearmement_s": 600,
+      "duree_file_s": 15,
+      "quand": [ { "evenement": "achat" } ],
+      "texte": "Achat validé par la Matrice. Votre productivité augmente. Vos objectifs aussi, par une heureuse coïncidence."
+    },
+    {
+      "cle": "pen_achat_2",
+      "statut": "proposition",
+      "ton": "humour",
+      "priorite": "commentaire",
+      "groupe": "achat",
+      "une_fois": true,
+      "rearmement_s": 600,
+      "duree_file_s": 15,
+      "quand": [ { "evenement": "achat" } ],
+      "texte": "Investissement validé. La Matrice de Productivité salue votre engagement envers votre propre rendement."
+    },
+    {
+      "cle": "pen_achat_3",
+      "statut": "proposition",
+      "ton": "humour",
+      "priorite": "commentaire",
+      "groupe": "achat",
+      "une_fois": true,
+      "rearmement_s": 600,
+      "duree_file_s": 15,
+      "quand": [ { "evenement": "achat" } ],
+      "texte": "Achat enregistré. Une enquête de satisfaction vous sera envoyée. Les réponses négatives sont facturées."
+    },
+    {
+      "cle": "pen_achat_refuse",
+      "statut": "proposition",
+      "ton": "humour",
+      "priorite": "aide",
+      "rearmement_s": 90,
+      "quand": [ { "evenement": "achat_refuse", "valeur": "fonds_insuffisants", "qui": "moi" } ],
+      "texte": "Achat refusé : Crédits insuffisants. La Matrice affiche ce qui manque. La direction, elle, affiche sa confiance."
+    },
+    {
+      "cle": "pen_outil_balayette",
+      "statut": "proposition",
+      "ton": "humour",
+      "priorite": "objectif",
+      "une_fois": true,
+      "quand": [ { "evenement": "outil_debloque", "ref": "balayette" } ],
+      "texte": "Balayette livrée, elle vous attend dans votre équipement. Rendez la brosse à dents dans l'état où vous l'avez trouvée : sale."
+    },
+    {
+      "cle": "pen_outil_balai_brosse",
+      "statut": "proposition",
+      "ton": "humour",
+      "priorite": "objectif",
+      "une_fois": true,
+      "quand": [ { "evenement": "outil_debloque", "ref": "balai_brosse" } ],
+      "texte": "Balai-brosse industriel livré, dans votre équipement. Six fois la balayette, selon la brochure. La brochure a été rédigée par la direction."
+    },
+    {
+      "cle": "pen_outil_aspirateur",
+      "statut": "proposition",
+      "ton": "humour",
+      "priorite": "objectif",
+      "une_fois": true,
+      "quand": [ { "evenement": "outil_debloque", "ref": "aspirateur_dorsal" } ],
+      "texte": "Aspirateur dorsal livré, dans votre équipement. Il aspire la poussière, pas les coéquipiers : le formulaire d'incident fait quarante pages."
+    },
+    {
+      "cle": "pen_autolaveuse",
+      "statut": "proposition",
+      "ton": "humour",
+      "priorite": "objectif",
+      "une_fois": true,
+      "quand": [ { "evenement": "machine_debloquee", "ref": "autolaveuse" } ],
+      "texte": "L'autolaveuse est débloquée : fin de l'ère manuelle. La direction salue votre productivité, et l'a déjà intégrée à vos objectifs de l'an prochain."
+    },
+    {
+      "cle": "pen_palier",
+      "statut": "proposition",
+      "ton": "humour",
+      "priorite": "commentaire",
+      "une_fois": true,
+      "quand": [ { "evenement": "palier_surface" } ],
+      "texte": "Le compteur d'équipe vient de franchir un palier. Le siège a ouvert un dossier « croissance exponentielle ». Il est encore vide."
+    },
+    {
+      "cle": "pen_reserve_pleine",
+      "statut": "proposition",
+      "ton": "sobre",
+      "priorite": "aide",
+      "groupe": "reserve_pleine",
+      "une_fois": true,
+      "quand": [ { "evenement": "reserve_pleine", "qui": "moi" } ],
+      "texte": "Votre réserve est pleine : l'outil ne ramasse plus rien. Videz-la au dépôt."
+    },
+    {
+      "cle": "pen_reserve_pleine_court",
+      "statut": "proposition",
+      "ton": "sobre",
+      "priorite": "aide",
+      "groupe": "reserve_pleine",
+      "rearmement_s": 600,
+      "quand": [ { "evenement": "reserve_pleine", "qui": "moi" } ],
+      "texte": "Réserve pleine. Direction le dépôt."
+    },
+    {
+      "cle": "pen_zone_interdite",
+      "statut": "proposition",
+      "ton": "sobre",
+      "priorite": "aide",
+      "rearmement_s": 120,
+      "quand": [ { "evenement": "passage_refuse", "valeur": "zone_interdite", "qui": "moi" } ],
+      "texte": "Zone patrimoniale balisée : votre outil s'est coupé. On nettoie autour, jamais dedans."
+    },
+    {
+      "cle": "pen_apollo11_approche",
+      "statut": "gdd",
+      "ton": "humour",
+      "priorite": "commentaire",
+      "une_fois": true,
+      "duree_file_s": 120,
+      "quand": [ { "approche_site": "base_tranquillite", "rayon_m": 300 } ],
+      "texte": "Patrimoine historique détecté. Ne nettoyez PAS les empreintes. La direction juridique a été très claire, et très chère.",
+      "texte_dit": "Patrimoine historique détecté. Ne nettoyez pas les empreintes. La direction juridique a été très claire, et très chère."
+    },
+    {
+      "cle": "pen_site_base",
+      "statut": "proposition",
+      "ton": "sobre",
+      "priorite": "aide",
+      "une_fois": true,
+      "quand": [ { "evenement": "site_proche", "ref": "base_tranquillite", "qui": "moi" } ],
+      "texte": "Vous entrez à la Base Tranquillité. Ici, le 20 juillet 1969, Neil Armstrong et Buzz Aldrin ont posé le module lunaire Eagle. Les outils se coupent dans le balisage.",
+      "texte_dit": "Vous entrez à la Base Tranquillité. Ici, le vingt juillet mille neuf cent soixante-neuf, Neil Armstrong et Buzz Aldrin ont posé le module lunaire Eagle. Les outils se coupent dans le balisage."
+    },
+    {
+      "cle": "pen_scan_premier",
+      "statut": "proposition",
+      "ton": "sobre",
+      "priorite": "commentaire",
+      "une_fois": true,
+      "quand": [ { "evenement": "scan" } ],
+      "texte": "Objet scanné et versé au codex. Premier Dossier Patrimoine de l'équipe."
+    },
+    {
+      "cle": "pen_recrue_arrive",
+      "statut": "proposition",
+      "ton": "humour",
+      "priorite": "commentaire",
+      "rearmement_s": 120,
+      "quand": [ { "evenement": "joueur_arrive", "qui": "autres" } ],
+      "texte": "Une nouvelle recrue rejoint l'équipe. Les objectifs ont été ajustés à la hausse, par souci d'équité."
+    },
+    {
+      "cle": "pen_recrue_part",
+      "statut": "proposition",
+      "ton": "humour",
+      "priorite": "commentaire",
+      "rearmement_s": 120,
+      "quand": [ { "evenement": "joueur_part", "qui": "autres" } ],
+      "texte": "Une recrue a quitté le chantier. Ses mètres carrés restent acquis à l'entreprise."
+    },
+
+    {
+      "cle": "pen_relance_premier_m2",
+      "statut": "proposition",
+      "ton": "sobre",
+      "priorite": "aide",
+      "quand": [ { "relance": [ "obj_premier_m2" ] } ],
+      "texte": "Rappel : maintenez l'action principale et avancez sur le sol clair. Le sillon plus sombre derrière vous, c'est du propre."
+    },
+    {
+      "cle": "pen_relance_depot",
+      "statut": "proposition",
+      "ton": "sobre",
+      "priorite": "aide",
+      "quand": [ { "relance": [ "obj_premier_depot" ] } ],
+      "texte": "Rappel : le dépôt est indiqué par le marqueur de votre visière. Approchez-vous et interagissez pour vider votre réserve."
+    },
+    {
+      "cle": "pen_relance_achat",
+      "statut": "proposition",
+      "ton": "sobre",
+      "priorite": "aide",
+      "quand": [ { "relance": [ "obj_balayette", "obj_balai_brosse", "obj_aspirateur", "obj_autolaveuse" ] } ],
+      "texte": "Rappel : ouvrez la Matrice depuis votre visière, elle indique ce qui manque. S'il manque des Crédits, nettoyez, puis videz votre réserve au dépôt."
+    },
+    {
+      "cle": "pen_relance_surface",
+      "statut": "proposition",
+      "ton": "sobre",
+      "priorite": "aide",
+      "quand": [ { "relance": [ "obj_cent_m2", "obj_parking" ] } ],
+      "texte": "Rappel : chaque mètre carré compte pour toute l'équipe. Le compteur d'équipe, sur votre visière, montre ce qui reste."
+    },
+    {
+      "cle": "pen_relance_scan",
+      "statut": "proposition",
+      "ton": "sobre",
+      "priorite": "aide",
+      "quand": [ { "relance": [ "obj_scan_base" ] } ],
+      "texte": "Rappel : suivez le marqueur jusqu'à la Base Tranquillité, approchez-vous d'un objet balisé et scannez-le."
+    },
+
+    {
+      "cle": "pen_amb_valeurs",
+      "statut": "proposition",
+      "ton": "humour",
+      "priorite": "ambiance",
+      "une_fois": true,
+      "quand": [ { "silence": true } ],
+      "texte": "Rappel des valeurs du Groupe Albédo : Propreté, Productivité, Positivité, Pénalités. Une cinquième valeur est à l'étude. Elle commence aussi par P."
+    },
+    {
+      "cle": "pen_amb_redeposition",
+      "statut": "proposition",
+      "ton": "humour",
+      "priorite": "ambiance",
+      "une_fois": true,
+      "quand": [ { "silence": true } ],
+      "texte": "Les micrométéorites redéposent un peu de poussière chaque jour. Pour vous, c'est du travail. Pour le siège, c'est de la récurrence de chiffre d'affaires."
+    },
+    {
+      "cle": "pen_amb_slogan",
+      "statut": "proposition",
+      "ton": "humour",
+      "priorite": "ambiance",
+      "une_fois": true,
+      "quand": [ { "silence": true } ],
+      "texte": "Nous rendons la Lune à sa blancheur d'origine. Le service juridique me demande de préciser que la Lune n'a jamais été blanche."
+    },
+    {
+      "cle": "pen_amb_pdg",
+      "statut": "proposition",
+      "ton": "humour",
+      "priorite": "ambiance",
+      "une_fois": true,
+      "quand": [ { "silence": true } ],
+      "texte": "Le président-directeur général vous adresse ses encouragements depuis son yacht. Le message a été pré-enregistré, par souci d'efficacité."
+    },
+    {
+      "cle": "pen_amb_grade",
+      "statut": "proposition",
+      "ton": "humour",
+      "priorite": "ambiance",
+      "une_fois": true,
+      "quand": [ { "silence": true } ],
+      "texte": "Votre poste : Technicien·ne de Surface Extra-Atmosphérique, Grade 0. Le passage au Grade 1 est à l'étude depuis la fondation de l'entreprise.",
+      "texte_dit": "Votre poste : Technicienne ou Technicien de Surface Extra-Atmosphérique, grade zéro. Le passage au grade un est à l'étude depuis la fondation de l'entreprise."
+    },
+    {
+      "cle": "pen_amb_albedo",
+      "statut": "proposition",
+      "ton": "humour",
+      "priorite": "ambiance",
+      "une_fois": true,
+      "quand": [ { "silence": true } ],
+      "texte": "L'Indice d'Albédo Corporate progresse. La Lune ne renvoie que douze pour cent de la lumière du Soleil. La direction vise mieux."
+    },
+    {
+      "cle": "pen_amb_terre",
+      "statut": "proposition",
+      "ton": "humour",
+      "priorite": "ambiance",
+      "une_fois": true,
+      "quand": [ { "silence": true } ],
+      "texte": "Vue d'ici, la Terre ne se couche jamais. La direction non plus."
+    },
+    {
+      "cle": "pen_amb_vide",
+      "statut": "proposition",
+      "ton": "humour",
+      "priorite": "ambiance",
+      "une_fois": true,
+      "quand": [ { "silence": true } ],
+      "texte": "Dans le vide, personne ne vous entend balayer. Votre compteur, lui, enregistre tout."
+    }
+  ]
+}
