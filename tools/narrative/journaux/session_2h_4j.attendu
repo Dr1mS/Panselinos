@@ -1,0 +1,74 @@
+# Suite des lignes et des objectifs pour le joueur 1 (hôte), écrite par rejoue_journal.
+# temps        événement        clé                        ton     durée
+00:00:00.000  ligne            pen_accueil                humour   13.1 s
+00:00:00.000  objectif_debut   obj_premier_m2
+00:00:20.000  ligne            pen_obj_premier_m2         humour   11.6 s
+00:00:40.000  ligne            pen_recrue_arrive          humour    7.6 s
+00:04:45.714  ligne            pen_premier_m2             humour   19.8 s
+00:04:45.714  objectif_fin     obj_premier_m2
+00:04:45.714  objectif_debut   obj_premier_depot
+00:05:06.500  ligne            pen_obj_premier_depot      humour   11.9 s
+00:07:10.000  ligne            pen_obj_balayette          humour   14.5 s
+00:07:10.000  objectif_fin     obj_premier_depot
+00:07:10.000  objectif_debut   obj_balayette
+00:07:30.000  ligne            pen_vente                  humour    8.4 s
+00:09:20.000  ligne            pen_reserve_pleine         sobre     5.8 s
+00:10:00.000  ligne            pen_achat_refuse           humour    8.4 s
+00:10:40.000  ligne            pen_depot_premier          humour   10.3 s
+00:11:10.000  ligne            pen_relance_achat          sobre    10.8 s
+00:12:00.000  ligne            pen_achat                  humour    8.2 s
+00:12:00.050  objectif_fin     obj_balayette
+00:12:00.050  objectif_debut   obj_cent_m2
+00:12:20.000  ligne            pen_outil_balayette        humour    9.3 s
+00:12:40.000  ligne            pen_obj_cent_m2            humour   12.8 s
+00:13:02.333  ligne            pen_palier                 humour    9.6 s
+00:18:12.000  ligne            pen_amb_valeurs            humour   10.9 s
+00:19:20.050  ligne            pen_vente_2                humour    8.0 s
+00:24:28.250  ligne            pen_amb_redeposition       humour   11.3 s
+00:25:32.333  ligne            pen_obj_balai_brosse       humour   12.4 s
+00:25:32.333  objectif_fin     obj_cent_m2
+00:25:32.333  objectif_debut   obj_balai_brosse
+00:28:20.000  ligne            pen_reserve_pleine_court   sobre     3.1 s
+00:29:20.050  ligne            pen_vente_3                humour    8.9 s
+00:30:32.500  ligne            pen_relance_achat          sobre    10.8 s
+00:31:40.000  ligne            pen_achat_2                humour    7.8 s
+00:31:40.050  objectif_fin     obj_balai_brosse
+00:31:40.050  objectif_debut   obj_scan_base
+00:32:00.000  ligne            pen_outil_balai_brosse     humour   10.3 s
+00:32:20.000  ligne            pen_obj_scan_base          sobre    14.1 s
+00:36:40.250  ligne            pen_relance_scan           sobre     8.0 s
+00:38:18.000  ligne            pen_apollo11_approche      humour    8.9 s
+00:41:40.250  ligne            pen_relance_scan           sobre     8.0 s
+00:42:00.250  ligne            pen_site_base              sobre    14.0 s
+00:42:20.250  ligne            pen_zone_interdite         sobre     6.6 s
+00:42:47.000  ligne            pen_scan_premier           sobre     5.6 s
+00:42:47.000  objectif_fin     obj_scan_base
+00:42:47.000  objectif_debut   obj_parking
+00:44:44.000  ligne            pen_obj_parking            humour   10.7 s
+00:45:04.000  ligne            pen_achat_3                humour    7.8 s
+00:50:12.000  ligne            pen_amb_slogan             humour    9.4 s
+00:55:00.000  ligne            pen_reserve_pleine_court   sobre     3.1 s
+01:00:03.250  ligne            pen_amb_pdg                humour   10.2 s
+01:00:11.760  objectif_fin     obj_parking
+01:00:11.760  objectif_debut   obj_aspirateur
+01:00:23.250  ligne            pen_obj_aspirateur         humour   10.8 s
+01:05:12.000  ligne            pen_relance_achat          sobre    10.8 s
+01:06:40.000  ligne            pen_reserve_pleine_court   sobre     3.1 s
+01:10:12.000  ligne            pen_relance_achat          sobre    10.8 s
+01:11:40.050  ligne            pen_outil_aspirateur       humour   10.3 s
+01:11:40.050  objectif_fin     obj_aspirateur
+01:11:40.050  objectif_debut   obj_autolaveuse
+01:12:00.250  ligne            pen_obj_autolaveuse        humour   10.5 s
+01:15:00.000  ligne            pen_recrue_part            humour    6.3 s
+01:18:40.250  ligne            pen_relance_achat          sobre    10.8 s
+01:20:00.000  ligne            pen_recrue_arrive          humour    7.6 s
+01:23:20.000  ligne            pen_reserve_pleine_court   sobre     3.1 s
+01:25:40.250  ligne            pen_relance_achat          sobre    10.8 s
+01:30:51.250  ligne            pen_amb_grade              humour   11.7 s
+01:36:03.000  ligne            pen_amb_albedo             humour    9.5 s
+01:40:00.000  ligne            pen_reserve_pleine_court   sobre     3.1 s
+01:45:03.250  ligne            pen_amb_terre              humour    5.0 s
+01:50:08.500  ligne            pen_amb_vide               humour    6.5 s
+01:53:20.000  ligne            pen_reserve_pleine_court   sobre     3.1 s
+01:58:20.050  ligne            pen_autolaveuse            humour   10.8 s
+01:58:20.050  objectif_fin     obj_autolaveuse
