@@ -19,6 +19,9 @@ ART = os.path.join(ROOT, "art", "regolith")
 DEST = "/Game/Regolith"
 MAPS = sys.argv[1:] or ["/Game/Maps/Apollo11_Balade"]
 CODE_FILE = os.path.join(ROOT, "tools", "regolith", "custom_node_code.hlsl")
+# Luminance linéaire moyenne de l'imagerie Cesium Moon autour d'Apollo 11 (réglée par captures :
+# même luminosité moyenne avec Regolith_CesiumWeight à 0 et à 1 ; 0,012 donne +2 % au survol à 1 km).
+CESIUM_REFERENCE = float(os.environ.get("PAN_CESIUM_REFERENCE", "0.0125"))
 
 mel = unreal.MaterialEditingLibrary
 assets = unreal.AssetToolsHelpers.get_asset_tools()
@@ -80,6 +83,13 @@ def make_mpc():
         scalar("Regolith_CleanDarken", 0.35),
         scalar("Regolith_ShadowFill", 0.02),
         scalar("PatchActive", 0.0),
+        # v2 : réglables en jeu par -PanReg_<Nom>=valeur (APanGameMode).
+        scalar("Regolith_CesiumWeight", 1.0),
+        scalar("Regolith_CesiumReference", CESIUM_REFERENCE),
+        scalar("Regolith_AntiTiling", 1.0),
+        scalar("Regolith_LowFreqAlbedo", 0.08),
+        scalar("Regolith_MesoStrength", 1.0),
+        scalar("Regolith_DistanceScale", 1.0),
     ])
     unreal.EditorAssetLibrary.save_loaded_asset(mpc)
     return mpc
@@ -93,6 +103,8 @@ def make_material(textures, mpc):
     else:
         mat = assets.create_asset("M_Regolith", DEST, unreal.Material, unreal.MaterialFactoryNew())
     mat.set_editor_property("tangent_space_normal", False)
+    # Les rochers du patch sont des instances (HISM) : sans ce drapeau, matériau par défaut en jeu.
+    mat.set_editor_property("used_with_instanced_static_meshes", True)
 
     y = [0]
 
@@ -107,10 +119,11 @@ def make_material(textures, mpc):
     custom = mel.create_material_expression(mat, unreal.MaterialExpressionCustom, -300, 0)
     with open(CODE_FILE, encoding="utf-8") as f:
         code = f.read()
-    names = ["UvwGrain", "UvwRelief", "UvwMacro", "GeoNormal", "CameraVec", "SunDir", "PixelDist", "CesiumColor",
+    names = ["UvwGrain", "UvwRelief", "UvwMacro", "UvwMeso", "UvwTile", "GeoNormal", "CameraVec", "SunDir", "PixelDist", "CesiumColor",
              "GrainNormal", "GrainPack", "ReliefNormal", "ReliefPack", "MareFactor", "ColorAccent",
              "CesiumColorWeight", "CleanMask", "CleanDarken", "ShadowFill", "SunIlluminance",
-             "NormalStrength", "OppositionAmplitude", "LunarLambertWeight"]
+             "NormalStrength", "OppositionAmplitude", "LunarLambertWeight",
+             "CesiumReference", "AntiTiling", "LowFreqAlbedo", "MesoStrength", "DistanceScale"]
     inputs = []
     for n in names:
         ci = unreal.CustomInput()
@@ -133,7 +146,8 @@ def make_material(textures, mpc):
     custom.set_editor_property("include_file_paths", ["/Project/Regolith/Regolith.ush"])
 
     # Coordonnées : Frac(position absolue × échelle), calculé dans le graphe (précision LWC).
-    for name, scale in [("UvwGrain", 0.02), ("UvwRelief", 0.00125), ("UvwMacro", 0.00015625)]:
+    for name, scale in [("UvwGrain", 0.02), ("UvwRelief", 0.00125), ("UvwMacro", 0.00015625),
+                        ("UvwMeso", 0.00001953125), ("UvwTile", 6.103515625e-7)]:
         wp = node(unreal.MaterialExpressionWorldPosition)
         mul = node(unreal.MaterialExpressionMultiply, -1100)
         mul.set_editor_property("const_b", scale)
@@ -164,6 +178,8 @@ def make_material(textures, mpc):
     connect(collection("Regolith_CleanDarken"), "", custom, "CleanDarken")
     connect(collection("Regolith_ShadowFill"), "", custom, "ShadowFill")
     connect(collection("SunIlluminance"), "", custom, "SunIlluminance")
+    for n in ["CesiumReference", "AntiTiling", "LowFreqAlbedo", "MesoStrength", "DistanceScale"]:
+        connect(collection("Regolith_" + n), "", custom, n)
 
     depth = node(unreal.MaterialExpressionPixelDepth)
     depth_m = node(unreal.MaterialExpressionMultiply, -1100)
@@ -189,15 +205,19 @@ def make_material(textures, mpc):
     connect(base_mul, "", base_rgb, "")
     connect(base_rgb, "", custom, "CesiumColor")
 
-    dist_sub = node(unreal.MaterialExpressionSubtract, -800)
-    dist_sub.set_editor_property("const_b", 300.0)
-    connect(depth_m, "", dist_sub, "A")
-    dist_div = node(unreal.MaterialExpressionDivide, -600)
-    dist_div.set_editor_property("const_b", 1200.0)
-    connect(dist_sub, "", dist_div, "A")
-    dist_sat = node(unreal.MaterialExpressionSaturate, -400)
-    connect(dist_div, "", dist_sat, "")
-    connect(dist_sat, "", custom, "CesiumColorWeight")
+    # v2 : imagerie appliquée partout en multiplication. Poids = MPC × alpha de couleur de sommet
+    # (0 sur le patch local, qui n'a pas d'imagerie) × CesiumMask (0 sur les rochers, via une MID).
+    vcol_w = node(unreal.MaterialExpressionVertexColor, -1100)
+    w1 = node(unreal.MaterialExpressionMultiply, -800)
+    connect(collection("Regolith_CesiumWeight"), "", w1, "A")
+    connect(vcol_w, "A", w1, "B")
+    mask = node(unreal.MaterialExpressionScalarParameter, -1100)
+    mask.set_editor_property("parameter_name", "CesiumMask")
+    mask.set_editor_property("default_value", 1.0)
+    w2 = node(unreal.MaterialExpressionMultiply, -600)
+    connect(w1, "", w2, "A")
+    connect(mask, "", w2, "B")
+    connect(w2, "", custom, "CesiumColorWeight")
 
     def tex_object(tex, input_name):
         t = node(unreal.MaterialExpressionTextureObject, -800)
@@ -264,6 +284,14 @@ def make_material(textures, mpc):
     m2 = node(unreal.MaterialExpressionMultiply, -100)
     connect(m1, "", m2, "A")
     connect(active, "", m2, "B")
+    # PatchSink = 0 sur les rochers (MID) : ils n'ont pas de couleur de sommet et ne doivent pas s'enfoncer.
+    sink = node(unreal.MaterialExpressionScalarParameter, -300)
+    sink.set_editor_property("parameter_name", "PatchSink")
+    sink.set_editor_property("default_value", 1.0)
+    m2b = node(unreal.MaterialExpressionMultiply, -50)
+    connect(m2, "", m2b, "A")
+    connect(sink, "", m2b, "B")
+    m2 = m2b
     m3 = node(unreal.MaterialExpressionMultiply, 0)
     m3.set_editor_property("const_b", -2000.0)
     connect(m2, "", m3, "A")

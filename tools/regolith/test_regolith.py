@@ -5,9 +5,10 @@
   2. Tuilage : la couture gauche/droite et haut/bas n'est pas plus marquée que l'intérieur.
   3. Convention de normale DirectX : bord haut d'une bosse -> vert < 0,5.
   4. Loi des cratères : N(>D) suit D^-2 (pente log-log proche de -2).
-  5. Photométrie (réplique Python de Regolith.ush) : opposition ~+40 % entre 4° et 0°,
+  5. Dérivées des couches au loin (pas de repli de mip au-delà d'une demi-période par pixel).
+  6. Photométrie (réplique Python de Regolith.ush) : opposition ~+40 % entre 4° et 0°,
      pas d'assombrissement au bord à phase nulle.
-  6. Compilation du shader (check_shader.py), si un compilateur HLSL est présent.
+  7. Compilation du shader (check_shader.py), si un compilateur HLSL est présent.
 
 Usage : python tools/regolith/test_regolith.py
 """
@@ -140,6 +141,91 @@ def test_photometry():
     check(f <= 3.0 * 1.86, "facteur borné au terminateur", "(%.2f)" % f)
 
 
+def unwrap(d):
+    return d - round(d)
+
+
+def layer_deriv(uvw_a, uvw_b, tile_a, tile_b, period):
+    """Réplique de RegolithLayerDerivs sur une composante : dérivée entre deux pixels voisins."""
+    far = unwrap(tile_b - tile_a) * (16384.0 / period)
+    return far if abs(far) >= 0.25 else unwrap(uvw_b - uvw_a)
+
+
+def test_far_derivatives():
+    frac = lambda x: x - math.floor(x)
+    period = 8.0
+    for true_cycles in (0.01, 0.2, 1.3, 40.0):
+        x0 = 123456.789  # m, loin de l'origine
+        x1 = x0 + true_cycles * period
+        old = unwrap(frac(x1 / period) - frac(x0 / period))
+        new = layer_deriv(frac(x0 / period), frac(x1 / period), frac(x0 / 16384.0), frac(x1 / 16384.0), period)
+        ok = abs(new - true_cycles) < 0.01 * max(true_cycles, 1.0)
+        check(ok, "dérivée de couche à %.2f période/pixel" % true_cycles,
+              "(ancienne %.3f, nouvelle %.3f)" % (old, new))
+
+
+def variant_matrix(sym):
+    """Réplique de RegolithMakeVariant (matrice seule) : float2x2 HLSL, lignes."""
+    su = -1.0 if sym & 2 else 1.0
+    sv = -1.0 if sym & 4 else 1.0
+    return ((0.0, su), (sv, 0.0)) if sym & 1 else ((su, 0.0), (0.0, sv))
+
+
+def test_variant_slopes():
+    """La pente lue à travers une variante (symétrie + échelle) est bien -gradient de la hauteur
+    vue dans le monde, H(u) = h(M u s + o) / s (cratères auto-similaires)."""
+    two_pi = 2.0 * math.pi
+    h = lambda x, y: math.sin(two_pi * x) * math.cos(2.0 * two_pi * y) + 0.3 * math.sin(two_pi * (x + 2 * y))
+    def grad_h(x, y):
+        e = 1e-6
+        return ((h(x + e, y) - h(x - e, y)) / (2 * e), (h(x, y + e) - h(x, y - e)) / (2 * e))
+    worst = 0.0
+    for sym in range(8):
+        m = variant_matrix(sym)
+        for s in SCALES:
+            u = (0.123, 0.456)
+            t = (m[0][0] * u[0] + m[0][1] * u[1], m[1][0] * u[0] + m[1][1] * u[1])
+            tt = (t[0] * s + 0.3, t[1] * s + 0.7)
+            gx, gy = grad_h(*tt)
+            tex_slope = (-gx, -gy)
+            # Shader : Slope = mul(transpose(M), TexSlope)
+            shader = (m[0][0] * tex_slope[0] + m[1][0] * tex_slope[1], m[0][1] * tex_slope[0] + m[1][1] * tex_slope[1])
+            world = lambda a, b: h((m[0][0] * a + m[0][1] * b) * s + 0.3, (m[1][0] * a + m[1][1] * b) * s + 0.7) / s
+            e = 1e-6
+            ref = (-(world(u[0] + e, u[1]) - world(u[0] - e, u[1])) / (2 * e),
+                   -(world(u[0], u[1] + e) - world(u[0], u[1] - e)) / (2 * e))
+            worst = max(worst, abs(shader[0] - ref[0]), abs(shader[1] - ref[1]))
+    check(worst < 1e-4, "pentes à travers les 8 symétries et 5 échelles", "(écart max %.1e)" % worst)
+
+
+SCALES = (0.625, 0.75, 1.0, 1.25, 1.5)
+
+
+def test_variant_seams():
+    """v3.1 : aux coutures de Frac (période de la couche et période parente), la coordonnée de
+    texture d'une variante ne doit sauter que d'un entier (texture répétée : pas de joint)."""
+    frac = lambda v: v - math.floor(v)
+    worst = 0.0
+    for period, ratio in ((8.0, 8.0), (64.0, 8.0), (512.0, 32.0)):
+        parent = period * ratio
+        # Coutures : une de la couche seule, une de la parente, loin de l'origine.
+        for seam in (parent * 37 + period * 3, parent * 38):
+            for sym in range(8):
+                m = variant_matrix(sym)
+                for s in SCALES:
+                    def tex(x, y):
+                        uc = frac(x / parent) * ratio + 0.37
+                        vc = frac(y / parent) * ratio + 0.61
+                        return (s * (m[0][0] * uc + m[0][1] * vc) + 0.3, s * (m[1][0] * uc + m[1][1] * vc) + 0.7)
+                    e = period * 1e-6
+                    for a, b in (((seam - e, 5.0), (seam + e, 5.0)), ((5.0, seam - e), (5.0, seam + e))):
+                        ta, tb = tex(*a), tex(*b)
+                        for k in range(2):
+                            d = tb[k] - ta[k]
+                            worst = max(worst, abs(d - round(d)))
+    check(worst < 1e-3, "pas de joint aux coutures pour les 8 symétries x 5 échelles", "(écart %.1e)" % worst)
+
+
 def test_shader():
     p = subprocess.run([sys.executable, os.path.join(HERE, "check_shader.py")], capture_output=True,
                        text=True, encoding="utf-8", errors="replace")
@@ -156,6 +242,9 @@ def main():
     test_normal_convention()
     test_crater_law()
     test_photometry()
+    test_far_derivatives()
+    test_variant_slopes()
+    test_variant_seams()
     test_shader()
     print()
     if FAILURES:

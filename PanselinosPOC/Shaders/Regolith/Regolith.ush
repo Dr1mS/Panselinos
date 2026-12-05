@@ -1,4 +1,5 @@
 // Pansélinos : matériau de régolithe lunaire (lot A, étape 1 de l'étude « sol beau à hauteur de joueur »).
+// Version 2 : anti-tuilage, couche méso (300 m à 5 km), imagerie Cesium en multiplication.
 //
 // À inclure depuis un nœud Custom du matériau des tuiles Cesium :
 //   Include File Paths : /Project/Regolith/Regolith.ush
@@ -7,14 +8,19 @@
 // tools/regolith/README.md.
 //
 // Ce que fait ce fichier :
-//   - détail procédural tuilable en trois couches mélangées selon la distance :
-//       grain  (texture « grain », période 0,5 m)   : 0 à ~12 m
-//       relief (texture « relief », période 8 m)    : 0 à ~150 m
-//       macro  (texture « relief » reprise à 64 m)   : ~5 m à ~1,5 km
+//   - détail procédural en quatre couches mélangées selon la distance (valeurs par défaut) :
+//       grain  (texture « grain », période 0,5 m)    : 0 à ~12 m
+//       relief (texture « relief », période 8 m)     : 0 à ~250 m
+//       macro  (texture « relief » reprise à 64 m)    : ~5 m à ~4 km
+//       méso   (texture « relief » reprise à 512 m)   : ~150 m à ~9 km (cratères de ~2 à 160 m)
 //     projection biplanaire sur les axes du monde (marche aux antipodes et au pôle),
 //     coordonnées déjà ramenées dans [0, 1) par le graphe (Frac sur la position LWC),
 //     donc aucune perte de précision à 1 737 km de l'origine ;
-//   - albédo : mers / hautes terres, curseur d'accentuation des couleurs (0 = réel),
+//   - anti-tuilage (relief, macro, méso) : décalage aléatoire de la texture par zones,
+//     zones tirées d'un bruit périodique sur un domaine de 16,384 km (technique de
+//     « texture repetition » d'Íñigo Quílez) ; une seule lecture hors des transitions ;
+//   - albédo : régional (mers / hautes terres) x imagerie Cesium relative (multiplication)
+//     x variations basse fréquence x détail ; curseur d'accentuation des couleurs (0 = réel),
 //     éjectas des cratères frais plus clairs, sol nettoyé plus sombre (propre/sale renforcé) ;
 //   - photométrie lunaire appliquée à BaseColor (donc soumise aux ombres) :
 //       lunaire-Lambert de McEwen (Lommel-Seeliger pondéré selon l'angle de phase),
@@ -50,17 +56,24 @@ struct FRegolithParams
 	float3 HighlandTint;
 	// Curseur du créateur : 0 = réel, 1 = couleurs et contraste mers/hautes terres accentués.
 	float ColorAccent;
-	// Poids de la couleur venue de Cesium (imagerie), 0 = albédo régional seul.
-	float CesiumColorWeight;
+	// Imagerie Cesium en MULTIPLICATION : albédo x lerp(1, luminance(CesiumColor) / CesiumReference, poids).
+	float CesiumColorWeight; // 0 = imagerie ignorée, 1 = variations de l'imagerie appliquées en entier
+	float CesiumReference;   // luminance linéaire moyenne de l'imagerie autour du site (rapport 1 = albédo régional)
 
 	// Détail.
 	float NormalStrength;
 	float FreshBrighten;     // éclaircissement des éjectas de cratères frais (+25 % par défaut)
 	float MacroAlbedoWeight; // poids de la couche macro (64 m) sur l'albédo
+	float MesoAlbedoWeight;  // poids de la couche méso (512 m) sur l'albédo
+	float MesoStrength;      // multiplicateur de pente de la couche méso
+	float LowFreqAlbedo;     // amplitude des variations d'albédo basse fréquence (16 m à 1 km), 0 = aucune
+	float AntiTiling;        // 0 = une lecture par couche (motif répété), 1 = anti-tuilage
+	float DistanceScale;     // multiplie toutes les distances de fondu (1 = défaut)
 	float BiplanarSharpness; // 1 = transition douce entre plans, plus = plus nette
 	float2 GrainFade;        // m : début, fin du fondu de la couche grain
 	float2 ReliefFade;       // m : début, fin du fondu de la couche relief
 	float4 MacroFade;        // m : apparition (x -> y), disparition (z -> w) de la couche macro
+	float4 MesoFade;         // m : apparition (x -> y), disparition (z -> w) de la couche méso
 
 	// Photométrie.
 	float LunarLambertWeight; // 1 = McEwen (lune réelle), 0 = Lambert standard d'UE
@@ -93,14 +106,21 @@ FRegolithParams RegolithDefaultParams()
 	P.HighlandTint = float3(1.03, 1.00, 0.96);
 	P.ColorAccent = 0.0;
 	P.CesiumColorWeight = 0.0;
+	P.CesiumReference = 0.1;
 
 	P.NormalStrength = 1.0;
 	P.FreshBrighten = 0.25;
 	P.MacroAlbedoWeight = 0.7;
+	P.MesoAlbedoWeight = 0.5;
+	P.MesoStrength = 1.0;
+	P.LowFreqAlbedo = 0.08;
+	P.AntiTiling = 1.0;
+	P.DistanceScale = 1.0;
 	P.BiplanarSharpness = 2.0;
 	P.GrainFade = float2(4.0, 12.0);
-	P.ReliefFade = float2(40.0, 150.0);
-	P.MacroFade = float4(5.0, 20.0, 400.0, 1500.0);
+	P.ReliefFade = float2(60.0, 250.0);
+	P.MacroFade = float4(5.0, 20.0, 1500.0, 4000.0);
+	P.MesoFade = float4(150.0, 400.0, 5000.0, 9000.0);
 
 	P.LunarLambertWeight = 1.0;
 	P.MaxPhotometricBoost = 3.0;
@@ -124,6 +144,44 @@ FRegolithParams RegolithDefaultParams()
 static const float RegolithPackAlbedoBias = 0.5;
 static const float RegolithPackAlbedoScale = 1.5;
 
+// Domaine de l'anti-tuilage et des variations basse fréquence : UvwTile = Frac(position / 16 384 m).
+// Nombre de cellules de bruit par domaine (entiers, pour que le bruit soit périodique) :
+static const float RegolithCellsRelief = 512.0; // zones de ~32 m pour la couche relief (8 m)
+static const float RegolithCellsMacro = 64.0;   // ~256 m pour la couche macro (64 m)
+static const float RegolithCellsMeso = 8.0;     // ~2 km pour la couche méso (512 m)
+
+// ---------------------------------------------------------------------------
+// Hasard et bruit (sans texture)
+// ---------------------------------------------------------------------------
+
+// Hache deux entiers (passés en flottants positifs) vers [0, 1). Variante de PCG.
+float RegolithHash(float2 C)
+{
+	const uint2 Q = (uint2)max(C, 0.0);
+	uint H = Q.x * 1597334677u ^ Q.y * 3812015801u;
+	H = H * 747796405u + 2891336453u;
+	H = ((H >> ((H >> 28u) + 4u)) ^ H) * 277803737u;
+	H = (H >> 22u) ^ H;
+	return float(H >> 8u) * (1.0 / 16777216.0);
+}
+
+// Bruit de valeur 2D périodique : X dans [0, 1), Cells cellules par période (entier).
+float RegolithPeriodicNoise(float2 X, float Cells)
+{
+	const float2 P = X * Cells;
+	const float2 I0f = floor(P);
+	const float2 F = P - I0f;
+	const float2 I0 = I0f - Cells * floor(I0f / Cells);
+	float2 I1 = I0 + 1.0;
+	I1 = I1 - Cells * floor(I1 / Cells);
+	const float2 S = F * F * F * (F * (F * 6.0 - 15.0) + 10.0);
+	const float A = RegolithHash(I0);
+	const float B = RegolithHash(float2(I1.x, I0.y));
+	const float C = RegolithHash(float2(I0.x, I1.y));
+	const float D = RegolithHash(I1);
+	return lerp(lerp(A, B, S.x), lerp(C, D, S.x), S.y);
+}
+
 // ---------------------------------------------------------------------------
 // Échantillonnage biplanaire
 // ---------------------------------------------------------------------------
@@ -136,56 +194,165 @@ struct FRegolithLayer
 	float Height;  // hauteur 0..1 (relative à la texture)
 };
 
+// Description d'une couche : textures partagées, coordonnées et réglages d'anti-tuilage.
+struct FRegolithLayerDesc
+{
+	float3 Uvw;     // Frac(position / période)
+	float3 Ddx;     // dérivées de Uvw, coutures retirées
+	float3 Ddy;
+	float3 UvwTile; // Frac(position / 16 384 m)
+	float3 UvwParent;   // Frac(position / période parente) : coordonnée continue sur ParentRatio périodes
+	float ParentRatio;  // période parente / période (8, ou 32 pour la méso), multiple de 8
+	bool bSwap;     // axes u/v permutés (décorrèle des couches qui partagent une texture)
+	float2 Offset;  // décalage fixe
+	float Cells;    // cellules de bruit d'anti-tuilage par domaine (0 = pas d'anti-tuilage)
+};
+
 // Les coordonnées arrivent déjà en Frac() : un saut de 1 entre deux pixels voisins est une
 // couture, pas une vraie dérivée. On le retire pour que le choix de mip reste correct.
+// Valable seulement si la vraie dérivée reste sous 0,5 période par pixel.
 float3 RegolithUnwrapDeriv(float3 D)
 {
 	return D - round(D);
 }
 
-void RegolithPlane(float3 Uvw, float3 Ddx, float3 Ddy, int Axis, bool bSwap,
-	out float2 Uv, out float2 UvDdx, out float2 UvDdy, out float3 AxisU, out float3 AxisV)
+// Dérivées d'une couche de période Period (m). De près, celles de ses propres coordonnées
+// (précises). Au loin, quand un pixel couvre plus d'un quart de période, RegolithUnwrapDeriv
+// replierait la dérivée (1,3 deviendrait 0,3 : mip trop fin, moiré) ; on prend alors celles du
+// domaine de 16,384 km (UvwTile), mises à l'échelle, qui restent justes jusqu'à ~8 km par pixel.
+void RegolithLayerDerivs(float3 Uvw, float3 TileDdx, float3 TileDdy, float Period, out float3 Ddx, out float3 Ddy)
 {
-	if (Axis == 0)
-	{
-		Uv = Uvw.yz; UvDdx = Ddx.yz; UvDdy = Ddy.yz;
-		AxisU = float3(0, 1, 0); AxisV = float3(0, 0, 1);
-	}
-	else if (Axis == 1)
-	{
-		Uv = Uvw.xz; UvDdx = Ddx.xz; UvDdy = Ddy.xz;
-		AxisU = float3(1, 0, 0); AxisV = float3(0, 0, 1);
-	}
-	else
-	{
-		Uv = Uvw.xy; UvDdx = Ddx.xy; UvDdy = Ddy.xy;
-		AxisU = float3(1, 0, 0); AxisV = float3(0, 1, 0);
-	}
+	const float Ratio = 16384.0 / Period;
+	const float3 FarDdx = TileDdx * Ratio;
+	const float3 FarDdy = TileDdy * Ratio;
+	const float3 A = max(abs(FarDdx), abs(FarDdy));
+	const bool bFar = max(A.x, max(A.y, A.z)) >= 0.25;
+	Ddx = bFar ? FarDdx : RegolithUnwrapDeriv(ddx(Uvw));
+	Ddy = bFar ? FarDdy : RegolithUnwrapDeriv(ddy(Uvw));
+}
+
+// Composantes (u, v) d'un vecteur pour le plan projeté selon l'axe Axis, permutées si bSwap.
+float2 RegolithPlaneUv(float3 V, int Axis, bool bSwap)
+{
+	const float2 Uv = (Axis == 0) ? V.yz : ((Axis == 1) ? V.xz : V.xy);
+	return bSwap ? Uv.yx : Uv;
+}
+
+void RegolithPlaneAxes(int Axis, bool bSwap, out float3 AxisU, out float3 AxisV)
+{
+	AxisU = (Axis == 0) ? float3(0, 1, 0) : float3(1, 0, 0);
+	AxisV = (Axis == 2) ? float3(0, 1, 0) : float3(0, 0, 1);
 	if (bSwap)
 	{
-		Uv = Uv.yx; UvDdx = UvDdx.yx; UvDdy = UvDdy.yx;
 		const float3 T = AxisU; AxisU = AxisV; AxisV = T;
 	}
 }
 
-void RegolithSamplePlane(
-	Texture2D NormalTex, SamplerState NormalSampler, Texture2D PackTex, SamplerState PackSampler,
-	float3 Uvw, float3 Ddx, float3 Ddy, int Axis, bool bSwap, float2 Offset, float Weight,
-	inout FRegolithLayer L)
+// Variante d'une zone d'anti-tuilage : une des 8 symétries du carré (rotations de 90° et
+// miroirs) et une échelle parmi 5/8, 6/8, 1, 10/8, 12/8. Les cratères changent ainsi
+// d'orientation et de taille d'une zone à l'autre. Les pentes ne changent pas avec l'échelle
+// (cratères auto-similaires : plus petits et moins profonds dans la même proportion).
+// Les échelles sont des multiples de 1/8 et s'appliquent à une coordonnée continue sur la
+// couche parente (8 périodes, ou 32 pour la méso) : aux coutures de Frac, le saut de
+// coordonnée reste un entier et la texture se raccorde (v3.1 : la v3 multipliait une
+// coordonnée déjà repliée par 0,71 ou 1,41, d'où des joints droits à chaque période).
+struct FRegolithVariant
 {
-	float2 Uv, UvDdx, UvDdy;
-	float3 AxisU, AxisV;
-	RegolithPlane(Uvw, Ddx, Ddy, Axis, bSwap, Uv, UvDdx, UvDdy, AxisU, AxisV);
-	Uv += Offset;
+	float2x2 M;   // matrice de permutation signée (orthogonale : inverse = transposée)
+	float Scale;
+	float2 Offset;
+};
 
+FRegolithVariant RegolithMakeVariant(float Ki)
+{
+	FRegolithVariant V;
+	const uint Sym = min((uint)(RegolithHash(float2(Ki, 101.0)) * 8.0), 7u);
+	const float Su = (Sym & 2u) ? -1.0 : 1.0;
+	const float Sv = (Sym & 4u) ? -1.0 : 1.0;
+	V.M = (Sym & 1u) ? float2x2(0.0, Su, Sv, 0.0) : float2x2(Su, 0.0, 0.0, Sv);
+	const float Pick = floor(RegolithHash(float2(Ki, 211.0)) * 5.0);
+	V.Scale = (Pick < 0.5) ? 0.625 : ((Pick < 1.5) ? 0.75 : ((Pick < 2.5) ? 1.0 : ((Pick < 3.5) ? 1.25 : 1.5)));
+	V.Offset = float2(RegolithHash(float2(Ki, 17.0)), RegolithHash(float2(Ki, 59.0)));
+	return V;
+}
+
+// Une lecture des deux textures, convertie en pente (repère du plan) et pack.
+void RegolithFetch(Texture2D NormalTex, SamplerState NormalSampler, Texture2D PackTex, SamplerState PackSampler,
+	float2 Uv, float2 UvDdx, float2 UvDdy, out float2 Slope, out float3 Pack)
+{
 	// Normale DirectX en espace tangent : (x, y) = composantes vers +u et +v. Seuls R et G
 	// sont lus (BC5) ; z est reconstruit. Pente = (x, y) / z.
 	const float2 Nxy = Texture2DSampleGrad(NormalTex, NormalSampler, Uv, UvDdx, UvDdy).rg * 2.0 - 1.0;
 	const float Nz = sqrt(saturate(1.0 - dot(Nxy, Nxy)));
-	const float2 S = Nxy / max(Nz, 0.2);
-	const float3 Pack = Texture2DSampleGrad(PackTex, PackSampler, Uv, UvDdx, UvDdy).rgb;
+	Slope = Nxy / max(Nz, 0.2);
+	Pack = Texture2DSampleGrad(PackTex, PackSampler, Uv, UvDdx, UvDdy).rgb;
+}
 
-	L.Slope += Weight * (S.x * AxisU + S.y * AxisV);
+// Lecture à travers une variante : coordonnées transformées, pente ramenée dans le repère du plan.
+void RegolithFetchVariant(Texture2D NormalTex, SamplerState NormalSampler, Texture2D PackTex, SamplerState PackSampler,
+	float2 Uv, float2 UvDdx, float2 UvDdy, FRegolithVariant V, out float2 Slope, out float3 Pack)
+{
+	float2 TexSlope;
+	RegolithFetch(NormalTex, NormalSampler, PackTex, PackSampler,
+		mul(V.M, Uv) * V.Scale + V.Offset, mul(V.M, UvDdx) * V.Scale, mul(V.M, UvDdy) * V.Scale, TexSlope, Pack);
+	Slope = mul(transpose(V.M), TexSlope);
+}
+
+void RegolithSamplePlane(
+	Texture2D NormalTex, SamplerState NormalSampler, Texture2D PackTex, SamplerState PackSampler,
+	FRegolithLayerDesc Desc, int Axis, float Weight, inout FRegolithLayer L)
+{
+	const float2 Uv = RegolithPlaneUv(Desc.Uvw, Axis, Desc.bSwap) + Desc.Offset;
+	const float2 UvDdx = RegolithPlaneUv(Desc.Ddx, Axis, Desc.bSwap);
+	const float2 UvDdy = RegolithPlaneUv(Desc.Ddy, Axis, Desc.bSwap);
+	float3 AxisU, AxisV;
+	RegolithPlaneAxes(Axis, Desc.bSwap, AxisU, AxisV);
+
+	float2 Slope;
+	float3 Pack;
+	[branch]
+	if (Desc.Cells > 0.5)
+	{
+		// Coordonnée continue sur ParentRatio périodes : ses sauts aux coutures sont des multiples
+		// de 8, que l'échelle (multiple de 1/8) laisse entiers.
+		const float2 UvCont = RegolithPlaneUv(Desc.UvwParent, Axis, Desc.bSwap) * Desc.ParentRatio + Desc.Offset;
+		// Anti-tuilage (Quílez, « texture repetition », variante à bruit) : un bruit lent choisit
+		// parmi 8 variantes (décalage, symétrie, échelle) de la texture ; on mélange deux variantes
+		// voisines dans une bande étroite. Hors de la bande, une seule lecture.
+		const float K = RegolithPeriodicNoise(RegolithPlaneUv(Desc.UvwTile, Axis, Desc.bSwap), Desc.Cells) * 8.0;
+		const float Ki = floor(K);
+		const float Kf = K - Ki;
+		const float T = smoothstep(0.35, 0.65, Kf);
+		const FRegolithVariant VA = RegolithMakeVariant(Ki);
+		const FRegolithVariant VB = RegolithMakeVariant(Ki + 1.0);
+		[branch]
+		if (T <= 0.0)
+		{
+			RegolithFetchVariant(NormalTex, NormalSampler, PackTex, PackSampler, UvCont, UvDdx, UvDdy, VA, Slope, Pack);
+		}
+		else if (T >= 1.0)
+		{
+			RegolithFetchVariant(NormalTex, NormalSampler, PackTex, PackSampler, UvCont, UvDdx, UvDdy, VB, Slope, Pack);
+		}
+		else
+		{
+			float2 SlopeA, SlopeB;
+			float3 PackA, PackB;
+			RegolithFetchVariant(NormalTex, NormalSampler, PackTex, PackSampler, UvCont, UvDdx, UvDdy, VA, SlopeA, PackA);
+			RegolithFetchVariant(NormalTex, NormalSampler, PackTex, PackSampler, UvCont, UvDdx, UvDdy, VB, SlopeB, PackB);
+			// La hauteur guide la transition : les creux de l'une cèdent aux bosses de l'autre.
+			// Le terme s'annule en T = 0 et T = 1 : pas de saut aux bords de la bande.
+			const float Tb = saturate(T + (PackB.b - PackA.b) * 2.0 * T * (1.0 - T));
+			Slope = lerp(SlopeA, SlopeB, Tb);
+			Pack = lerp(PackA, PackB, Tb);
+		}
+	}
+	else
+	{
+		RegolithFetch(NormalTex, NormalSampler, PackTex, PackSampler, Uv, UvDdx, UvDdy, Slope, Pack);
+	}
+
+	L.Slope += Weight * (Slope.x * AxisU + Slope.y * AxisV);
 	L.Albedo += Weight * (RegolithPackAlbedoBias + RegolithPackAlbedoScale * Pack.r);
 	L.Mask += Weight * Pack.g;
 	L.Height += Weight * Pack.b;
@@ -194,9 +361,14 @@ void RegolithSamplePlane(
 // Projection biplanaire (les deux axes du monde les plus proches de la normale).
 // La hauteur est définie sur les coordonnées du monde : la pente obtenue est la même
 // quel que soit le côté d'où l'on projette, sans correction de signe.
+int RegolithMajorAxis(float3 An)
+{
+	return (An.x >= An.y && An.x >= An.z) ? 0 : ((An.y >= An.z) ? 1 : 2);
+}
+
 FRegolithLayer RegolithSampleLayer(
 	Texture2D NormalTex, SamplerState NormalSampler, Texture2D PackTex, SamplerState PackSampler,
-	float3 Uvw, float3 Ddx, float3 Ddy, float3 N, bool bSwap, float2 Offset, float Sharpness)
+	FRegolithLayerDesc Desc, float3 N, float Sharpness)
 {
 	FRegolithLayer L;
 	L.Slope = 0;
@@ -205,23 +377,23 @@ FRegolithLayer RegolithSampleLayer(
 	L.Height = 0;
 
 	const float3 An = abs(N);
-	const int Major = (An.x >= An.y && An.x >= An.z) ? 0 : ((An.y >= An.z) ? 1 : 2);
+	const int Major = RegolithMajorAxis(An);
 	const int O1 = (Major == 0) ? 1 : 0;
 	const int O2 = (Major == 2) ? 1 : 2;
 	const int Median = (An[O1] >= An[O2]) ? O1 : O2;
 
-	// Poids de Quilez : nul quand la composante vaut 1/sqrt(3), plein à 1.
+	// Poids de Quílez : nul quand la composante vaut 1/sqrt(3), plein à 1.
 	float2 W = saturate((float2(An[Major], An[Median]) - 0.5773) / (1.0 - 0.5773));
 	W = pow(W, Sharpness);
 	W /= max(W.x + W.y, 1e-4);
 	// Face strictement diagonale (W nul partout) : tout sur l'axe majeur.
 	W = (W.x + W.y < 0.5) ? float2(1, 0) : W;
 
-	RegolithSamplePlane(NormalTex, NormalSampler, PackTex, PackSampler, Uvw, Ddx, Ddy, Major, bSwap, Offset, W.x, L);
+	RegolithSamplePlane(NormalTex, NormalSampler, PackTex, PackSampler, Desc, Major, W.x, L);
 	[branch]
 	if (W.y > 0.01)
 	{
-		RegolithSamplePlane(NormalTex, NormalSampler, PackTex, PackSampler, Uvw, Ddx, Ddy, Median, bSwap, Offset, W.y, L);
+		RegolithSamplePlane(NormalTex, NormalSampler, PackTex, PackSampler, Desc, Median, W.y, L);
 	}
 	else
 	{
@@ -231,6 +403,38 @@ FRegolithLayer RegolithSampleLayer(
 		L.Height /= W.x;
 	}
 	return L;
+}
+
+// Bruit d'albédo basse fréquence (3 octaves : cellules de 16 m, 128 m, 1 km), centré sur 0.
+float RegolithLowFreqPlane(float2 TileUv)
+{
+	return 0.45 * (RegolithPeriodicNoise(TileUv, 1024.0) - 0.5)
+		+ 0.35 * (RegolithPeriodicNoise(TileUv, 128.0) - 0.5)
+		+ 0.20 * (RegolithPeriodicNoise(TileUv, 16.0) - 0.5);
+}
+
+// Même pondération biplanaire que les textures : pas de saut là où l'axe majeur bascule.
+float RegolithLowFreq(float3 UvwTile, float3 N, float Sharpness)
+{
+	const float3 An = abs(N);
+	const int Major = RegolithMajorAxis(An);
+	const int O1 = (Major == 0) ? 1 : 0;
+	const int O2 = (Major == 2) ? 1 : 2;
+	const int Median = (An[O1] >= An[O2]) ? O1 : O2;
+	float2 W = saturate((float2(An[Major], An[Median]) - 0.5773) / (1.0 - 0.5773));
+	W = pow(W, Sharpness);
+	W = (W.x + W.y < 1e-4) ? float2(1, 0) : W / (W.x + W.y);
+	float V = W.x * RegolithLowFreqPlane(RegolithPlaneUv(UvwTile, Major, false));
+	[branch]
+	if (W.y > 0.01)
+	{
+		V += W.y * RegolithLowFreqPlane(RegolithPlaneUv(UvwTile, Median, false));
+	}
+	else
+	{
+		V /= W.x;
+	}
+	return V;
 }
 
 // ---------------------------------------------------------------------------
@@ -272,13 +476,25 @@ float RegolithPhotometricFactor(float3 N, float3 V, float3 L, float Clean, FRego
 // Point d'entrée
 // ---------------------------------------------------------------------------
 
-// UvwGrain / UvwRelief / UvwMacro : Frac(AbsoluteWorldPosition / période), période en cm
-//   (50, 800, 6400), calculés dans le graphe pour garder la précision LWC.
+float RegolithFadeIn(float2 Fade, float D)
+{
+	return smoothstep(Fade.x, Fade.y, D);
+}
+
+float RegolithFadeBand(float4 Fade, float D)
+{
+	return smoothstep(Fade.x, Fade.y, D) * (1.0 - smoothstep(Fade.z, Fade.w, D));
+}
+
+// UvwGrain / UvwRelief / UvwMacro / UvwMeso / UvwTile :
+//   Frac(AbsoluteWorldPosition / période), période en cm (50, 800, 6400, 51200, 1638400),
+//   calculés dans le graphe pour garder la précision LWC.
 // GeoNormal : normale géométrique monde (VertexNormalWS).
 // PixelDistance : distance caméra en mètres (PixelDepth x 0,01).
-// CesiumColor : couleur de base venue de Cesium (linéaire), ignorée si CesiumColorWeight = 0.
+// CesiumColor : couleur de base venue de Cesium (linéaire), en multiplication relative
+//   (luminance / CesiumReference) pondérée par CesiumColorWeight.
 void RegolithEvaluate(
-	float3 UvwGrain, float3 UvwRelief, float3 UvwMacro,
+	float3 UvwGrain, float3 UvwRelief, float3 UvwMacro, float3 UvwMeso, float3 UvwTile,
 	float3 GeoNormal, float3 CameraVector, float3 SunDirection, float PixelDistance,
 	float3 CesiumColor,
 	Texture2D GrainNormal, SamplerState GrainNormalSampler,
@@ -291,17 +507,55 @@ void RegolithEvaluate(
 	const float3 N0 = normalize(GeoNormal);
 
 	// Dérivées hors de toute branche (obligatoire), coutures de Frac retirées.
-	const float3 GrainDdx = RegolithUnwrapDeriv(ddx(UvwGrain));
-	const float3 GrainDdy = RegolithUnwrapDeriv(ddy(UvwGrain));
-	const float3 ReliefDdx = RegolithUnwrapDeriv(ddx(UvwRelief));
-	const float3 ReliefDdy = RegolithUnwrapDeriv(ddy(UvwRelief));
-	const float3 MacroDdx = RegolithUnwrapDeriv(ddx(UvwMacro));
-	const float3 MacroDdy = RegolithUnwrapDeriv(ddy(UvwMacro));
+	const float3 TileDdx = RegolithUnwrapDeriv(ddx(UvwTile));
+	const float3 TileDdy = RegolithUnwrapDeriv(ddy(UvwTile));
 
-	const float D = max(PixelDistance, 0.0);
-	const float WGrain = 1.0 - smoothstep(P.GrainFade.x, P.GrainFade.y, D);
-	const float WRelief = 1.0 - smoothstep(P.ReliefFade.x, P.ReliefFade.y, D);
-	const float WMacro = smoothstep(P.MacroFade.x, P.MacroFade.y, D) * (1.0 - smoothstep(P.MacroFade.z, P.MacroFade.w, D));
+	FRegolithLayerDesc Grain;
+	Grain.Uvw = UvwGrain;
+	RegolithLayerDerivs(UvwGrain, TileDdx, TileDdy, 0.5, Grain.Ddx, Grain.Ddy);
+	Grain.UvwTile = UvwTile;
+	Grain.UvwParent = UvwRelief;
+	Grain.ParentRatio = 16.0;
+	Grain.bSwap = false;
+	Grain.Offset = float2(0, 0);
+	Grain.Cells = 0.0; // grain : pas d'anti-tuilage (caché par le relief, coût)
+
+	FRegolithLayerDesc Relief;
+	Relief.Uvw = UvwRelief;
+	RegolithLayerDerivs(UvwRelief, TileDdx, TileDdy, 8.0, Relief.Ddx, Relief.Ddy);
+	Relief.UvwTile = UvwTile;
+	Relief.UvwParent = UvwMacro;
+	Relief.ParentRatio = 8.0;
+	Relief.bSwap = false;
+	Relief.Offset = float2(0, 0);
+	Relief.Cells = (P.AntiTiling > 0.5) ? RegolithCellsRelief : 0.0;
+
+	// Macro et méso : même texture que le relief, axes permutés ou décalés.
+	FRegolithLayerDesc Macro;
+	Macro.Uvw = UvwMacro;
+	RegolithLayerDerivs(UvwMacro, TileDdx, TileDdy, 64.0, Macro.Ddx, Macro.Ddy);
+	Macro.UvwTile = UvwTile;
+	Macro.UvwParent = UvwMeso;
+	Macro.ParentRatio = 8.0;
+	Macro.bSwap = true;
+	Macro.Offset = float2(0.37, 0.61);
+	Macro.Cells = (P.AntiTiling > 0.5) ? RegolithCellsMacro : 0.0;
+
+	FRegolithLayerDesc Meso;
+	Meso.Uvw = UvwMeso;
+	RegolithLayerDerivs(UvwMeso, TileDdx, TileDdy, 512.0, Meso.Ddx, Meso.Ddy);
+	Meso.UvwTile = UvwTile;
+	Meso.UvwParent = UvwTile;
+	Meso.ParentRatio = 32.0;
+	Meso.bSwap = false;
+	Meso.Offset = float2(0.13, 0.79);
+	Meso.Cells = (P.AntiTiling > 0.5) ? RegolithCellsMeso : 0.0;
+
+	const float D = max(PixelDistance, 0.0) / max(P.DistanceScale, 0.05);
+	const float WGrain = 1.0 - RegolithFadeIn(P.GrainFade, D);
+	const float WRelief = 1.0 - RegolithFadeIn(P.ReliefFade, D);
+	const float WMacro = RegolithFadeBand(P.MacroFade, D);
+	const float WMeso = RegolithFadeBand(P.MesoFade, D);
 	const float Sharp = max(P.BiplanarSharpness, 0.25);
 
 	float3 Slope = 0;
@@ -311,8 +565,7 @@ void RegolithEvaluate(
 	[branch]
 	if (WGrain > 0.001)
 	{
-		const FRegolithLayer G = RegolithSampleLayer(GrainNormal, GrainNormalSampler, GrainPack, GrainPackSampler,
-			UvwGrain, GrainDdx, GrainDdy, N0, false, float2(0, 0), Sharp);
+		const FRegolithLayer G = RegolithSampleLayer(GrainNormal, GrainNormalSampler, GrainPack, GrainPackSampler, Grain, N0, Sharp);
 		Slope += WGrain * G.Slope;
 		AlbedoRel *= lerp(1.0, G.Albedo, WGrain);
 		Fresh = max(Fresh, WGrain * G.Mask);
@@ -320,8 +573,7 @@ void RegolithEvaluate(
 	[branch]
 	if (WRelief > 0.001)
 	{
-		const FRegolithLayer R = RegolithSampleLayer(ReliefNormal, ReliefNormalSampler, ReliefPack, ReliefPackSampler,
-			UvwRelief, ReliefDdx, ReliefDdy, N0, false, float2(0, 0), Sharp);
+		const FRegolithLayer R = RegolithSampleLayer(ReliefNormal, ReliefNormalSampler, ReliefPack, ReliefPackSampler, Relief, N0, Sharp);
 		Slope += WRelief * R.Slope;
 		AlbedoRel *= lerp(1.0, R.Albedo, WRelief);
 		Fresh = max(Fresh, WRelief * R.Mask);
@@ -329,13 +581,21 @@ void RegolithEvaluate(
 	[branch]
 	if (WMacro > 0.001)
 	{
-		// Même texture que le relief, axes permutés et décalée : ne se superpose pas au relief.
-		const FRegolithLayer M = RegolithSampleLayer(ReliefNormal, ReliefNormalSampler, ReliefPack, ReliefPackSampler,
-			UvwMacro, MacroDdx, MacroDdy, N0, true, float2(0.37, 0.61), Sharp);
+		const FRegolithLayer M = RegolithSampleLayer(ReliefNormal, ReliefNormalSampler, ReliefPack, ReliefPackSampler, Macro, N0, Sharp);
 		Slope += WMacro * M.Slope;
 		AlbedoRel *= lerp(1.0, M.Albedo, WMacro * P.MacroAlbedoWeight);
 		Fresh = max(Fresh, WMacro * M.Mask);
 	}
+	[branch]
+	if (WMeso > 0.001)
+	{
+		const FRegolithLayer S = RegolithSampleLayer(ReliefNormal, ReliefNormalSampler, ReliefPack, ReliefPackSampler, Meso, N0, Sharp);
+		Slope += WMeso * P.MesoStrength * S.Slope;
+		AlbedoRel *= lerp(1.0, S.Albedo, WMeso * P.MesoAlbedoWeight);
+	}
+
+	// Variations d'albédo basse fréquence (taches de 16 m à 1 km), sans texture, biplanaires.
+	AlbedoRel *= max(1.0 + 2.0 * P.LowFreqAlbedo * RegolithLowFreq(UvwTile, N0, Sharp), 0.1);
 
 	// Normale : pente projetée sur le plan tangent de la tuile.
 	const float3 TangentSlope = Slope - N0 * dot(Slope, N0);
@@ -347,7 +607,13 @@ void RegolithEvaluate(
 	RegionAlbedo = max(0.135 + (RegionAlbedo - 0.135) * (1.0 + Accent), 0.01);
 	const float3 Tint = 1.0 + (lerp(P.HighlandTint, P.MareTint, saturate(P.MareFactor)) - 1.0) * (1.0 + 4.0 * Accent);
 	float3 Base = RegionAlbedo * Tint;
-	Base = lerp(Base, CesiumColor, saturate(P.CesiumColorWeight));
+
+	// Imagerie Cesium en multiplication : seules ses variations relatives comptent, l'albédo
+	// absolu reste celui du régolithe. Le contraste est accentué avec le curseur du créateur.
+	const float CesiumLum = dot(max(CesiumColor, 0.0), float3(0.2126, 0.7152, 0.0722));
+	float CesiumRel = clamp(CesiumLum / max(P.CesiumReference, 1e-3), 0.25, 4.0);
+	CesiumRel = pow(CesiumRel, 1.0 + Accent);
+	Base *= lerp(1.0, CesiumRel, saturate(P.CesiumColorWeight));
 
 	const float Clean = saturate(P.CleanMask);
 	const float3 Albedo = Base * AlbedoRel

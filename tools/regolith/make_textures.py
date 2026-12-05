@@ -49,7 +49,7 @@ INV_2_53 = 1.0 / 9007199254740992.0
 # Saturation géométrique des cratères (Gault 1970) : N_sat(>D) = 1,54 D^-2 par m².
 GEOMETRIC_SATURATION = 1.54
 
-SCRIPT_VERSION = "1.1"
+SCRIPT_VERSION = "1.2"
 
 # Canal R du pack : albédo relatif = PACK_ALBEDO_BIAS + PACK_ALBEDO_SCALE x R (plage 0,5 à 2,0).
 PACK_ALBEDO_BIAS = 0.5
@@ -154,14 +154,18 @@ def crater_count(area_m2, d_min, d_max, k):
     return int(round(k * GEOMETRIC_SATURATION * area_m2 * (d_min ** -2.0 - d_max ** -2.0)))
 
 
-def crater_profile(r, freshness):
+def crater_profile(r, freshness, old_depth=0.03, flat_floor=0.0):
     """Hauteur normalisée par le diamètre D, r = distance / rayon.
 
     Frais : cuvette parabolique profonde (p/D = 0,20) à rebord (h/D = 0,04),
-    éjectas en r^-3. Ancien : cuvette douce (p/D = 0,03), sans rebord.
+    éjectas en r^-3. Ancien : cuvette douce (p/D = old_depth, 0,015 à 0,06), sans rebord.
+    flat_floor : rayon relatif du fond plat (0 = cuvette, ~0,4 = fond comblé).
     """
     f = freshness
-    depth = 0.03 + 0.17 * f
+    if flat_floor > 0.0:
+        # Fond comblé : r ramené à 0 sur le fond, la paroi garde sa pente.
+        r = max(0.0, (r - flat_floor) / (1.0 - flat_floor)) if r < 1.0 else r
+    depth = old_depth + (0.20 - old_depth) * f
     rim = 0.04 * f
     if r < 1.0:
         fresh = (depth + rim) * (r * r - 1.0) + rim
@@ -194,12 +198,34 @@ def stamp_craters(height, mask, n, period_m, d_min, d_max, k, rng, stats, fresh_
         fresh = rng.u01() ** 4
         if fresh_d_max is not None and d > fresh_d_max:
             fresh = min(fresh, 0.1)
-        craters.append((d, cx, cy, fresh))
+        # Forme : ellipticité (rapport d'axes 1 à ~1,45, le plus souvent proche de 1), contour
+        # irrégulier (harmoniques 2 à 6, cratères plus ou moins polygonaux), profondeur et fond
+        # variables. Un cratère parfaitement rond se repère et fait « répété ».
+        shape = {
+            "e": 1.0 + 0.45 * rng.u01() ** 2,
+            "phi": rng.uniform(0.0, math.pi),
+            "harm": [(kk, rng.uniform(-1.0, 1.0) * 0.10 / kk ** 0.6, rng.uniform(0.0, 2.0 * math.pi))
+                     for kk in range(2, 7)],
+            "old_depth": rng.uniform(0.015, 0.045),
+            "flat": rng.uniform(0.25, 0.5) if rng.u01() < 0.25 else 0.0,
+        }
+        if d > 0.15 * period_m:
+            # Les plus grands de la tuile restent discrets : larges, peu profonds, sans fond plat
+            # (sinon ils dominent la tuile et trahissent sa répétition).
+            shape["old_depth"] = min(shape["old_depth"], 0.02)
+            shape["flat"] = 0.0
+        craters.append((d, cx, cy, fresh, shape))
     # Les grands (en moyenne plus vieux) d'abord ; l'ordre ne change pas la hauteur (somme).
     craters.sort(key=lambda c: -c[0])
-    for d, cx, cy, fresh in craters:
+    for d, cx, cy, fresh, shape in craters:
         radius_px = 0.5 * d / px
-        reach = radius_px * (3.0 if fresh > 0.05 else 1.3)
+        se = math.sqrt(shape["e"])
+        cphi, sphi = math.cos(shape["phi"]), math.sin(shape["phi"])
+        harm = shape["harm"]
+        old_depth = shape["old_depth"]
+        flat = shape["flat"]
+        distort = 1.0 + sum(abs(a) for _, a, _ in harm)
+        reach = radius_px * (3.0 if fresh > 0.05 else 1.3) * se * distort
         y0 = int(math.floor(cy - reach))
         y1 = int(math.ceil(cy + reach))
         x0 = int(math.floor(cx - reach))
@@ -214,11 +240,16 @@ def stamp_craters(height, mask, n, period_m, d_min, d_max, k, rng, stats, fresh_
             mrow = mask[yy % n]
             for xx in range(x0, x1 + 1):
                 dx = (xx + 0.5 - cx) * inv_r
-                r = math.sqrt(dx * dx + dy * dy)
-                if r * radius_px > reach:
+                # Repère de l'ellipse (aire conservée), puis rayon déformé selon l'angle.
+                ex = (dx * cphi + dy * sphi) / se
+                ey = (-dx * sphi + dy * cphi) * se
+                r0 = math.sqrt(ex * ex + ey * ey)
+                if r0 * radius_px > reach:
                     continue
+                th = math.atan2(ey, ex)
+                r = r0 / (1.0 + sum(a * math.cos(kk * th + p) for kk, a, p in harm))
                 xi = xx % n
-                hrow[xi] += d * crater_profile(r, fresh)
+                hrow[xi] += d * crater_profile(r, fresh, old_depth, flat)
                 if r < mask_reach and fresh > 0.05:
                     m = fresh * (1.0 - smoothstep(0.7, mask_reach, r))
                     if m > mrow[xi]:
@@ -279,8 +310,8 @@ SETS = {
     # période, cratères (Dmin, Dmax), bruit (cellules de base, octaves, amplitude m, persistance)
     "grain": {
         "period_m": 0.5,
-        "crater_d": (0.003, 0.08),
-        "fresh_d_max": None,
+        "crater_d": (0.002, 0.12),
+        "fresh_d_max": 0.04,
         "fbm": (8, 9, 0.0012, 0.62),
         "pebbles": (0.002, 0.025, 0.03),
         "albedo_fbm": (4, 9, 0.10, 0.80),
@@ -288,7 +319,7 @@ SETS = {
     },
     "relief": {
         "period_m": 8.0,
-        "crater_d": (0.03, 2.5),
+        "crater_d": (0.02, 3.0),
         "fresh_d_max": 0.8,
         "fbm": (2, 9, 0.020, 0.55),
         "pebbles": None,
