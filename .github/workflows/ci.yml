@@ -32,7 +32,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0   # toutes les branches : les commits des autres lots sont exclus du contrôle
           lfs: false
@@ -62,10 +62,10 @@ jobs:
             cxx: clang++-18
             fast_fp: "ON"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           lfs: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - name: Dépendances Python
@@ -81,12 +81,15 @@ jobs:
         run: cmake --build build
       - name: Tests
         run: ctest --test-dir build --output-on-failure --timeout 300 -j 4
+      - name: Tests en échec
+        if: failure()
+        run: python -I -B tools/ci/annoter_echecs.py build
       - name: Empreintes
         if: always()
         run: >
           python -I tools/ci/check_empreintes.py collecte build/Testing/Temporary/LastTest.log
           --config ${{ matrix.config }} --sortie empreintes-${{ matrix.config }}.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: always()
         with:
           name: empreintes-${{ matrix.config }}
@@ -99,10 +102,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           lfs: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v6
         with:
           pattern: empreintes-*
           merge-multiple: true
