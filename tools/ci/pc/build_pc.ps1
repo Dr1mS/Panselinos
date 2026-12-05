@@ -45,6 +45,20 @@ if (-not $Python) { $Python = (Get-Command py -ErrorAction SilentlyContinue) }
 
 function Ligne([string]$Texte) { Write-Host $Texte; $Rapport.Add($Texte) }
 
+# Python en UTF-8 : sinon la console Windows (cp1252) fait échouer les scripts qui affichent « ∝ », « ² »…
+$env:PYTHONUTF8 = "1"
+
+# cmake, cl et ctest viennent de l'environnement Visual Studio 2022 (celui d'Unreal 5.8) s'il n'est pas déjà chargé.
+if (-not (Get-Command cmake -ErrorAction SilentlyContinue)) {
+    $VsWhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+    # Le générateur « Visual Studio 17 2022 » de cmake trouve MSVC seul : il suffit de mettre cmake et ctest
+    # dans le PATH (installation VS 2022 qui a le composant CMake).
+    foreach ($Vs in (& $VsWhere -version "[17.0,18.0)" -products * -requires Microsoft.VisualStudio.Component.VC.CMake.Project -property installationPath)) {
+        $CMakeBin = Join-Path $Vs "Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin"
+        if (Test-Path (Join-Path $CMakeBin "cmake.exe")) { $env:PATH = $CMakeBin + ";" + $env:PATH; break }
+    }
+}
+
 if ($Etapes -contains "msvc") {
     $Empreintes = @()
     foreach ($Fast in @("OFF", "ON")) {
