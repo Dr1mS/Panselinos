@@ -113,53 +113,81 @@ def bilinear(field, u, v):
     return a + (b - a) * fy
 
 
-def layer_height(field, u, v, tile_u, tile_v, cells, anti):
-    """Hauteur (0..1) d'une couche, avec ou sans anti-tuilage (même logique que le shader)."""
-    if not anti:
+def variant_fetch(field, u, v, kk):
+    """Réplique de RegolithMakeVariant / RegolithFetchVariant : symétrie, échelle, décalage.
+    Renvoie la hauteur normalisée divisée par l'échelle (cratères auto-similaires)."""
+    if kk is None:
         return bilinear(field, u, v)
-    k = pnoise(tile_u, tile_v, cells) * 8.0
+    sym = min(int(rhash(kk, 101.0) * 8.0), 7)
+    su = -1.0 if sym & 2 else 1.0
+    sv = -1.0 if sym & 4 else 1.0
+    tu, tv = (su * v, sv * u) if sym & 1 else (su * u, sv * v)
+    pick = rhash(kk, 211.0)
+    s = 0.7071 if pick < 0.3333 else (1.0 if pick < 0.6667 else 1.4142)
+    return bilinear(field, tu * s + rhash(kk, 17.0), tv * s + rhash(kk, 59.0)) / s
+
+
+def layer_slope(field, x, y, period, swap, off, cells, anti, height_scale, step):
+    """Pente (dH/dx, dH/dy) d'une couche au point (x, y) en mètres, comme le shader : pente de
+    chaque variante, puis mélange des pentes (pas des hauteurs) dans la bande de transition."""
+    def uv(px_, py_):
+        a, b = px_ / period, py_ / period
+        if swap:
+            a, b = b, a
+        return a + off[0], b + off[1]
+
+    def slope_of(kk):
+        h = lambda px_, py_: variant_fetch(field, *uv(px_, py_), kk) * height_scale
+        return ((h(x + step, y) - h(x - step, y)) / (2 * step),
+                (h(x, y + step) - h(x, y - step)) / (2 * step),
+                variant_fetch(field, *uv(x, y), kk))
+
+    if not anti:
+        sx, sy, _ = slope_of(None)
+        return sx, sy
+    tu, tv = x / 16384.0, y / 16384.0
+    if swap:
+        tu, tv = tv, tu
+    k = pnoise(tu, tv, cells) * 8.0
     ki = math.floor(k)
     t = smoothstep(0.35, 0.65, k - ki)
-    oa = (rhash(ki, 17.0), rhash(ki, 59.0))
-    ob = (rhash(ki + 1.0, 17.0), rhash(ki + 1.0, 59.0))
     if t <= 0.0:
-        return bilinear(field, u + oa[0], v + oa[1])
+        return slope_of(ki)[:2]
     if t >= 1.0:
-        return bilinear(field, u + ob[0], v + ob[1])
-    ha = bilinear(field, u + oa[0], v + oa[1])
-    hb = bilinear(field, u + ob[0], v + ob[1])
+        return slope_of(ki + 1.0)[:2]
+    ax, ay, ha = slope_of(ki)
+    bx, by, hb = slope_of(ki + 1.0)
     tb = min(1.0, max(0.0, t + (hb - ha) * 2.0 * t * (1.0 - t)))
-    return ha + (hb - ha) * tb
+    return ax + (bx - ax) * tb, ay + (by - ay) * tb
 
 
 def render(fields, size_m, px, anti, span_m):
-    """Hauteur combinée macro (64 m) + méso (512 m), puis ombrage soleil à 15° venant de l'est."""
+    """Pentes macro (64 m) + méso (512 m) additionnées, ombrage soleil à 15° venant de l'est."""
     step = size_m / px
     macro, meso = fields
-    hmap = []
-    for j in range(px + 1):
-        y = j * step
-        row = []
-        for i in range(px + 1):
-            x = i * step
-            tu, tv = x / 16384.0, y / 16384.0
-            # Macro : axes permutés et décalés comme dans le shader ; méso : décalé.
-            hm = layer_height(macro, y / 64.0 + 0.37, x / 64.0 + 0.61, tv, tu, 64.0, anti) * span_m * 8.0
-            hs = layer_height(meso, x / 512.0 + 0.13, y / 512.0 + 0.79, tu, tv, 8.0, anti) * span_m * 64.0
-            row.append(hm + hs)
-        hmap.append(row)
     sun = (math.cos(math.radians(15)), 0.0, math.sin(math.radians(15)))
     out = []
     for j in range(px):
+        y = j * step
         vals = []
         for i in range(px):
-            dx = (hmap[j][i + 1] - hmap[j][i]) / step
-            dy = (hmap[j + 1][i] - hmap[j][i]) / step
+            x = i * step
+            # Macro : axes permutés et décalés comme dans le shader ; méso : décalé.
+            mx, my = layer_slope(macro, x, y, 64.0, True, (0.37, 0.61), 64.0, anti, span_m * 8.0, step)
+            sx, sy = layer_slope(meso, x, y, 512.0, False, (0.13, 0.79), 8.0, anti, span_m * 64.0, step)
+            dx, dy = mx + sx, my + sy
             il = 1.0 / math.sqrt(dx * dx + dy * dy + 1.0)
             mu0 = max(0.0, (-dx * sun[0] - dy * sun[1] + sun[2]) * il)
             vals.append(mt.q8(mt.to_srgb(min(1.0, 0.12 * 2.0 * mu0 / (mu0 + il) * 3.0 + 0.01))))
         out.append(vals)
     return out
+
+
+def pow2_at_most(n):
+    p = 16
+    while p * 2 <= n:
+        p *= 2
+    return p
 
 
 def main():
@@ -175,8 +203,9 @@ def main():
     height = read_png_gray16(os.path.join(ART, "regolith_relief_height.png"))
     # Mips adaptés à l'échelle : texel ~ pixel de l'aperçu.
     step = args.size_m / args.px
-    macro = downsample(height, max(16, min(len(height), int(64.0 / step) * 2)))
-    meso = downsample(height, max(16, min(len(height), int(512.0 / step) * 2)))
+    # Tailles en puissances de 2 : le sous-échantillonnage reste tuilable.
+    macro = downsample(height, pow2_at_most(min(len(height), int(64.0 / step) * 2)))
+    meso = downsample(height, pow2_at_most(min(len(height), int(512.0 / step) * 2)))
     left = render((macro, meso), args.size_m, args.px, False, span_m)
     right = render((macro, meso), args.size_m, args.px, True, span_m)
     rows = [bytes(a + [0] * 6 + b) for a, b in zip(left, right)]

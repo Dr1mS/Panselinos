@@ -246,6 +246,30 @@ void RegolithPlaneAxes(int Axis, bool bSwap, out float3 AxisU, out float3 AxisV)
 	}
 }
 
+// Variante d'une zone d'anti-tuilage : une des 8 symétries du carré (rotations de 90° et
+// miroirs) et une échelle parmi 0,71 / 1 / 1,41. Les cratères changent ainsi d'orientation et
+// de taille d'une zone à l'autre. Les pentes ne changent pas avec l'échelle (cratères
+// auto-similaires : plus petits et moins profonds dans la même proportion).
+struct FRegolithVariant
+{
+	float2x2 M;   // matrice de permutation signée (orthogonale : inverse = transposée)
+	float Scale;
+	float2 Offset;
+};
+
+FRegolithVariant RegolithMakeVariant(float Ki)
+{
+	FRegolithVariant V;
+	const uint Sym = min((uint)(RegolithHash(float2(Ki, 101.0)) * 8.0), 7u);
+	const float Su = (Sym & 2u) ? -1.0 : 1.0;
+	const float Sv = (Sym & 4u) ? -1.0 : 1.0;
+	V.M = (Sym & 1u) ? float2x2(0.0, Su, Sv, 0.0) : float2x2(Su, 0.0, 0.0, Sv);
+	const float Pick = RegolithHash(float2(Ki, 211.0));
+	V.Scale = (Pick < 0.3333) ? 0.7071 : ((Pick < 0.6667) ? 1.0 : 1.4142);
+	V.Offset = float2(RegolithHash(float2(Ki, 17.0)), RegolithHash(float2(Ki, 59.0)));
+	return V;
+}
+
 // Une lecture des deux textures, convertie en pente (repère du plan) et pack.
 void RegolithFetch(Texture2D NormalTex, SamplerState NormalSampler, Texture2D PackTex, SamplerState PackSampler,
 	float2 Uv, float2 UvDdx, float2 UvDdy, out float2 Slope, out float3 Pack)
@@ -256,6 +280,16 @@ void RegolithFetch(Texture2D NormalTex, SamplerState NormalSampler, Texture2D Pa
 	const float Nz = sqrt(saturate(1.0 - dot(Nxy, Nxy)));
 	Slope = Nxy / max(Nz, 0.2);
 	Pack = Texture2DSampleGrad(PackTex, PackSampler, Uv, UvDdx, UvDdy).rgb;
+}
+
+// Lecture à travers une variante : coordonnées transformées, pente ramenée dans le repère du plan.
+void RegolithFetchVariant(Texture2D NormalTex, SamplerState NormalSampler, Texture2D PackTex, SamplerState PackSampler,
+	float2 Uv, float2 UvDdx, float2 UvDdy, FRegolithVariant V, out float2 Slope, out float3 Pack)
+{
+	float2 TexSlope;
+	RegolithFetch(NormalTex, NormalSampler, PackTex, PackSampler,
+		mul(V.M, Uv) * V.Scale + V.Offset, mul(V.M, UvDdx) * V.Scale, mul(V.M, UvDdy) * V.Scale, TexSlope, Pack);
+	Slope = mul(transpose(V.M), TexSlope);
 }
 
 void RegolithSamplePlane(
@@ -274,29 +308,29 @@ void RegolithSamplePlane(
 	if (Desc.Cells > 0.5)
 	{
 		// Anti-tuilage (Quílez, « texture repetition », variante à bruit) : un bruit lent choisit
-		// parmi 8 décalages aléatoires de la texture ; on mélange deux décalages voisins dans une
-		// bande étroite. Hors de la bande, une seule lecture.
+		// parmi 8 variantes (décalage, symétrie, échelle) de la texture ; on mélange deux variantes
+		// voisines dans une bande étroite. Hors de la bande, une seule lecture.
 		const float K = RegolithPeriodicNoise(RegolithPlaneUv(Desc.UvwTile, Axis, Desc.bSwap), Desc.Cells) * 8.0;
 		const float Ki = floor(K);
 		const float Kf = K - Ki;
 		const float T = smoothstep(0.35, 0.65, Kf);
-		const float2 OffA = float2(RegolithHash(float2(Ki, 17.0)), RegolithHash(float2(Ki, 59.0)));
-		const float2 OffB = float2(RegolithHash(float2(Ki + 1.0, 17.0)), RegolithHash(float2(Ki + 1.0, 59.0)));
+		const FRegolithVariant VA = RegolithMakeVariant(Ki);
+		const FRegolithVariant VB = RegolithMakeVariant(Ki + 1.0);
 		[branch]
 		if (T <= 0.0)
 		{
-			RegolithFetch(NormalTex, NormalSampler, PackTex, PackSampler, Uv + OffA, UvDdx, UvDdy, Slope, Pack);
+			RegolithFetchVariant(NormalTex, NormalSampler, PackTex, PackSampler, Uv, UvDdx, UvDdy, VA, Slope, Pack);
 		}
 		else if (T >= 1.0)
 		{
-			RegolithFetch(NormalTex, NormalSampler, PackTex, PackSampler, Uv + OffB, UvDdx, UvDdy, Slope, Pack);
+			RegolithFetchVariant(NormalTex, NormalSampler, PackTex, PackSampler, Uv, UvDdx, UvDdy, VB, Slope, Pack);
 		}
 		else
 		{
 			float2 SlopeA, SlopeB;
 			float3 PackA, PackB;
-			RegolithFetch(NormalTex, NormalSampler, PackTex, PackSampler, Uv + OffA, UvDdx, UvDdy, SlopeA, PackA);
-			RegolithFetch(NormalTex, NormalSampler, PackTex, PackSampler, Uv + OffB, UvDdx, UvDdy, SlopeB, PackB);
+			RegolithFetchVariant(NormalTex, NormalSampler, PackTex, PackSampler, Uv, UvDdx, UvDdy, VA, SlopeA, PackA);
+			RegolithFetchVariant(NormalTex, NormalSampler, PackTex, PackSampler, Uv, UvDdx, UvDdy, VB, SlopeB, PackB);
 			// La hauteur guide la transition : les creux de l'une cèdent aux bosses de l'autre.
 			// Le terme s'annule en T = 0 et T = 1 : pas de saut aux bords de la bande.
 			const float Tb = saturate(T + (PackB.b - PackA.b) * 2.0 * T * (1.0 - T));

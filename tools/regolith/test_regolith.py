@@ -164,6 +164,40 @@ def test_far_derivatives():
               "(ancienne %.3f, nouvelle %.3f)" % (old, new))
 
 
+def variant_matrix(sym):
+    """Réplique de RegolithMakeVariant (matrice seule) : float2x2 HLSL, lignes."""
+    su = -1.0 if sym & 2 else 1.0
+    sv = -1.0 if sym & 4 else 1.0
+    return ((0.0, su), (sv, 0.0)) if sym & 1 else ((su, 0.0), (0.0, sv))
+
+
+def test_variant_slopes():
+    """La pente lue à travers une variante (symétrie + échelle) est bien -gradient de la hauteur
+    vue dans le monde, H(u) = h(M u s + o) / s (cratères auto-similaires)."""
+    two_pi = 2.0 * math.pi
+    h = lambda x, y: math.sin(two_pi * x) * math.cos(2.0 * two_pi * y) + 0.3 * math.sin(two_pi * (x + 2 * y))
+    def grad_h(x, y):
+        e = 1e-6
+        return ((h(x + e, y) - h(x - e, y)) / (2 * e), (h(x, y + e) - h(x, y - e)) / (2 * e))
+    worst = 0.0
+    for sym in range(8):
+        m = variant_matrix(sym)
+        for s in (0.7071, 1.0, 1.4142):
+            u = (0.123, 0.456)
+            t = (m[0][0] * u[0] + m[0][1] * u[1], m[1][0] * u[0] + m[1][1] * u[1])
+            tt = (t[0] * s + 0.3, t[1] * s + 0.7)
+            gx, gy = grad_h(*tt)
+            tex_slope = (-gx, -gy)
+            # Shader : Slope = mul(transpose(M), TexSlope)
+            shader = (m[0][0] * tex_slope[0] + m[1][0] * tex_slope[1], m[0][1] * tex_slope[0] + m[1][1] * tex_slope[1])
+            world = lambda a, b: h((m[0][0] * a + m[0][1] * b) * s + 0.3, (m[1][0] * a + m[1][1] * b) * s + 0.7) / s
+            e = 1e-6
+            ref = (-(world(u[0] + e, u[1]) - world(u[0] - e, u[1])) / (2 * e),
+                   -(world(u[0], u[1] + e) - world(u[0], u[1] - e)) / (2 * e))
+            worst = max(worst, abs(shader[0] - ref[0]), abs(shader[1] - ref[1]))
+    check(worst < 1e-4, "pentes à travers les 8 symétries et 3 échelles", "(écart max %.1e)" % worst)
+
+
 def test_shader():
     p = subprocess.run([sys.executable, os.path.join(HERE, "check_shader.py")], capture_output=True,
                        text=True, encoding="utf-8", errors="replace")
@@ -181,6 +215,7 @@ def main():
     test_crater_law()
     test_photometry()
     test_far_derivatives()
+    test_variant_slopes()
     test_shader()
     print()
     if FAILURES:
