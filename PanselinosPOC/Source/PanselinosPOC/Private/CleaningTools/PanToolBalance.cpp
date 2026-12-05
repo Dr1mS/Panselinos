@@ -2,7 +2,7 @@
 // Lecture de Data/Balance/ere0.json (voir PanToolBalance.h). Entiers seulement.
 #include "CleaningTools/PanToolBalance.h"
 
-#include "PanJsonLite.h"
+#include "PanToolJson.h"
 
 #include <cstring>
 

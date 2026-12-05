@@ -44,7 +44,7 @@ target_compile_options(pan_e03_deps PRIVATE ${PAN_FP_FLAGS})
 # Cœur du lot E0-3 : C++17 pur. La colle Unreal (PanCleaningToolComponent,
 # PanDepotActor) n'est compilée que sur le PC, à l'intégration.
 set(PAN_E03_CORE
-  ${PAN_SRC}/Private/CleaningTools/PanJsonLite.cpp
+  ${PAN_SRC}/Private/CleaningTools/PanToolJson.cpp
   ${PAN_SRC}/Private/CleaningTools/PanToolBalance.cpp
   ${PAN_SRC}/Private/CleaningTools/PanToolCatalog.cpp
   ${PAN_SRC}/Private/CleaningTools/PanToolHead.cpp

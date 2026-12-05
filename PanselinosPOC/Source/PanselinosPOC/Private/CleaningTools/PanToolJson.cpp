@@ -1,6 +1,6 @@
 // Pansélinos - Outils, réserve et dépôt (lot E0-3)
-// Lecteur JSON minimal (voir PanJsonLite.h). Aucun flottant.
-#include "PanJsonLite.h"
+// Lecteur JSON minimal (voir PanToolJson.h). Aucun flottant.
+#include "PanToolJson.h"
 
 #include <cstring>
 

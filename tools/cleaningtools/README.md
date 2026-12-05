@@ -18,7 +18,7 @@
 | `Public/CleaningTools/PanInputScheme.h` | Schéma de commandes de l'ère 0, testé (8 touches) | non |
 | `Public/Depot/PanDepot.h` | Dépôt : vidage, conditionnement en lots, vente, idempotence | non |
 | `Public/Depot/PanPylon.h` | Horizon, hauteur visible, largeur du faisceau | non |
-| `Private/CleaningTools/PanJsonLite.*` | Lecteur JSON minimal, entiers exacts | non |
+| `Private/CleaningTools/PanToolJson.*` | Lecteur JSON minimal, entiers exacts | non |
 | `CleaningTools/PanCleaningToolComponent.h` et `.cpp` | Composant d'outil sur le personnage | **oui** |
 | `Depot/PanDepotActor.h` et `.cpp` | Acteur dépôt et son pylône | **oui** |
 | `tools/cleaningtools/` | Test CMake, script MSVC, script d'assets, ce README, INTEGRATION.md | - |
