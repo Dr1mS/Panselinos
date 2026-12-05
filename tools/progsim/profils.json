@@ -1,0 +1,73 @@
+{
+  "_commentaire": "Pansélinos, lot E0-5 : bots et scénarios du simulateur de l'ère 0. Tout ce fichier est une Proposition (le GDD ne décrit pas les joueurs types). Durées en ms, vitesses en mm/s, efficacités en millièmes.",
+  "monde": {
+    "_commentaire": "Front = bord d'un disque nettoyé centré sur le dépôt. Marche : 3,5 m/s dans le POC (MoonCharacter::WalkSpeed), 9 m/s en course.",
+    "pas_ms": 100,
+    "duree_max_min": 480,
+    "front_depart_mm": 25000,
+    "interaction_depot_ms": 5000,
+    "distance_scan_mm": 300000,
+    "duree_scan_ms": 20000,
+    "periode_certification_ms": 10000,
+    "alea_efficacite_permil": 50,
+    "alea_accueil_ms": 30000,
+    "graines": 20
+  },
+  "profils": {
+    "applique": {
+      "nom": "appliqué",
+      "_commentaire": "Suit les objectifs de P.É.N.É.L.O.P.E., nettoie sans relâche, achète le moins cher dès qu'il peut.",
+      "accueil_ms": 90000,
+      "efficacite_permil": 700,
+      "marche_mm_s": 3000,
+      "scan_apres_ms": 1500000,
+      "achats": "moins_cher"
+    },
+    "flaneur": {
+      "nom": "flâneur",
+      "_commentaire": "Découvre, regarde la Terre, fait le tour d'Apollo 11 tôt : 2 min de pause toutes les 15 min, moins précis.",
+      "accueil_ms": 180000,
+      "efficacite_permil": 600,
+      "marche_mm_s": 2500,
+      "pause_toutes_ms": 900000,
+      "pause_ms": 120000,
+      "scan_apres_ms": 600000,
+      "achats": "moins_cher"
+    },
+    "optimiseur": {
+      "nom": "optimiseur",
+      "_commentaire": "Va droit au but, court au dépôt, n'achète que ce qui se rembourse avant l'autolaveuse et épargne pour le meilleur gain.",
+      "accueil_ms": 45000,
+      "efficacite_permil": 850,
+      "marche_mm_s": 5000,
+      "scan_apres_ms": 3600000,
+      "achats": "meilleur_ratio"
+    },
+    "econome": {
+      "nom": "appliqué économe",
+      "_commentaire": "Comme l'appliqué, mais n'achète que les prérequis de l'autolaveuse : mesure si les améliorations facultatives valent leur prix.",
+      "accueil_ms": 90000,
+      "efficacite_permil": 700,
+      "marche_mm_s": 3000,
+      "scan_apres_ms": 1500000,
+      "achats": "prerequis_seulement"
+    },
+    "attentiste": {
+      "nom": "attentiste",
+      "_commentaire": "Ne fait rien (règle 5 du GDD §3.5 : attendre n'est jamais la meilleure stratégie).",
+      "attentiste": true,
+      "achats": "aucun"
+    }
+  },
+  "scenarios": [
+    { "cle": "appliques_4", "nom": "4 appliqués", "joueurs": ["applique", "applique", "applique", "applique"] },
+    { "cle": "flaneurs_4", "nom": "4 flâneurs", "joueurs": ["flaneur", "flaneur", "flaneur", "flaneur"] },
+    { "cle": "optimiseurs_4", "nom": "4 optimiseurs", "joueurs": ["optimiseur", "optimiseur", "optimiseur", "optimiseur"] },
+    { "cle": "mixte_4", "nom": "équipe mixte de 4", "joueurs": ["optimiseur", "applique", "applique", "flaneur"] },
+    { "cle": "economes_4", "nom": "4 économes", "joueurs": ["econome", "econome", "econome", "econome"] },
+    { "cle": "attentiste", "nom": "3 appliqués et 1 attentiste", "joueurs": ["applique", "applique", "applique", "attentiste"] },
+    { "cle": "appliques_1", "nom": "1 appliqué seul", "joueurs": ["applique"] },
+    { "cle": "appliques_2", "nom": "2 appliqués", "joueurs": ["applique", "applique"] },
+    { "cle": "appliques_8", "nom": "8 appliqués", "joueurs": ["applique", "applique", "applique", "applique", "applique", "applique", "applique", "applique"] }
+  ]
+}
