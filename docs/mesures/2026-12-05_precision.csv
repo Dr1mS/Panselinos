@@ -8,26 +8,29 @@ P1P2_fixe,origine_apollo11_sol,0,pixels,ecart max 1/255 sur 2073600 pixels
 P1P2_avance_0.5mm,origine_apollo11_sol,0,pixels,ecart max 1/255
 P1P2_retour,origine_apollo11_sol,0,pixels,ecart max 1/255
 temoin_avance_10cm,origine_apollo11_sol,0,pixels,ecart max 1/255 ; luminance moyenne image A 31.1/255
+P1_mire,origine_apollo11_sol,0.4751,mm,residu max (rms 0.2280 mm) ; pente -1.607 px/mm ; 17 images
 sol,origine_apollo11_1km,592.13,m,trouve
 P1P2_fixe,origine_apollo11_1km,0,pixels,ecart max 1/255 sur 2073600 pixels
-P1P2_avance_0.5mm,origine_apollo11_1km,52,pixels,ecart max 3/255
+P1P2_avance_0.5mm,origine_apollo11_1km,36,pixels,ecart max 3/255
 P1P2_retour,origine_apollo11_1km,0,pixels,ecart max 1/255
-temoin_avance_10cm,origine_apollo11_1km,194,pixels,ecart max 33/255 ; luminance moyenne image A 29.1/255
+temoin_avance_10cm,origine_apollo11_1km,206,pixels,ecart max 33/255 ; luminance moyenne image A 29.1/255
 sol,a_1000km_sol,238.46,m,trouve
 P1P2_fixe,a_1000km_sol,0,pixels,ecart max 1/255 sur 2073600 pixels
 P1P2_avance_0.5mm,a_1000km_sol,0,pixels,ecart max 1/255
 P1P2_retour,a_1000km_sol,0,pixels,ecart max 1/255
 temoin_avance_10cm,a_1000km_sol,0,pixels,ecart max 1/255 ; luminance moyenne image A 24.3/255
+P1_mire,a_1000km_sol,0.4750,mm,residu max (rms 0.2278 mm) ; pente -1.606 px/mm ; 17 images
 sol,a_1000km_1km,238.46,m,trouve
 P1P2_fixe,a_1000km_1km,0,pixels,ecart max 1/255 sur 2073600 pixels
-P1P2_avance_0.5mm,a_1000km_1km,63,pixels,ecart max 16/255
+P1P2_avance_0.5mm,a_1000km_1km,52,pixels,ecart max 16/255
 P1P2_retour,a_1000km_1km,0,pixels,ecart max 1/255
-temoin_avance_10cm,a_1000km_1km,258,pixels,ecart max 45/255 ; luminance moyenne image A 29.9/255
+temoin_avance_10cm,a_1000km_1km,260,pixels,ecart max 46/255 ; luminance moyenne image A 29.9/255
 sol,pole_nord_sol,-519.43,m,trouve
 P1P2_fixe,pole_nord_sol,0,pixels,ecart max 1/255 sur 2073600 pixels
-P1P2_avance_0.5mm,pole_nord_sol,55,pixels,ecart max 3/255
+P1P2_avance_0.5mm,pole_nord_sol,67,pixels,ecart max 3/255
 P1P2_retour,pole_nord_sol,0,pixels,ecart max 1/255
-temoin_avance_10cm,pole_nord_sol,578,pixels,ecart max 3/255 ; luminance moyenne image A 26.8/255
+temoin_avance_10cm,pole_nord_sol,559,pixels,ecart max 3/255 ; luminance moyenne image A 26.8/255
+P1_mire,pole_nord_sol,0.6780,mm,residu max (rms 0.3499 mm) ; pente -0.732 px/mm ; 17 images
 sol,pole_nord_1km,-519.43,m,trouve
 P1P2_fixe,pole_nord_1km,0,pixels,ecart max 1/255 sur 2073600 pixels
 P1P2_avance_0.5mm,pole_nord_1km,76,pixels,ecart max 3/255
@@ -38,8 +41,9 @@ P1P2_fixe,antipodes_sol,0,pixels,ecart max 1/255 sur 2073600 pixels
 P1P2_avance_0.5mm,antipodes_sol,0,pixels,ecart max 1/255
 P1P2_retour,antipodes_sol,0,pixels,ecart max 1/255
 temoin_avance_10cm,antipodes_sol,0,pixels,ecart max 1/255 ; luminance moyenne image A 172.5/255
+P1_mire,antipodes_sol,0.4764,mm,residu max (rms 0.2290 mm) ; pente -1.590 px/mm ; 17 images
 sol,antipodes_1km,5347.33,m,trouve
 P1P2_fixe,antipodes_1km,0,pixels,ecart max 1/255 sur 2073600 pixels
-P1P2_avance_0.5mm,antipodes_1km,169,pixels,ecart max 132/255
+P1P2_avance_0.5mm,antipodes_1km,170,pixels,ecart max 131/255
 P1P2_retour,antipodes_1km,0,pixels,ecart max 1/255
-temoin_avance_10cm,antipodes_1km,581,pixels,ecart max 154/255 ; luminance moyenne image A 170.4/255
+temoin_avance_10cm,antipodes_1km,583,pixels,ecart max 155/255 ; luminance moyenne image A 170.4/255

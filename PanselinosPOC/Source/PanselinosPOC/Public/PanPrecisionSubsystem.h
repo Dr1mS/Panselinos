@@ -55,6 +55,8 @@ private:
 		FrameD,
 		NudgeControl,
 		FrameE,
+		MireStep,
+		MireFrame,
 		Next,
 		Done
 	};
@@ -84,6 +86,16 @@ private:
 	TArray<FColor> FrameA, FrameB, FrameC, FrameD, FrameE;
 	FString CsvPath;
 	TArray<FColor>* PendingFrame = nullptr;
+	TArray<FColor> MireImage;
+	TArray<double> MireOffsetsMm;
+	TArray<double> MireCentroidsPx;
+	int32 MireIndex = 0;
+	FVector MireCameraBase = FVector::ZeroVector;
+	FVector MireRight = FVector::RightVector;
+	FRotator MireRotation = FRotator::ZeroRotator;
+	void StartMire();
+	void FinishMire();
+	static bool MaskCentroidX(const TArray<FColor>& Image, int32 Width, double& OutX, int32& OutCount);
 	bool bFrameReady = false;
 	bool bFrameRequested = false;
 	FDelegateHandle ScreenshotHandle;
@@ -99,4 +111,9 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<class ADirectionalLight> Sun;
+
+	UPROPERTY(Transient)
+	TObjectPtr<class AStaticMeshActor> Mire;
+
+	int32 FrameWidth = 0;
 };

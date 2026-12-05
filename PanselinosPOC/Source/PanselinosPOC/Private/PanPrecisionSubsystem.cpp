@@ -6,6 +6,9 @@
 #include "CesiumGeoreference.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/Engine.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshActor.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -31,6 +34,11 @@ namespace
 	constexpr double NudgeCm = 0.05; // 0,5 mm
 	constexpr double ControlNudgeCm = 10.0; // témoin positif
 	constexpr int32 PixelTolerance = 2; // écart toléré par canal, sur 255
+	constexpr int32 MireSteps = 16;
+	constexpr double MireStepMm = 0.25;
+	constexpr double MireDistanceCm = 100.0;
+	constexpr double MireSizeScale = 0.2; // cube de 20 cm
+	constexpr int32 MireLumaThreshold = 12;
 }
 
 bool UPanPrecisionSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
@@ -191,6 +199,7 @@ void UPanPrecisionSubsystem::RequestFrame(TArray<FColor>& Out)
 
 void UPanPrecisionSubsystem::OnScreenshot(int32 Width, int32 Height, const TArray<FColor>& Colors)
 {
+	FrameWidth = Width;
 	if (PendingFrame)
 	{
 		*PendingFrame = Colors;
@@ -356,7 +365,50 @@ void UPanPrecisionSubsystem::Tick(float DeltaTime)
 		Luma /= FMath::Max(1, FrameA.Num());
 		Append(FString::Printf(TEXT("temoin_avance_10cm,%s,%d,pixels,ecart max %d/255 ; luminance moyenne image A %.1f/255\n"), *S.Name, Changed, MaxDiff, Luma));
 		Camera->SetActorLocation(CameraLocation);
-		Go(EPhase::Next);
+		if (S.HeightAboveGround < 10.0)
+		{
+			StartMire();
+			Go(EPhase::MireStep);
+		}
+		else
+		{
+			Go(EPhase::Next);
+		}
+		break;
+	}
+
+	case EPhase::MireStep:
+		if (FrameCounter == 0)
+		{
+			const double OffsetMm = MireIndex * MireStepMm;
+			Camera->SetActorLocationAndRotation(MireCameraBase + MireRight * (OffsetMm / 10.0), MireRotation);
+		}
+		if (++FrameCounter >= 4)
+		{
+			Go(EPhase::MireFrame);
+		}
+		break;
+
+	case EPhase::MireFrame:
+	{
+		if (!WaitFrame(MireImage)) { break; }
+		double X = 0.0;
+		int32 Count = 0;
+		if (MaskCentroidX(MireImage, FrameWidth, X, Count))
+		{
+			MireOffsetsMm.Add(MireIndex * MireStepMm);
+			MireCentroidsPx.Add(X);
+		}
+		++MireIndex;
+		if (MireIndex <= MireSteps)
+		{
+			Go(EPhase::MireStep);
+		}
+		else
+		{
+			FinishMire();
+			Go(EPhase::Next);
+		}
 		break;
 	}
 
@@ -375,6 +427,95 @@ void UPanPrecisionSubsystem::Tick(float DeltaTime)
 	default:
 		break;
 	}
+}
+
+void UPanPrecisionSubsystem::StartMire()
+{
+	// Caméra tournée 25° au-dessus de l'horizon : le fond est le ciel noir, seul le cube est éclairé.
+	const FVector Up = UpAt(CameraLocation);
+	const FVector Horizontal = (CameraForward - Up * FVector::DotProduct(CameraForward, Up)).GetSafeNormal();
+	const double Pitch = FMath::DegreesToRadians(25.0);
+	const FVector Forward = (Horizontal * FMath::Cos(Pitch) + Up * FMath::Sin(Pitch)).GetSafeNormal();
+	MireRotation = FRotationMatrix::MakeFromXZ(Forward, Up).Rotator();
+	MireRight = FRotationMatrix(MireRotation).GetUnitAxis(EAxis::Y);
+	MireCameraBase = CameraLocation;
+
+	if (!Mire)
+	{
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		Mire = GetWorld()->SpawnActor<AStaticMeshActor>(FVector::ZeroVector, FRotator::ZeroRotator, Params);
+		Mire->GetStaticMeshComponent()->SetMobility(EComponentMobility::Movable);
+		Mire->GetStaticMeshComponent()->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+		Mire->GetStaticMeshComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Mire->SetActorScale3D(FVector(MireSizeScale));
+	}
+	Mire->SetActorHiddenInGame(false);
+	Mire->SetActorLocationAndRotation(CameraLocation + Forward * MireDistanceCm, MireRotation);
+
+	MireIndex = 0;
+	MireOffsetsMm.Reset();
+	MireCentroidsPx.Reset();
+}
+
+bool UPanPrecisionSubsystem::MaskCentroidX(const TArray<FColor>& Image, int32 Width, double& OutX, int32& OutCount)
+{
+	OutCount = 0;
+	double Sum = 0.0;
+	if (Width <= 0)
+	{
+		return false;
+	}
+	for (int32 I = 0; I < Image.Num(); ++I)
+	{
+		const FColor& P = Image[I];
+		if ((P.R + P.G + P.B) / 3 > MireLumaThreshold)
+		{
+			Sum += I % Width;
+			++OutCount;
+		}
+	}
+	if (OutCount < 100)
+	{
+		return false;
+	}
+	OutX = Sum / OutCount;
+	return true;
+}
+
+void UPanPrecisionSubsystem::FinishMire()
+{
+	const FSite& S = Sites[Index];
+	Mire->SetActorHiddenInGame(true);
+	Camera->SetActorLocationAndRotation(CameraLocation, FRotationMatrix::MakeFromXZ(CameraForward, UpAt(CameraLocation)).Rotator());
+
+	const int32 N = MireOffsetsMm.Num();
+	if (N < 4)
+	{
+		Append(FString::Printf(TEXT("P1_mire,%s,-1,mm,mire non visible (%d images)\n"), *S.Name, N));
+		return;
+	}
+
+	// Régression linéaire centre du cube (px) ~ décalage caméra (mm) ; le résidu est le tremblement.
+	double MX = 0, MY = 0;
+	for (int32 I = 0; I < N; ++I) { MX += MireOffsetsMm[I]; MY += MireCentroidsPx[I]; }
+	MX /= N; MY /= N;
+	double Sxy = 0, Sxx = 0;
+	for (int32 I = 0; I < N; ++I) { Sxy += (MireOffsetsMm[I] - MX) * (MireCentroidsPx[I] - MY); Sxx += FMath::Square(MireOffsetsMm[I] - MX); }
+	const double Slope = Sxx > 0 ? Sxy / Sxx : 0.0; // px par mm
+	double MaxResidualPx = 0, SumSq = 0;
+	for (int32 I = 0; I < N; ++I)
+	{
+		const double Residual = MireCentroidsPx[I] - (MY + Slope * (MireOffsetsMm[I] - MX));
+		MaxResidualPx = FMath::Max(MaxResidualPx, FMath::Abs(Residual));
+		SumSq += Residual * Residual;
+	}
+	const double RmsPx = FMath::Sqrt(SumSq / N);
+	// Conversion en mm « vus à 1 m » : la pente donne combien de pixels vaut 1 mm de déplacement.
+	const double MmPerPx = FMath::Abs(Slope) > 1e-6 ? 1.0 / FMath::Abs(Slope) : -1.0;
+	Append(FString::Printf(TEXT("P1_mire,%s,%.4f,mm,residu max (rms %.4f mm) ; pente %.3f px/mm ; %d images\n"),
+		*S.Name, MaxResidualPx * MmPerPx, RmsPx * MmPerPx, Slope, N));
+	UE_LOG(LogPanPrecision, Display, TEXT("  mire %s : résidu max %.4f mm, pente %.3f px/mm"), *S.Name, MaxResidualPx * MmPerPx, Slope);
 }
 
 void UPanPrecisionSubsystem::Append(const FString& Line) const
