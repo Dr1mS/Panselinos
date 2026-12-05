@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Dr1mS/Panselinos/docs/contrats/schemas/balance_ere0.schema.json",
+  "title": "Équilibrage de l'ère 0 (PanselinosPOC/Data/Balance/ere0.json)",
+  "description": "Contrats E0-0 v1. Écrit par E0-5 seul ; lu par E0-3 (outils, réserve, dépôt), E0-4 (prix, Matrice) et E0-5 (simulateur). Unités entières, comme les contrats C++ : mm, mm/s, g, Crédits Albédo, millièmes. Les clés sont des chaînes minuscules ; le code les manipule par KeyToId(clé). Les propriétés qui commencent par « _ » sont des commentaires.",
+  "type": "object",
+  "required": ["contracts_version", "dust", "tools", "products", "matrix"],
+  "patternProperties": { "^_": {} },
+  "additionalProperties": false,
+  "properties": {
+    "contracts_version": { "const": 1 },
+    "dust": {
+      "type": "object",
+      "required": ["surface_density_g_per_m2"],
+      "patternProperties": { "^_": {} },
+      "additionalProperties": false,
+      "properties": {
+        "surface_density_g_per_m2": { "type": "integer", "minimum": 1, "description": "Poussière fine ramassée par m² nettoyé (E0-1 la convertit en DustG)." }
+      }
+    },
+    "tools": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "required": ["key", "width_mm", "head_speed_mm_s", "reserve_capacity_g", "unlocked_at_start"],
+        "patternProperties": { "^_": {} },
+        "additionalProperties": false,
+        "properties": {
+          "key": { "enum": ["brosse_a_dents", "balayette", "balai_brosse", "aspirateur_dorsal"] },
+          "width_mm": { "type": "integer", "minimum": 1 },
+          "head_speed_mm_s": { "type": "integer", "minimum": 1 },
+          "reserve_capacity_g": { "type": "integer", "minimum": 1 },
+          "unlocked_at_start": { "type": "boolean" }
+        }
+      }
+    },
+    "products": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["key", "id", "price_credits_per_kg"],
+        "patternProperties": { "^_": {} },
+        "additionalProperties": false,
+        "properties": {
+          "key": { "type": "string", "pattern": "^[a-z0-9_]+$" },
+          "id": { "type": "integer", "minimum": 1, "description": "Valeur de ProductId (1 = poussière brute)." },
+          "price_credits_per_kg": { "type": "integer", "minimum": 0, "description": "Crédits reçus = floor(grammes × prix / 1000) ; le reste en grammes est perdu ou reporté, au choix de E0-4." }
+        }
+      }
+    },
+    "certification": {
+      "type": "object",
+      "required": ["cm2_per_point"],
+      "patternProperties": { "^_": {} },
+      "additionalProperties": false,
+      "properties": {
+        "cm2_per_point": { "type": "integer", "minimum": 1, "description": "Surface nettoyée par Point de Certification (GDD §3.5 règle 3)." }
+      }
+    },
+    "heritage": {
+      "type": "object",
+      "patternProperties": { "^_": {} },
+      "additionalProperties": false,
+      "properties": {
+        "dossiers_per_scan": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "matrix": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["key", "cost", "requires", "effects"],
+        "patternProperties": { "^_": {} },
+        "additionalProperties": false,
+        "properties": {
+          "key": { "type": "string", "pattern": "^[a-z0-9_]+$" },
+          "cost": {
+            "type": "object",
+            "patternProperties": { "^_": {} },
+            "additionalProperties": false,
+            "properties": {
+              "credits": { "type": "integer", "minimum": 0 },
+              "certification": { "type": "integer", "minimum": 0 },
+              "heritage": { "type": "integer", "minimum": 0 }
+            }
+          },
+          "requires": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9_]+$" } },
+          "effects": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "required": ["kind", "tool"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": { "const": "unlock_tool" },
+                    "tool": { "enum": ["brosse_a_dents", "balayette", "balai_brosse", "aspirateur_dorsal"] }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": ["kind", "tool", "stat", "factor_permil"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": { "const": "tool_modifier" },
+                    "tool": { "enum": ["brosse_a_dents", "balayette", "balai_brosse", "aspirateur_dorsal"] },
+                    "stat": { "enum": ["width", "head_speed", "reserve_capacity"] },
+                    "factor_permil": { "type": "integer", "minimum": 1001, "description": "1500 = ×1,5 (GDD §3.5 règle 4 : gains ×2 à ×10 par technologie)." }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": ["kind", "machine"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": { "const": "unlock_machine" },
+                    "machine": { "enum": ["autolaveuse"] }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}
