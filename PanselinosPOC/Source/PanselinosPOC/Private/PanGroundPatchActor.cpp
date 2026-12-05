@@ -11,6 +11,7 @@
 #include "HAL/PlatformTime.h"
 #include "Kismet/KismetMaterialLibrary.h"
 #include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialParameterCollection.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -121,7 +122,14 @@ void APanGroundPatchActor::Tick(float DeltaSeconds)
 		{
 			return;
 		}
-		Rocks->SetMaterial(0, Material);
+		// Les rochers n'ont ni imagerie Cesium ni couleur de sommet : ni teinte Cesium, ni enfoncement.
+		if (Material)
+		{
+			UMaterialInstanceDynamic* RockMaterial = UMaterialInstanceDynamic::Create(Material, this);
+			RockMaterial->SetScalarParameterValue(TEXT("CesiumMask"), 0.f);
+			RockMaterial->SetScalarParameterValue(TEXT("PatchSink"), 0.f);
+			Rocks->SetMaterial(0, RockMaterial);
+		}
 		// Diagnostic : -PanHideCesium cache le terrain Cesium pour voir le patch seul.
 		if (FParse::Param(FCommandLine::Get(), TEXT("PanHideCesium")))
 		{

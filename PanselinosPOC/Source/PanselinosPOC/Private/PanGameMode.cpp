@@ -39,6 +39,17 @@ void APanGameMode::Tick(float DeltaSeconds)
 		{
 			return;
 		}
+		// Réglages du régolithe depuis la ligne de commande : -PanReg_AntiTiling=0, -PanReg_CesiumReference=0.12...
+		for (const TCHAR* Name : { TEXT("CesiumWeight"), TEXT("CesiumReference"), TEXT("AntiTiling"), TEXT("LowFreqAlbedo"),
+			TEXT("MesoStrength"), TEXT("DistanceScale"), TEXT("CleanDarken"), TEXT("ShadowFill"), TEXT("ColorAccent") })
+		{
+			float Value = 0.f;
+			if (FParse::Value(FCommandLine::Get(), *FString::Printf(TEXT("PanReg_%s="), Name), Value))
+			{
+				UKismetMaterialLibrary::SetScalarParameterValue(this, MoonParameters, *FString::Printf(TEXT("Regolith_%s"), Name), Value);
+				UE_LOG(LogTemp, Display, TEXT("Régolithe : Regolith_%s = %g"), Name, Value);
+			}
+		}
 	}
 	if (!SunActor)
 	{
