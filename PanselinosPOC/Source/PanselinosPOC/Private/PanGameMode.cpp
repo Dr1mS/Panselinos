@@ -19,6 +19,7 @@
 #include "PanGroundPatchActor.h"
 #include "PanMoon.h"
 #include "PanPlayerController.h"
+#include "Sky/PanSky.h"
 
 APanGameMode::APanGameMode()
 {
@@ -63,9 +64,80 @@ void APanGameMode::Tick(float DeltaSeconds)
 			return;
 		}
 	}
-	const FVector ToSun = -SunActor->GetActorForwardVector();
-	UKismetMaterialLibrary::SetVectorParameterValue(this, MoonParameters, TEXT("SunDirection"), FLinearColor(ToSun.X, ToSun.Y, ToSun.Z, 0.f));
-	UKismetMaterialLibrary::SetScalarParameterValue(this, MoonParameters, TEXT("SunIlluminance"), SunActor->GetLightComponent()->Intensity);
+	UpdateNightLighting();
+
+	// Lumière principale pour la photométrie du régolithe : le soleil, ou de nuit le clair de Terre.
+	const bool bNight = SunElevationDeg < 0.f && EarthshineActor;
+	const ADirectionalLight* Main = bNight ? EarthshineActor.Get() : SunActor.Get();
+	const FVector ToLight = -Main->GetActorForwardVector();
+	UKismetMaterialLibrary::SetVectorParameterValue(this, MoonParameters, TEXT("SunDirection"), FLinearColor(ToLight.X, ToLight.Y, ToLight.Z, 0.f));
+	UKismetMaterialLibrary::SetScalarParameterValue(this, MoonParameters, TEXT("SunIlluminance"), Main->GetLightComponent()->Intensity);
+}
+
+void APanGameMode::UpdateNightLighting()
+{
+	if (!Sky || !SunActor)
+	{
+		return;
+	}
+	if (!EarthshineActor)
+	{
+		// Clair de Terre : lumière directionnelle avec ombres, venant de la Terre, toujours présente
+		// (négligeable de jour, seule source de nuit). Intensité physique fournie par le ciel.
+		EarthshineActor = GetWorld()->SpawnActor<ADirectionalLight>(ADirectionalLight::StaticClass(), FTransform::Identity);
+		if (!EarthshineActor)
+		{
+			return;
+		}
+		EarthshineActor->GetRootComponent()->SetMobility(EComponentMobility::Movable);
+		UDirectionalLightComponent* L = Cast<UDirectionalLightComponent>(EarthshineActor->GetLightComponent());
+		L->SetAtmosphereSunLight(false);
+		L->SetLightColor(FLinearColor(0.85f, 0.9f, 1.f));
+		L->ForwardShadingPriority = 0;
+	}
+	const bool bNight = SunElevationDeg < 0.f;
+	const float EarthshineRaw = Sky->IsEarthAboveHorizon() ? Sky->GetEarthshineLux() : 0.f;
+	// Rapport soleil / clair de Terre (~13 000), indépendant de l'échelle d'éclairement du ciel.
+	const float SunToEarthshine = EarthshineRaw > 0.f ? Sky->SunIlluminanceLux / EarthshineRaw : 0.f;
+
+	// Unités de nuit : une lumière de 0,001 lux est ignorée par le moteur (couleur « presque noire »).
+	// De nuit, tout est donc remonté du rapport soleil / clair de Terre : le clair de Terre vaut
+	// l'éclairement du soleil de jour et l'exposition reste celle du jour (+ réglage de DA).
+	// La Terre, éclairée par le vrai soleil, devrait alors être ~13 000 fois plus lumineuse que le sol :
+	// on la plafonne à NightEarthMaxGainStops diaphragmes de plus que de jour (sinon halo géant).
+	const float NightEarthMaxGainStops = 4.f;
+	const float Earthshine = bNight ? (EarthshineRaw > 0.f ? SunIntensityLux : 0.f) : EarthshineRaw;
+	Sky->SunIlluminanceLux = bNight && SunToEarthshine > 0.f
+		? SunIntensityLux * FMath::Min(SunToEarthshine, FMath::Pow(2.f, NightEarthMaxGainStops))
+		: SunIntensityLux;
+	EarthshineActor->SetActorRotation((-Sky->GetEarthDirection()).Rotation());
+	UDirectionalLightComponent* EarthLight = Cast<UDirectionalLightComponent>(EarthshineActor->GetLightComponent());
+	EarthLight->SetIntensity(Earthshine);
+	EarthLight->SetCastShadows(bNight);
+
+	// De nuit, le soleil (sous l'horizon) est éteint et l'appoint suit le clair de Terre.
+	UDirectionalLightComponent* SunLight = Cast<UDirectionalLightComponent>(SunActor->GetLightComponent());
+	SunLight->SetIntensity(bNight ? 0.f : SunIntensityLux);
+	if (FillActor)
+	{
+		Cast<UDirectionalLightComponent>(FillActor->GetLightComponent())->SetIntensity(
+			(bNight ? Earthshine : SunIntensityLux) * FillFraction);
+	}
+
+	if (PostVolume)
+	{
+		const float Bias = ExposureBias + (bNight ? NightExposureOffset : 0.f);
+		PostVolume->Settings.AutoExposureBias = Bias;
+		static double LastLog = -10.0;
+		const double Now = GetWorld()->GetTimeSeconds();
+		if (Now - LastLog > 5.0)
+		{
+			LastLog = Now;
+			UE_LOG(LogTemp, Display, TEXT("Éclairage : %s, clair de Terre réel / soleil = 1/%.0f, lumière %.4f lux (Terre %s, phase %.0f°), exposition %+.2f"),
+				bNight ? TEXT("nuit") : TEXT("jour"), SunToEarthshine, Earthshine, Sky->IsEarthAboveHorizon() ? TEXT("levée") : TEXT("couchée"),
+				Sky->GetEarthPhaseDeg(), Bias);
+		}
+	}
 }
 
 void APanGameMode::StartPlay()
@@ -76,6 +148,7 @@ void APanGameMode::StartPlay()
 	FParse::Value(Cmd, TEXT("PanFill="), FillFraction);
 	FParse::Value(Cmd, TEXT("PanExposure="), ExposureBias);
 	FParse::Value(Cmd, TEXT("PanSunLux="), SunIntensityLux);
+	FParse::Value(Cmd, TEXT("PanNightExposure="), NightExposureOffset);
 
 	// Finesse des tuiles Cesium (erreur d'écran max en pixels ; Cesium : 16 par défaut).
 	float CesiumSSE = CesiumMaxScreenSpaceError;
@@ -86,6 +159,22 @@ void APanGameMode::StartPlay()
 		UE_LOG(LogTemp, Display, TEXT("Cesium : erreur d'écran max %.1f px"), CesiumSSE);
 	}
 	SetupLighting();
+
+	// Ciel lunaire (lot C) : étoiles, Terre et disque solaire, à 40 000 km autour de la caméra.
+	if (!FParse::Param(Cmd, TEXT("PanNoSky")))
+	{
+		Sky = GetWorld()->SpawnActor<APanSky>();
+		if (Sky)
+		{
+			Sky->SunIlluminanceLux = SunIntensityLux;
+			ADirectionalLight* Sun = nullptr;
+			for (TActorIterator<ADirectionalLight> It(GetWorld()); It; ++It)
+			{
+				if (Cast<UDirectionalLightComponent>(It->GetLightComponent())->CastShadows) { Sun = *It; break; }
+			}
+			Sky->Init(FPanMoon::Find(GetWorld()), Sun ? -Sun->GetActorForwardVector() : FVector::UpVector);
+		}
+	}
 	SetupPostProcess();
 	// Patch de sol local autour du joueur (désactivable par -PanNoPatch pour comparer).
 	if (!FParse::Param(Cmd, TEXT("PanNoPatch")))
@@ -156,6 +245,7 @@ void APanGameMode::SetupLighting()
 	FActorSpawnParameters Params;
 	ADirectionalLight* Fill = GetWorld()->SpawnActor<ADirectionalLight>(ADirectionalLight::StaticClass(),
 		FVector::ZeroVector, (-Direction(SunAzimuthDeg + 180.0, 35.0)).Rotation(), Params);
+	FillActor = Fill;
 	if (Fill && SunLight)
 	{
 		Fill->GetRootComponent()->SetMobility(EComponentMobility::Movable);
@@ -182,6 +272,7 @@ void APanGameMode::SetupPostProcess()
 	{
 		return;
 	}
+	PostVolume = Volume;
 	Volume->bUnbound = true;
 	Volume->Priority = 10.f;
 	FPostProcessSettings& S = Volume->Settings;

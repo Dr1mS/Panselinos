@@ -111,6 +111,21 @@ void UPanCaptureSubsystem::BuildViewpoints()
 		Viewpoints.Add(V);
 	};
 
+	// -PanCaptureSky : vues du ciel seules. Vue d'Apollo 11, la Terre est à ~66° de hauteur à
+	// l'ouest (azimut 268°) : cible à 0,01° de longitude (≈ 303 m) et 680 m au-dessus du sol.
+	if (FParse::Param(FCommandLine::Get(), TEXT("PanCaptureSky")))
+	{
+		Add(TEXT("07_ciel_terre_zoom"), Apollo11Lat, Apollo11Lon, 1.8, true,
+		    Apollo11Lat - 0.0003, Apollo11Lon - 0.01, 680.0, false, 12.f);
+		Add(TEXT("08_ciel_large_ouest"), Apollo11Lat, Apollo11Lon, 1.8, true,
+		    Apollo11Lat, Apollo11Lon - 0.01, 300.0, false, 100.f);
+		Add(TEXT("09_ciel_zenith"), Apollo11Lat, Apollo11Lon, 1.8, true,
+		    Apollo11Lat + 0.00001, Apollo11Lon, 3000.0, false, 100.f);
+		Add(TEXT("10_ciel_sol_vers_terre"), Apollo11Lat, Apollo11Lon, 1.8, true,
+		    Apollo11Lat, Apollo11Lon - 0.01, 110.0, false, 90.f);
+		return;
+	}
+
 	// 1. La Lune entière, vue de 6 000 km au-dessus d'Apollo 11.
 	Add(TEXT("01_lune_entiere"), Apollo11Lat, Apollo11Lon, 6000000.0, false, 0, 0, 0, true, 40.f);
 	// 2. Orbite basse : 100 km au-dessus du site, regard vers le nord-est.

@@ -1,0 +1,17 @@
+{
+  "bsc5_catalog.gz": {
+    "url": "http://tdc-www.harvard.edu/catalogs/ybsc5.gz",
+    "bytes": 573921,
+    "sha256": "3dc44b1e90be8fbe5bcc7656032560f51275f985c7e3f783c9028e1838ec7bed",
+    "credit": "Hoffleit & Warren, Bright Star Catalogue 5th Revised Ed., Yale 1991 (CDS V/50)",
+    "license": "domaine public (U.S. Government Works / NASA)"
+  },
+  "earth_blue_marble_2048.jpg": {
+    "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/6b/Land_ocean_ice_cloud_hires.jpg/1920px-Land_ocean_ice_cloud_hires.jpg",
+    "bytes": 761955,
+    "sha256": "085a759239e17e833c62f9330d48b4c08e2ce6bf35c400ef3032e110f5f4f52d",
+    "credit": "NASA Goddard Space Flight Center, Image by Reto Stockli (Blue Marble, Visible Earth 57735)",
+    "license": "domaine public (U.S. Government Works / NASA)",
+    "note": "vignette 1920x960 de Land_ocean_ice_cloud_hires.jpg (Commons, domaine public, NASA) ; étirée en 2048x1024 à l import"
+  }
+}
