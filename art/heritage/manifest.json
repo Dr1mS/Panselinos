@@ -1,0 +1,23 @@
+{
+  "_": "Manifeste des modèles 3D du lot E0-8 (Base Tranquillité). GDD §7.3 : modèles 3D publiés par la NASA, licence et crédit au cas par cas, notés AVANT tout import. Les fichiers ne sont pas versionnés : tools/heritage/fetch_models.py les télécharge dans data/heritage/ (ignoré par git) et vérifie leur SHA-256. Vérification du manifeste : python -I tools/heritage/check_manifest.py.",
+  "models": {
+    "nasa3d_apollo_lunar_module": {
+      "title": "Apollo Lunar Module",
+      "used_for": ["etage_descente"],
+      "source_repo": "https://github.com/nasa/NASA-3D-Resources",
+      "commit": "11ebb4ee043715aefbba6aeec8a61746fad67fa7",
+      "path": "3D Models/Apollo Lunar Module/Apollo Lunar Module.glb",
+      "bytes": 716840,
+      "sha256": "379101dfcee399267addf771709107c35e826b0b9e5233272f123e4c8a585c4e",
+      "credit": "NASA 3D Resources (NASA, https://github.com/nasa/NASA-3D-Resources)",
+      "license": "README du dépôt : « These assets are free and without copyright », avec les règles d'usage des médias NASA (https://www.nasa.gov/nasa-brand-center/images-and-media : pas d'approbation de la NASA sous-entendue, pas d'usage du logo ou des insignes NASA comme marque). Le fichier meta.json du dépôt annonce par ailleurs la NASA Open Source Agreement 1.3 (licence logicielle) : à faire confirmer avant une sortie commerciale.",
+      "license_checked": "2026-12-05",
+      "status": "licence notée ; import à faire au PC (vague 3)",
+      "notes": "Module complet (étages de descente et de remontée), glTF 2.0 compressé Draco avec textures WebP ; 6,4 m entre patins dans le fichier contre 9,4 m en vrai : retirer l'étage de remontée (reparti en 1969), mettre à l'échelle ×1,47, orienter l'échelle (+Z) vers l'ouest. Si l'importeur glTF d'Unreal refuse Draco ou WebP, décompresser d'abord (par ex. gltf-transform)."
+    }
+  },
+  "not_found": {
+    "_": "Objets sans modèle NASA dans NASA-3D-Resources (recherche du 2026-12-05 : aucun drapeau, PSEP, LRRR, caméra TV ou ALSCC) : formes de remplacement de apollo11.json, puis modèles faits par l'auteur (assets photogrammétriques ou modélisés, GDD §2.5) ou trouvés ailleurs avec licence vérifiée.",
+    "objects": ["drapeau", "sismometre", "retroreflecteur", "camera_tv", "camera_stereo_alscc", "disque_commemoratif", "sacs_largues"]
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "_": "Textes du lot E0-8 (Base Tranquillité), par clé de table de chaînes (règle 6 des contrats). Ton sobre : musée en plein air, aucun gag (GDD §6). Les répliques de P.É.N.É.L.O.P.E. appartiennent à E0-6. Textes de codex = Proposition, faits tirés des sources de apollo11.json.",
+  "langue": "fr",
+  "textes": {
+    "patrimoine.base_tranquillite.nom": "Base Tranquillité (Apollo 11)",
+    "codex.base_tranquillite": "Le 20 juillet 1969, le module lunaire Eagle s'est posé dans la mer de la Tranquillité, environ 6 km à l'ouest du point visé. Neil Armstrong et Buzz Aldrin y ont passé 21 heures et demie, dont deux heures et demie à pied. La NASA recommande depuis 2011 de ne pas s'approcher à moins de 75 m de l'étage de descente. Le périmètre est balisé : on scanne, on nettoie autour.",
+
+    "patrimoine.etage_descente.nom": "Étage de descente d'Eagle",
+    "codex.etage_descente": "L'étage de descente du module lunaire est resté sur place et a servi de rampe de lancement à l'étage de remontée. Sa position est mesurée sur les images de la caméra LROC à 30 cm près. La plaque fixée sur la jambe avant porte : « Ici des hommes de la planète Terre ont posé le pied sur la Lune pour la première fois. »",
+
+    "patrimoine.sismometre.nom": "Sismomètre passif",
+    "codex.sismometre": "L'expérience sismique passive, alimentée par deux panneaux solaires, a enregistré des secousses lunaires pendant 21 jours avant de se taire. Les astronautes l'ont posée sur une petite crête entre des cratères peu profonds, à une trentaine de mètres au sud du module.",
+
+    "patrimoine.retroreflecteur.nom": "Rétroréflecteur laser",
+    "codex.retroreflecteur": "Cent coins de cube en silice renvoient vers la Terre les impulsions laser des observatoires. Plus de cinquante ans après, il sert encore à mesurer la distance Terre-Lune au centimètre près. C'est le seul instrument d'Apollo 11 toujours en service.",
+
+    "patrimoine.camera_stereo_alscc.nom": "Caméra stéréo de proximité",
+    "codex.camera_stereo_alscc": "Cette caméra photographiait le sol à quelques centimètres en relief. Armstrong en a rapporté le magasin de film et a laissé le boîtier debout sur un bloc, près du rétroréflecteur. Position estimée.",
+
+    "patrimoine.drapeau.nom": "Drapeau couché",
+    "codex.drapeau": "Le drapeau planté par les astronautes a été renversé par le souffle du moteur au décollage, comme Buzz Aldrin l'a vu par le hublot. C'est le seul drapeau des sites Apollo que la caméra LROC n'a pas vu debout. Position estimée.",
+
+    "patrimoine.camera_tv.nom": "Caméra de télévision",
+    "codex.camera_tv": "Posée sur son trépied à une vingtaine de mètres du module, elle a transmis en direct à environ 600 millions de téléspectateurs les images des premiers pas. Position estimée.",
+
+    "patrimoine.disque_commemoratif.nom": "Disque commémoratif",
+    "codex.disque_commemoratif": "Un petit disque de silicium porte, gravés en microscopique, les messages de bonne volonté de 73 pays. Il a été laissé au pied de l'échelle avec un écusson d'Apollo 1, des médailles de cosmonautes soviétiques et un rameau d'olivier en or. Position estimée.",
+
+    "patrimoine.sacs_largues.nom": "Sacs et équipements largués",
+    "codex.sacs_largues": "Avant de repartir, l'équipage a allégé le module en jetant par l'écoutille les sacs à dos de survie et plusieurs sacs, dont ceux des déchets de l'équipage. Ils font partie du site historique : on ne les ramasse pas. Position estimée.",
+
+    "patrimoine.traces_little_west.nom": "Traces vers Little West",
+    "codex.traces_little_west": "Seul écart au programme de la sortie : Neil Armstrong a couru une soixantaine de mètres vers l'est pour photographier le cratère Little West, de 33 m de diamètre. Ses traces de pas sont encore visibles depuis l'orbite. Position estimée."
+  }
+}
