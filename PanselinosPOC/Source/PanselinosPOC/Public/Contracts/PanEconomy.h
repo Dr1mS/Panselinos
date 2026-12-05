@@ -1,0 +1,151 @@
+// Pansélinos - Contrats de l'ère 0 (lot E0-0)
+// Contrat 5 : transactions, portefeuille d'équipe et Matrice de Productivité.
+//
+// GDD §3.2 : vente en Crédits Albédo, achats dans la Matrice partagée tenue par
+// le créateur. GDD §3.5 règle 3 : trois monnaies. GDD §4.1 : la Vérité (hôte
+// créateur) tient l'économie et la Matrice. GDD §4.4 : transactions
+// idempotentes journalisées.
+//
+// Fourni par E0-4. Lu par E0-3 (vente au dépôt, modificateurs), E0-5
+// (simulateur), E0-7 (vues), E0-8 (scan), E0-10 (transport des commandes).
+#pragma once
+
+#include "Contracts/PanContractsCore.h"
+#include "Contracts/PanTools.h"
+
+#include <string>
+#include <vector>
+
+namespace Pan::Contracts
+{
+	/** Les trois monnaies (GDD §3.5 règle 3). Valeurs stables. */
+	enum class Currency : uint8_t
+	{
+		Credits = 0,        // Crédits Albédo (économie)
+		Certification = 1,  // Points de Certification (surface, débloquent les ères)
+		Heritage = 2,       // Dossiers Patrimoine (découverte, technologies, lore)
+	};
+
+	constexpr int kNumCurrencies = 3;
+
+	/** Montant dans chacune des trois monnaies. */
+	struct CurrencyAmounts
+	{
+		Amount Values[kNumCurrencies] = { 0, 0, 0 };
+
+		constexpr Amount& operator[](Currency C) { return Values[static_cast<int>(C)]; }
+		constexpr const Amount& operator[](Currency C) const { return Values[static_cast<int>(C)]; }
+	};
+
+	/** Produits vendables. Ère 0 : la poussière brute seulement (Proposition). */
+	enum class ProductId : uint32_t
+	{
+		None = 0,
+		RawDust = 1,
+	};
+
+	/** Nature d'une transaction. Valeurs stables. */
+	enum class TxKind : uint8_t
+	{
+		None = 0,
+		Sale = 1,           // Target = ProductId, Quantity = grammes vendus (vidage de la réserve au dépôt)
+		Purchase = 2,       // Target = MatrixNodeId, Quantity = 1
+		Scan = 3,           // Target = HeritageObjectId, Quantity = 1 (rapporte un Dossier Patrimoine)
+		Certification = 4,  // émise par l'hôte : Target = 0, Quantity = cm² nettoyés à certifier
+	};
+
+	/** Commande de transaction, envoyée à la Vérité. */
+	struct TxRequest
+	{
+		CommandId Id;            // séquence du canal « transactions » du joueur
+		TxKind Kind = TxKind::None;
+		uint32_t Target = 0;
+		int64_t Quantity = 0;
+		GameTimeMs TimeMs = 0;
+	};
+
+	/** Issue d'une transaction. Valeurs stables. */
+	enum class TxStatus : uint8_t
+	{
+		Accepted = 0,
+		StaleSequence = 1,      // séquence trop ancienne pour être reconnue
+		InsufficientFunds = 2,
+		Locked = 3,             // prérequis de la Matrice manquants
+		AlreadyOwned = 4,       // nœud déjà acheté
+		AlreadyScanned = 5,     // objet déjà scanné par l'équipe
+		UnknownTarget = 6,
+		InvalidQuantity = 7,
+		NotAuthority = 8,       // cette machine ne tient pas l'économie
+	};
+
+	/** Enregistrement d'une transaction. Une commande déjà traitée (même
+	 *  CommandId) renvoie l'enregistrement d'origine, sans rien changer : le
+	 *  client peut renvoyer une commande sans risque de double dépense. Une
+	 *  transaction refusée ne change rien et ne prend pas de place au journal. */
+	struct TxRecord
+	{
+		TxRequest Request;
+		TxStatus Status = TxStatus::Accepted;
+		uint64_t LedgerIndex = 0;  // rang dans le journal à partir de 1 ; 0 si refusée
+		CurrencyAmounts Delta;     // variation du portefeuille d'équipe (dépense < 0)
+
+		constexpr bool IsAccepted() const { return Status == TxStatus::Accepted; }
+	};
+
+	/** Portefeuille de l'équipe. */
+	struct WalletView
+	{
+		CurrencyAmounts Balances;
+		uint64_t LedgerSize = 0;  // nombre de transactions acceptées
+	};
+
+	enum class MatrixNodeState : uint8_t
+	{
+		Locked = 0,     // prérequis manquants
+		Available = 1,  // achetable si les fonds suffisent
+		Purchased = 2,
+	};
+
+	enum class MatrixEffectKind : uint8_t
+	{
+		UnlockTool = 1,     // Tool devient disponible
+		ToolModifier = 2,   // Tool.Stat × Factor
+		UnlockMachine = 3,  // Machine devient achetable ou disponible (autolaveuse : fin de slice)
+	};
+
+	struct MatrixEffect
+	{
+		MatrixEffectKind Kind = MatrixEffectKind::UnlockTool;
+		ToolId Tool = ToolId::None;
+		ToolStat Stat = ToolStat::Width;
+		Permil Factor = kPermilOne;
+		MachineId Machine = MachineId::None;
+	};
+
+	/** Nœud de la Matrice tel que l'interface l'affiche. */
+	struct MatrixNodeView
+	{
+		MatrixNodeId Node = 0;
+		std::string Key;                       // clé dans Data/Balance/ et la table de chaînes
+		MatrixNodeState State = MatrixNodeState::Locked;
+		CurrencyAmounts Cost;                  // coût (positif)
+		std::vector<MatrixNodeId> Requires;
+		std::vector<MatrixEffect> Effects;
+	};
+
+	/** Économie de l'équipe, tenue par la Vérité (E0-4). */
+	class IEconomyAuthority
+	{
+	public:
+		virtual ~IEconomyAuthority() = default;
+		virtual TxRecord Submit(const TxRequest& Request) = 0;
+		virtual WalletView GetWallet() const = 0;
+		virtual void GetMatrix(std::vector<MatrixNodeView>& Out) const = 0;
+		/** Produit des multiplicateurs des nœuds achetés pour cet outil. */
+		virtual ToolModifiers GetToolModifiers(ToolId Tool) const = 0;
+		virtual bool IsToolUnlocked(ToolId Tool) const = 0;
+		virtual bool IsMachineUnlocked(MachineId Machine) const = 0;
+		/** Empreinte de tout l'état (rejouer le même journal => même empreinte). */
+		virtual uint64_t StateHash() const = 0;
+	};
+}
