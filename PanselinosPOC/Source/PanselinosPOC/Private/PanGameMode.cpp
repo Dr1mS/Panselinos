@@ -24,6 +24,11 @@
 #include "Cleaning/PanProvisionalCleaning.h"
 #include "Sky/PanSky.h"
 
+// Le build packagé (UAT) voit la macro Windows DrawText (DrawTextW) : elle masquerait AHUD::DrawText.
+#ifdef DrawText
+#undef DrawText
+#endif
+
 APanGameMode::APanGameMode()
 {
 	PlayerControllerClass = APanPlayerController::StaticClass();

@@ -249,8 +249,29 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 						FDateTime::UtcNow().ToUnixTimestamp() * 1000, bIsA ? TEXT("A") : TEXT("B"), Net->GetTotalCleanedCm2() / 10000.0, Net->GetStateHash()));
 				}
 			}
+			// Vue lointaine (rendu E0-2) : recul à 38 m du bout de la bande, qui n'est plus que dans la fenêtre
+			// lointaine (320 m à 20 cm), demi-tour, capture.
+			const double FarLat = bIsA ? SiteLat : SiteLat + FMath::RadiansToDegrees(3.0 / Pan::Contracts::kMoonRadiusM);
+			static const bool bNoFar = FParse::Param(FCommandLine::Get(), TEXT("PanNetNoFar"));
+			if (!bNoFar && PhaseTime > 4.0 && PhaseTime - DeltaTime <= 4.0)
+			{
+				PC->TeleportOnFoot(FarLat, SiteLon + LonOffsetDeg(150.0, SiteLat));
+			}
+			if (PhaseTime > 9.0 && PhaseTime - DeltaTime <= 9.0 && Me)
+			{
+				const FRotator Turned = FRotationMatrix::MakeFromXZ(-Me->GetActorForwardVector(), Me->GetActorUpVector()).Rotator();
+				Me->PanSetHeading(-Me->PanHeading());
+				Me->SetActorRotation(Turned);
+				PC->SetControlRotation(Turned);
+				Me->SetBenchPitch(-6.f);
+			}
+			if (PhaseTime > 11.0 && PhaseTime - DeltaTime <= 11.0)
+			{
+				const FString Shot = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Measurements") / FString::Printf(TEXT("nettoyage_loin_%s.png"), bIsA ? TEXT("A") : TEXT("B")));
+				FScreenshotRequest::RequestScreenshot(Shot, false, false);
+			}
 			// En coop, on attend la fin de la durée : l'empreinte finale (Finish) doit contenir les passages des deux joueurs.
-			if (PhaseTime > 6.0 && World->GetNetMode() == NM_Standalone)
+			if (PhaseTime > 13.0 && World->GetNetMode() == NM_Standalone)
 			{
 				Finish(TEXT("nettoyage terminé"));
 			}

@@ -57,12 +57,12 @@ def import_texture(name, normal):
     return tex
 
 
-def make_clean_mask_texture():
-    """Texture du masque de propreté autour du joueur (PROVISOIRE, premier geste de nettoyage) :
-    1600 × 1600 en niveaux de gris 8 bits non compressés, sans mips, écrite à l'exécution par
-    APanCleaningNet (64 × 64 m à 4 cm)."""
+def make_clean_mask_texture(name="T_CleanMask"):
+    """Texture du masque de propreté autour du joueur (rendu E0-2) : 1600 × 1600 en niveaux de gris
+    8 bits non compressés, sans mips, écrite à l'exécution par APanCleaningNet. T_CleanMask : fenêtre
+    proche (64 × 64 m à 4 cm) ; T_CleanMaskFar : fenêtre lointaine (320 × 320 m à 20 cm)."""
     size = 1600
-    path = os.path.join(tempfile.gettempdir(), "T_CleanMask.png")
+    path = os.path.join(tempfile.gettempdir(), name + ".png")
     raw = b"".join(b"\x00" + bytes(size) for _ in range(size))
     def chunk(tag, data):
         return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
@@ -72,19 +72,20 @@ def make_clean_mask_texture():
     task = unreal.AssetImportTask()
     task.filename = path
     task.destination_path = DEST
-    task.destination_name = "T_CleanMask"
+    task.destination_name = name
     task.automated = True
     task.replace_existing = True
     task.save = False
     assets.import_asset_tasks([task])
-    tex = unreal.load_asset(DEST + "/T_CleanMask")
+    tex = unreal.load_asset(DEST + "/" + name)
     if tex is None:
-        raise RuntimeError("Import raté : T_CleanMask")
+        raise RuntimeError("Import raté : " + name)
     tex.set_editor_property("srgb", False)
     tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_GRAYSCALE)
     tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS)
     tex.set_editor_property("never_stream", True)
-    tex.set_editor_property("filter", unreal.TextureFilter.TF_NEAREST)
+    # Bilinéaire : le texel porte une couverture (0..255), le bord des traces reste lisse.
+    tex.set_editor_property("filter", unreal.TextureFilter.TF_BILINEAR)
     tex.set_editor_property("address_x", unreal.TextureAddress.TA_CLAMP)
     tex.set_editor_property("address_y", unreal.TextureAddress.TA_CLAMP)
     unreal.EditorAssetLibrary.save_loaded_asset(tex)
@@ -116,7 +117,10 @@ def make_mpc():
     mpc.set_editor_property("vector_parameters", [vector("SunDirection"), vector("PatchCenter"), vector("MoonCenter"),
                                                    # Masque de propreté (PROVISOIRE) : repère de la fenêtre, voir APanCleaningNet.
                                                    vector("CleanMaskHi"), vector("CleanMaskLo"),
-                                                   vector("CleanMaskEast"), vector("CleanMaskNorth")])
+                                                   vector("CleanMaskEast"), vector("CleanMaskNorth"),
+                                                   # Fenêtre lointaine (E0-2) : traces visibles jusqu'à 160 m.
+                                                   vector("CleanFarHi"), vector("CleanFarLo"),
+                                                   vector("CleanFarEast"), vector("CleanFarNorth")])
     mpc.set_editor_property("scalar_parameters", [
         scalar("SunIlluminance", 30.0),
         scalar("Regolith_ColorAccent", 0.0),
@@ -131,12 +135,13 @@ def make_mpc():
         scalar("Regolith_MesoStrength", 1.0),
         scalar("Regolith_DistanceScale", 1.0),
         scalar("CleanMaskSizeCm", 6400.0),
+        scalar("CleanFarSizeCm", 32000.0),
     ])
     unreal.EditorAssetLibrary.save_loaded_asset(mpc)
     return mpc
 
 
-def make_material(textures, mpc, clean_mask):
+def make_material(textures, mpc, clean_mask, clean_far):
     path = DEST + "/M_Regolith"
     if unreal.EditorAssetLibrary.does_asset_exist(path):
         mat = unreal.load_asset(path)
@@ -280,43 +285,58 @@ def make_material(textures, mpc, clean_mask):
     param("NormalStrength", 1.0)
     param("OppositionAmplitude", 0.6)
     param("LunarLambertWeight", 1.0)
-    # Masque de propreté (PROVISOIRE, premier geste) : UV = ((P - Hi - Lo)·East, (P - Hi - Lo)·North) / taille,
-    # nul hors de la fenêtre. Hi est un multiple de 4 096 cm (exact en flottant) : précision gardée loin de l'origine.
-    wp_m = node(unreal.MaterialExpressionWorldPosition, -1400)
-    d1 = node(unreal.MaterialExpressionSubtract, -1250)
-    connect(wp_m, "", d1, "A")
-    connect(collection("CleanMaskHi", rgb=True), "", d1, "B")
-    d2 = node(unreal.MaterialExpressionSubtract, -1100)
-    connect(d1, "", d2, "A")
-    connect(collection("CleanMaskLo", rgb=True), "", d2, "B")
-    du = node(unreal.MaterialExpressionDotProduct, -950)
-    connect(d2, "", du, "A")
-    connect(collection("CleanMaskEast", rgb=True), "", du, "B")
-    dv = node(unreal.MaterialExpressionDotProduct, -950)
-    connect(d2, "", dv, "A")
-    connect(collection("CleanMaskNorth", rgb=True), "", dv, "B")
-    uv = node(unreal.MaterialExpressionAppendVector, -850)
-    connect(du, "", uv, "A")
-    connect(dv, "", uv, "B")
-    uvn = node(unreal.MaterialExpressionDivide, -750)
-    connect(uv, "", uvn, "A")
-    connect(collection("CleanMaskSizeCm"), "", uvn, "B")
-    sample = node(unreal.MaterialExpressionTextureSample, -650)
-    sample.set_editor_property("texture", clean_mask)
-    sample.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_GRAYSCALE)
-    connect(uvn, "", sample, "UVs")
-    # Dedans = 1 si 0 < u, v < 1 : saturate(u)==u et saturate(v)==v, via min(step(0,u),step(u,1),…).
+    # Masque de propreté (rendu E0-2) : deux fenêtres, proche (64 m à 4 cm) et lointaine (320 m à 20 cm).
+    # UV = ((P - Hi - Lo)·East, (P - Hi - Lo)·North) / taille. Hi est un multiple de 4 096 cm (exact en
+    # flottant) : précision gardée loin de l'origine. La proche l'emporte là où elle couvre le point.
+    def window_uv(prefix, size_name):
+        wp_m = node(unreal.MaterialExpressionWorldPosition, -1400)
+        d1 = node(unreal.MaterialExpressionSubtract, -1250)
+        connect(wp_m, "", d1, "A")
+        connect(collection(prefix + "Hi", rgb=True), "", d1, "B")
+        d2 = node(unreal.MaterialExpressionSubtract, -1100)
+        connect(d1, "", d2, "A")
+        connect(collection(prefix + "Lo", rgb=True), "", d2, "B")
+        du = node(unreal.MaterialExpressionDotProduct, -950)
+        connect(d2, "", du, "A")
+        connect(collection(prefix + "East", rgb=True), "", du, "B")
+        dv = node(unreal.MaterialExpressionDotProduct, -950)
+        connect(d2, "", dv, "A")
+        connect(collection(prefix + "North", rgb=True), "", dv, "B")
+        uv = node(unreal.MaterialExpressionAppendVector, -850)
+        connect(du, "", uv, "A")
+        connect(dv, "", uv, "B")
+        uvn = node(unreal.MaterialExpressionDivide, -750)
+        connect(uv, "", uvn, "A")
+        connect(collection(size_name), "", uvn, "B")
+        return uvn
+
+    def window_sample(texture, uvn):
+        sample = node(unreal.MaterialExpressionTextureSample, -650)
+        sample.set_editor_property("texture", texture)
+        sample.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_GRAYSCALE)
+        connect(uvn, "", sample, "UVs")
+        return sample
+
+    uv_near = window_uv("CleanMask", "CleanMaskSizeCm")
+    uv_far = window_uv("CleanFar", "CleanFarSizeCm")
+    s_near = window_sample(clean_mask, uv_near)
+    s_far = window_sample(clean_far, uv_far)
     inside = node(unreal.MaterialExpressionCustom, -550)
-    inside.set_editor_property("code", "return all(UV > 0.0) && all(UV < 1.0) ? M : 0.0;")
+    # Fenêtre proche : la texture bilinéaire donne un bord de ~3 texels (12 cm) ; smoothstep le ramène à
+    # ~1 texel sans l'escalier du filtrage au plus proche. Une trace fine (couverture ~0,5) reste visible.
+    inside.set_editor_property("code", "if (all(UV > 0.0) && all(UV < 1.0)) return smoothstep(0.2, 0.6, M);\n"
+                                       "return all(UV2 > 0.0) && all(UV2 < 1.0) ? M2 : 0.0;")
     inside.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT1)
     ins = []
-    for n in ["UV", "M"]:
+    for n in ["UV", "M", "UV2", "M2"]:
         ci = unreal.CustomInput()
         ci.set_editor_property("input_name", n)
         ins.append(ci)
     inside.set_editor_property("inputs", ins)
-    connect(uvn, "", inside, "UV")
-    connect(sample, "R", inside, "M")
+    connect(uv_near, "", inside, "UV")
+    connect(s_near, "R", inside, "M")
+    connect(uv_far, "", inside, "UV2")
+    connect(s_far, "R", inside, "M2")
     connect(inside, "", custom, "CleanMask")
 
     mel.connect_material_property(custom, "", unreal.MaterialProperty.MP_BASE_COLOR)
@@ -402,11 +422,12 @@ def main():
                          ("regolith_relief_normal", True), ("regolith_relief_pack", False)]:
         textures[name] = import_texture(name, normal)
     log("textures importées")
-    clean_mask = make_clean_mask_texture()
-    log("T_CleanMask créée")
+    clean_mask = make_clean_mask_texture("T_CleanMask")
+    clean_far = make_clean_mask_texture("T_CleanMaskFar")
+    log("T_CleanMask et T_CleanMaskFar créées")
     mpc = make_mpc()
     log("MPC_Lune créé")
-    mat = make_material(textures, mpc, clean_mask)
+    mat = make_material(textures, mpc, clean_mask, clean_far)
     log("M_Regolith créé")
     assign(mat)
 

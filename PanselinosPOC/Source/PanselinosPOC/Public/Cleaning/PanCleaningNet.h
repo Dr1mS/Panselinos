@@ -8,6 +8,9 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+
+#include <vector>
+
 #include "PanCleaningNet.generated.h"
 
 namespace Pan::Cleanliness { class CleanlinessAuthority; }
@@ -35,9 +38,10 @@ struct FPanNetStroke
 };
 
 /**
- * Propreté partagée de la partie (provisoire) : une copie de l'état sur chaque machine, l'hôte fait
- * autorité. Affiche aussi le masque autour du joueur local : fenêtre de 64 × 64 m à 4 cm, écrite
- * dans la texture /Game/Regolith/T_CleanMask que lit le matériau régolithe (MPC_Lune.CleanMask*).
+ * Propreté partagée de la partie : une copie de l'état sur chaque machine, l'hôte fait autorité.
+ * Affiche aussi le masque autour du joueur local (rendu E0-2) : fenêtre proche de 64 × 64 m à 4 cm
+ * (/Game/Regolith/T_CleanMask, MPC_Lune.CleanMask*) et fenêtre lointaine de 320 × 320 m à 20 cm
+ * (T_CleanMaskFar, MPC_Lune.CleanFar*), que lit le matériau régolithe.
  */
 UCLASS(NotPlaceable)
 class PANSELINOSPOC_API APanCleaningNet : public AActor
@@ -86,15 +90,33 @@ private:
 	TArray<FPanNetStroke> Queued;
 	int64 TotalCleanedCm2 = 0;
 	uint32 Revision = 0;
-	uint32 DisplayedRevision = 0;
-	double DisplayTimer = 0.0;
+	double DisplayAccum = 0.0;
 
-	// Fenêtre d'affichage (repère lune-fixe, m).
-	FVector WindowCenter = FVector::ZeroVector;
-	bool bWindowValid = false;
-	TArray<uint8> WindowTexels;
+	/** Fenêtre du masque affichée (rendu E0-2), repère lune-fixe en m. */
+	struct FMaskWindow
+	{
+		const TCHAR* Prefix = TEXT("");  // paramètres de MPC_Lune : <Prefix>Hi, Lo, East, North, SizeCm
+		double SizeM = 0.0;
+		int32 Texels = 0;
+		int32 Samples = 1;               // sous-échantillons par axe et par texel
+		double RecenterM = 0.0;
+		double MinIntervalS = 0.0;
+		FVector Center = FVector::ZeroVector, Origin = FVector::ZeroVector, East = FVector::ZeroVector, North = FVector::ZeroVector;
+		bool bValid = false;
+		uint64 Stamp = 0;                // empreinte des (tuile, révision) prises en compte
+		double SinceUpdateS = 1e9;
+		TArray<uint8> Data;
+		UTexture2D* Texture = nullptr;   // tenue par NearTexture / FarTexture (UPROPERTY)
+	};
+	struct FTileCache;
+	void UpdateWindow(FMaskWindow& W, const FVector& PawnEcef, double DeltaSeconds);
+	void RefreshTileCache(const std::vector<uint64_t>& Tiles);
+
+	FMaskWindow Near, Far;
+	TMap<uint64, TSharedPtr<FTileCache>> TileCache;
 
 	UPROPERTY(Transient) TObjectPtr<UTexture2D> MaskTexture;
+	UPROPERTY(Transient) TObjectPtr<UTexture2D> FarMaskTexture;
 	UPROPERTY(Transient) TObjectPtr<class UMaterialParameterCollection> MoonParameters;
 	UPROPERTY(Transient) TObjectPtr<class ACesiumGeoreference> Georeference;
 };
