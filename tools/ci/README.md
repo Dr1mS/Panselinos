@@ -76,6 +76,7 @@ Le workflow lui-même n'a pas encore tourné : il tournera à la première pouss
 - Télémétrie : un déblocage = achat de la Matrice, outil ou machine débloqués, regroupés à 5 s près ; « se déplacer » = 0,3 m/s ou plus ; « action » = outil en marche, ou moins de 3 s après un dépôt, une vente, un achat, un scan ou un changement d'outil. Seuils dans `ActivitySettings`, rappelés dans l'en-tête du journal.
 - Les touches comptées sont les touches physiques (et boutons de souris ou de manette) enfoncées au moins une fois, déplacement compris.
 - Le parking de 10³ m² se juge entre 45 et 75 min, comme le critère du simulateur E0-5.
+- `PanselinosPOC/Data/Audio/` revient à E0-9, que la carte des lots ne nommait pas : c'est la règle « données dans `Data/<lot>/` » appliquée au son, et E0-9 y écrit déjà `voix_penelope.json`.
 
 ## Ce que le lot attend des autres
 

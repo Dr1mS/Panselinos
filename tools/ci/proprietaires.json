@@ -64,7 +64,7 @@
     "E0-9": {
       "nom": "Son de l'ère 0",
       "modules": ["Audio"],
-      "dossiers": ["art/audio/", "tools/audio/"]
+      "dossiers": ["PanselinosPOC/Data/Audio/", "art/audio/", "tools/audio/"]
     },
     "E0-10": {
       "nom": "Coop du gameplay",
