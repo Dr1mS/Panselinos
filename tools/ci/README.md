@@ -28,7 +28,7 @@
 ## Ce que fait la CI à chaque poussée
 
 1. **Propriété et secrets** (environ 15 s). La branche `lot/e0-<N>-<nom>` appartient au lot E0-N ; tout fichier ajouté, modifié ou supprimé hors de ses dossiers fait échouer. Les commits déjà sur `main` ou `integ/*` ne comptent pas, ni ceux hérités de la branche d'un autre lot s'ils ne touchent que ses dossiers. Le scan de secrets lit chaque ligne ajoutée par les commits de la branche, puis tous les fichiers suivis ; il refuse aussi l'asset `Content/CesiumSettings/CesiumIonServers/`. Une valeur trouvée n'est jamais affichée en entier.
-2. **Tests C++** avec g++ 13, clang 18, et clang 18 en `-ffast-math` (option `PAN_FAST_FP`, qui imite Unreal sous MSVC). Tous les tests CTest de tous les lots. Estimé à 2 ou 3 min par configuration (installation comprise), en parallèle.
+2. **Tests C++** avec g++ 13 en C++17, clang 18 en C++20 (option `PAN_CXX20` : Unreal 5 compile en C++20, et un cœur C++17 peut y casser), et clang 18 en `-ffast-math` (option `PAN_FAST_FP`, qui imite Unreal sous MSVC). Tous les tests CTest de tous les lots. Estimé à 2 ou 3 min par configuration (installation comprise), en parallèle.
 3. **Déterminisme.** Les empreintes des trois configurations doivent être identiques et égales aux références.
 
 Pas de build Unreal, aucun secret utilisé, aucun fichier LFS téléchargé (les quotas LFS de GitHub restent intacts).
@@ -57,7 +57,7 @@ Pour rejouer le contrôle de déterminisme : `-DCMAKE_CXX_COMPILER=clang++ -DPAN
 
 | Mesure | Cible | Résultat |
 |---|---|---|
-| Tests CTest de la branche | tous verts | 8 sur 8, avec g++ 13, clang 18 et clang 18 fast-math |
+| Tests CTest de la branche | tous verts | 8 sur 8, avec g++ 13, clang 18 en C++20 et clang 18 fast-math |
 | Branche E0-4 + E0-5 + ce lot fusionnés | tous verts | 17 sur 17, aucun conflit de cible ; `Data/Balance/ere0.json` validé |
 | Temps des tests | moins de 10 min par poussée | moins de 2 s de tests, compilation comprise moins d'une minute par configuration |
 | Empreintes | identiques partout | contrats `cee10ebd9036a0cb`, patch de sol `e6a889166cc1d29a`, dans les trois configurations |

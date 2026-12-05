@@ -11,6 +11,8 @@
 # Options :
 #   -DPAN_FAST_FP=ON             compile les cœurs comme Unreal sous MSVC (/fp:fast) :
 #                                les empreintes doivent rester les mêmes (clang seulement)
+#   -DPAN_CXX20=ON               compile toutes les cibles en C++20, comme Unreal 5 :
+#                                un cœur C++17 doit aussi compiler et donner les mêmes empreintes
 #   -DPAN_LOTS="contracts;playtest"   ne prend que ces dossiers (débogage)
 #   -DPAN_LOTS_EXCLUS="progsim"       saute ces dossiers
 #
@@ -29,6 +31,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 enable_testing()
 
 option(PAN_FAST_FP "Compiler les cœurs en fast-math comme Unreal sous MSVC" OFF)
+option(PAN_CXX20 "Compiler toutes les cibles en C++20, comme Unreal 5" OFF)
 set(PAN_LOTS "" CACHE STRING "Dossiers de tools/ à prendre (vide : tous)")
 set(PAN_LOTS_EXCLUS "" CACHE STRING "Dossiers de tools/ à sauter")
 
@@ -68,6 +71,25 @@ endforeach()
 
 # En dernier : tests transverses et lots livrés sans add_test.
 add_subdirectory(ci)
+
+# C++20 : les lots fixent CMAKE_CXX_STANDARD à 17 dans leur CMakeLists.txt ; on
+# relève la propriété de chaque cible après coup, sans toucher à leurs fichiers.
+if(PAN_CXX20)
+  set(PAN_TARGET_DIRS ci)
+  foreach(D ${PAN_ADDED_LOTS})
+    list(APPEND PAN_TARGET_DIRS ${D})
+  endforeach()
+  foreach(D ${PAN_TARGET_DIRS})
+    get_property(PAN_TARGETS DIRECTORY ${D} PROPERTY BUILDSYSTEM_TARGETS)
+    foreach(T ${PAN_TARGETS})
+      get_target_property(PAN_TYPE ${T} TYPE)
+      if(PAN_TYPE MATCHES "EXECUTABLE|LIBRARY")
+        set_target_properties(${T} PROPERTIES CXX_STANDARD 20)
+      endif()
+    endforeach()
+  endforeach()
+  message(STATUS "Pansélinos : toutes les cibles en C++20")
+endif()
 
 list(LENGTH PAN_ADDED_LOTS PAN_N)
 message(STATUS "Pansélinos : ${PAN_N} dossiers de lots ajoutés (${PAN_ADDED_LOTS}) + tools/ci/")

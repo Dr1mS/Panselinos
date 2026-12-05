@@ -91,6 +91,7 @@ class TestCarte(unittest.TestCase):
         self.assertEqual(c.lot_de_branche("lot/e0-10"), "E0-10")
         self.assertEqual(c.lot_de_branche("lot/e0-99-x"), None)
         self.assertEqual(c.lot_de_branche("claude/project-thread-krksq5"), "E0-0")
+        self.assertEqual(c.lot_de_branche("claude/project-thread-2fdd6o"), "E0-3")
         self.assertEqual(c.lot_de_branche("main"), cp.POC)
         self.assertEqual(c.lot_de_branche("integ/e0-vague1"), cp.POC)
         self.assertEqual(c.lot_de_branche("lot/regolithe"), None)

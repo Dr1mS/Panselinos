@@ -3,7 +3,8 @@
 # À chaque poussée, sur toutes les branches :
 #   1. controles : chaque lot n'écrit que dans ses dossiers ; aucun secret (jeton Cesium) ;
 #   2. cpp       : compile et teste tous les cœurs C++17 purs (tools/CMakeLists.txt) avec
-#                  g++, clang, et clang en fast-math comme Unreal sous MSVC ;
+#                  g++ (C++17), clang en C++20 comme Unreal 5, et clang en fast-math
+#                  comme Unreal sous MSVC ;
 #   3. empreintes: les empreintes de déterminisme sont les mêmes dans les trois configurations
 #                  et valent les références.
 # Pas de build Unreal ici (il se fait sur le PC : tools/ci/pc/), aucun secret utilisé,
@@ -55,12 +56,15 @@ jobs:
           - config: gcc
             cxx: g++-13
             fast_fp: "OFF"
-          - config: clang
+            cxx20: "OFF"
+          - config: clang-cxx20
             cxx: clang++-18
             fast_fp: "OFF"
+            cxx20: "ON"
           - config: clang-fastmath
             cxx: clang++-18
             fast_fp: "ON"
+            cxx20: "OFF"
     steps:
       - uses: actions/checkout@v5
         with:
@@ -76,6 +80,7 @@ jobs:
           -DCMAKE_BUILD_TYPE=Release
           -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}
           -DPAN_FAST_FP=${{ matrix.fast_fp }}
+          -DPAN_CXX20=${{ matrix.cxx20 }}
           -DPython3_EXECUTABLE="$(command -v python)"
       - name: Compilation
         run: cmake --build build

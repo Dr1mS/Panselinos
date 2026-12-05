@@ -32,6 +32,7 @@
     },
     "E0-3": {
       "nom": "Outils, réserve, dépôt",
+      "branches": ["claude/project-thread-2fdd6o"],
       "modules": ["CleaningTools", "Depot"],
       "dossiers": ["tools/cleaningtools/"]
     },
