@@ -138,6 +138,17 @@ void APanHUD::DrawHUD()
 	const double SiteKm = (Location - Site).Length() / 100000.0;
 	const IPanDrivable* Drivable = Cast<IPanDrivable>(Pawn);
 
+	// Au-delà de 20 km le sol n'est plus tracé : on affiche la hauteur au-dessus de la sphère de référence.
+	FString AltitudeText;
+	if (AboveGround >= 0.0)
+	{
+		AltitudeText = AboveGround < 10000.0 ? FString::Printf(TEXT("%.1f m"), AboveGround) : FString::Printf(TEXT("%.2f km"), AboveGround / 1000.0);
+	}
+	else
+	{
+		AltitudeText = FString::Printf(TEXT("%.0f km (au-dessus du rayon moyen)"), Llh.Z / 1000.0);
+	}
+
 	UFont* Font = GEngine->GetMediumFont();
 	const FLinearColor Text(0.9f, 0.9f, 0.85f);
 	const FLinearColor Dim(0.6f, 0.6f, 0.6f);
@@ -150,7 +161,7 @@ void APanHUD::DrawHUD()
 
 	Line(FString::Printf(TEXT("Mode : %s    Vitesse : %.0f km/h    Altitude : %s"),
 		Drivable ? *Drivable->PanModeName() : TEXT("?"), SmoothedSpeedMs * 3.6,
-		AboveGround >= 0.0 ? *FString::Printf(TEXT("%.1f m"), AboveGround) : TEXT("?")), Text);
+		*AltitudeText), Text);
 	Line(FString::Printf(TEXT("%.5f° %s  %.5f° %s    Apollo 11 à %.2f km    %.0f img/s (%.1f ms)"),
 		FMath::Abs(Llh.Y), Llh.Y >= 0 ? TEXT("N") : TEXT("S"), FMath::Abs(Llh.X), Llh.X >= 0 ? TEXT("E") : TEXT("O"),
 		SiteKm, 1000.0 / SmoothedFrameMs, SmoothedFrameMs), Text);
