@@ -103,6 +103,8 @@ def make_material(textures, mpc):
     else:
         mat = assets.create_asset("M_Regolith", DEST, unreal.Material, unreal.MaterialFactoryNew())
     mat.set_editor_property("tangent_space_normal", False)
+    # Les rochers du patch sont des instances (HISM) : sans ce drapeau, matériau par défaut en jeu.
+    mat.set_editor_property("used_with_instanced_static_meshes", True)
 
     y = [0]
 
