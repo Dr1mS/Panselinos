@@ -9,8 +9,7 @@ public class PanselinosPOCTarget : TargetRules
 		IncludeOrderVersion = EngineIncludeOrderVersion.Latest;
 		ExtraModuleNames.Add("PanselinosPOC");
 
-		// MSVC 14.51 (VS 2026) est signalé incompatible avec UE 5.8 : on force VS 2022 / 14.44.
+		// UE 5.8 préfère MSVC 14.50 (VS 2026 18.0) ou 14.44 (VS 2022 17.14) ; on a 14.51, hors liste et signalé cassant, donc on force VS 2022.
 		WindowsPlatform.Compiler = WindowsCompiler.VisualStudio2022;
-		WindowsPlatform.CompilerVersion = "14.44.35207";
 	}
 }
