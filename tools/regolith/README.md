@@ -38,13 +38,21 @@ Deux jeux tuilables :
 
 | Jeu | Période | Contenu |
 |---|---|---|
-| `grain` | 0,5 m (0,24 mm/px) | mottes et grain fin, cailloux de 2 à 25 mm (3 % de couverture), cratères de 3 mm à 8 cm |
-| `relief` | 8 m (3,9 mm/px) | ondulations, ~5 500 cratères de 3 cm à 2,5 m |
+| `grain` | 0,5 m (0,24 mm/px) | mottes et grain fin, cailloux de 2 à 25 mm (3 % de couverture), cratères de 2 mm à 12 cm |
+| `relief` | 8 m (3,9 mm/px) | ondulations, ~12 000 cratères de 2 cm à 3 m |
 
 Cratères : distribution d'équilibre des mers, N(>D) = k × 1,54 × D⁻² par m² (Minton et al. 2019),
 soit ~100 fois plus de cratères de plus de 1 m que de plus de 10 m. La plupart sont vieux
 (cuvettes adoucies, profondeur/diamètre 0,03) ; les frais (profondeur/diamètre 0,20, rebord,
 éjectas en r⁻³) sont rares et éclaircissent leurs éjectas (masque de fraîcheur).
+
+Formes (v3, après le retour « cratères ronds trop parfaits ») : chaque cratère est
+légèrement elliptique (rapport d'axes 1 à 1,45, le plus souvent proche de 1, orientation
+aléatoire), a un contour irrégulier (harmoniques 2 à 6 du rayon : cratères plus ou moins
+polygonaux), une profondeur d'usure tirée entre 0,015 et 0,045 du diamètre, et un sur quatre
+a un fond plat (comblé). Les plus grands de chaque tuile (> 15 % de la période) restent
+larges et peu profonds, et les cratères frais sont limités à 4 cm (grain) et 0,8 m (relief) :
+un grand cratère marqué dominerait la tuile et trahirait sa répétition.
 
 Par jeu, dans `art/regolith/` :
 
@@ -64,9 +72,7 @@ bruts de chaque image (`sha256_pixels`). Sur un autre système, `pow`, `cos` et 
 libm peuvent différer d'un dernier bit et changer quelques pixels quantifiés. Sans enjeu
 pour la coop : les textures sont versionnées, tous les joueurs reçoivent les mêmes fichiers.
 
-Les cratères de plus de 0,8 m du jeu `relief` sont toujours usés : un grand cratère frais
-se reconnaîtrait et se répéterait tous les 8 m. Les grands cratères frais relèvent du patch
-local (étape 2).
+Les grands cratères frais relèvent du patch local (étape 2).
 
 ## 2. Import dans l'éditeur (fil POC)
 
@@ -174,9 +180,12 @@ largeur d'opposition, éclaircissement des éjectas frais) ont leurs valeurs par
   méso (relief repris à 512 m : cratères de ~2 à 160 m) de ~150 m à ~9 km. Les pentes des
   couches s'additionnent (comme leurs hauteurs) ; les cratères étant auto-similaires, les
   couches reprises à plus grande échelle gardent des pentes justes.
-- **Anti-tuilage** (v2) des couches relief, macro et méso, d'après la technique « texture
+- **Anti-tuilage** (v2, v3) des couches relief, macro et méso, d'après la technique « texture
   repetition » d'Íñigo Quílez : un bruit lent, périodique sur 16,384 km, choisit parmi
-  8 décalages aléatoires de la texture par zones (~32 m pour le relief, ~256 m pour le macro,
+  8 variantes de la texture par zones (v3 : décalage aléatoire, une des 8 symétries du carré
+  et une échelle parmi 0,71 / 1 / 1,41, donc des cratères d'orientation et de taille
+  différentes d'une zone à l'autre ; les pentes, ramenées dans le repère du monde, restent
+  justes) (~32 m pour le relief, ~256 m pour le macro,
   ~2 km pour le méso). Deux lectures seulement dans les bandes de transition (~30 % de la
   surface), guidées par la hauteur pour suivre les bords des cratères ; une seule ailleurs.
   Le grain n'en a pas (caché par le relief). Aperçu : `art/regolith/antitiling_preview.png`

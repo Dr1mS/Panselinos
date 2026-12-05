@@ -9,54 +9,54 @@
   "sets": {
     "grain": {
       "albedo_mean_linear": 0.13,
-      "albedo_relative_max": 1.9696912651054208,
-      "albedo_relative_min": 0.5211893373649769,
-      "build_seconds": 17.3,
-      "crater_d_max_m": 0.08,
-      "crater_d_min_m": 0.003,
-      "crater_fresh_d_max_m": null,
+      "albedo_relative_max": 2.127422417831329,
+      "albedo_relative_min": 0.502496913871168,
+      "build_seconds": 37.1,
+      "crater_d_max_m": 0.12,
+      "crater_d_min_m": 0.002,
+      "crater_fresh_d_max_m": 0.04,
       "crater_k_saturation": 0.05,
-      "craters": 2136,
-      "height_max_m": 0.009526459298363231,
-      "height_min_m": -0.01265828391005105,
+      "craters": 4811,
+      "height_max_m": 0.011502442947188864,
+      "height_min_m": -0.007601703726495878,
       "pebble_d_max_m": 0.025,
       "pebble_d_min_m": 0.002,
       "pebbles": 470,
       "period_m": 0.5,
       "pixel_m": 0.000244140625,
       "sha256_pixels": {
-        "albedo": "ed092888739f6bfb3a0062a000c054608dcf29581dbcf9928771a0a3b728a6e3",
-        "height": "2c13e0882864f51829df743d7aecb583c544b827e3451419e063faaef30f6749",
-        "mask": "abe7e236bad009ae98106016ec2512e11026e56b7d9eb296335af60f397b94a1",
-        "normal": "0863c0f16ec55250ecc71fa941681a37872ff6731362d652aade5a304d900bf8",
-        "pack": "03697fdad36569bcac9bb7a628b123d5183a2e4760ded6ada1356f15b26bad89"
+        "albedo": "2655e5e69697a56526ea630ebd8f95d288f315bfcc3a7675c9410237012ecedc",
+        "height": "330d8accf929ca544eb2f64ece12d579693d9ea4a3cbbdd61d06318ac0855e93",
+        "mask": "e56c8d0fef9bc2f94bb4b944ed2d3a3d782b05492b1d0df37bc35d52f1df2a44",
+        "normal": "7ac2aaf4cf69ea0dd5bb5a312a3b840daabc964b179963ec512172c0c1d23393",
+        "pack": "cf0317e44c69947f17b1857a09e63f286da9f508929cdda20ed0dfdc90e15ead"
       },
       "size_px": 2048
     },
     "relief": {
       "albedo_mean_linear": 0.13,
-      "albedo_relative_max": 1.398541550586856,
-      "albedo_relative_min": 0.817105809241422,
-      "build_seconds": 18.0,
-      "crater_d_max_m": 2.5,
-      "crater_d_min_m": 0.03,
+      "albedo_relative_max": 1.3803965330529184,
+      "albedo_relative_min": 0.81967538250642,
+      "build_seconds": 35.1,
+      "crater_d_max_m": 3.0,
+      "crater_d_min_m": 0.02,
       "crater_fresh_d_max_m": 0.8,
       "crater_k_saturation": 0.05,
-      "craters": 5475,
-      "height_max_m": 0.02127339319397511,
-      "height_min_m": -0.12080664054601323,
+      "craters": 12319,
+      "height_max_m": 0.027652630483933523,
+      "height_min_m": -0.08837373490755702,
       "period_m": 8.0,
       "pixel_m": 0.00390625,
       "sha256_pixels": {
-        "albedo": "c1db4d0d62374b1cbd991c058081dbd5f23bc308caa20e1165a91404f651855b",
-        "height": "ac436c11d9e06e372f365fe3399b968f80bd667c06b0c59c9f52bb665476f4a7",
-        "mask": "98c9f938fc760ee804b5613568179a5ab4607a512d1eb4342b652e9c21c9071e",
-        "normal": "d9251ccb7cb734a69cf082af86541dddbf816119ee1f38c976bf5c3d65022db0",
-        "pack": "b20a5fbfcb428b77e37b6bbfdbb3984731c75430c7f5c30dac81c7ca33e862b4"
+        "albedo": "4e1ede9e9615394420852105eca31f73a93d0d119ca44c9276a7839e820abfac",
+        "height": "aa002b6a8b5dc449d35a915c0a09c34991ab0e8c81428fde866ab8e00a082480",
+        "mask": "1f66c7ab2e3a6bde20ef2b0f5034fc4b81ddb40140220828160d55675c6f2a20",
+        "normal": "188a23e335878cb1b0777b292da91ab9977aa71020f42a5fb5847a80e8fd6743",
+        "pack": "25624bfd1f7d1c178c25b1be4994ea5a3388493bbbeb26375abea2649f0e0601"
       },
       "size_px": 2048
     }
   },
   "size_px": 2048,
-  "version": "1.1"
+  "version": "1.2"
 }
