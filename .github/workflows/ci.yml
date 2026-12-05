@@ -1,0 +1,119 @@
+# Pansélinos - CI (lot E0-11). Voir tools/ci/README.md.
+#
+# À chaque poussée, sur toutes les branches :
+#   1. controles : chaque lot n'écrit que dans ses dossiers ; aucun secret (jeton Cesium) ;
+#   2. cpp       : compile et teste tous les cœurs C++17 purs (tools/CMakeLists.txt) avec
+#                  g++ (C++17), clang en C++20 comme Unreal 5, et clang en fast-math
+#                  comme Unreal sous MSVC ;
+#   3. empreintes: les empreintes de déterminisme sont les mêmes dans les trois configurations
+#                  et valent les références.
+# Pas de build Unreal ici (il se fait sur le PC : tools/ci/pc/), aucun secret utilisé,
+# aucun fichier LFS téléchargé.
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONUTF8: "1"
+  PYTHONDONTWRITEBYTECODE: "1"
+
+jobs:
+  controles:
+    name: Propriété et secrets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0   # toutes les branches : les commits des autres lots sont exclus du contrôle
+          lfs: false
+      - name: Carte des lots
+        run: python3 -I tools/ci/check_proprietaires.py --verifier-carte
+      - name: Propriété des dossiers
+        run: python3 -I tools/ci/check_proprietaires.py --branche "$GITHUB_REF_NAME"
+      - name: Secrets (jeton Cesium ion)
+        if: always()
+        run: python3 -I tools/ci/check_secrets.py --branche "$GITHUB_REF_NAME"
+
+  cpp:
+    name: Tests C++ (${{ matrix.config }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - config: gcc
+            cxx: g++-13
+            fast_fp: "OFF"
+            cxx20: "OFF"
+          - config: clang-cxx20
+            cxx: clang++-18
+            fast_fp: "OFF"
+            cxx20: "ON"
+          - config: clang-fastmath
+            cxx: clang++-18
+            fast_fp: "ON"
+            cxx20: "OFF"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          lfs: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Dépendances Python
+        run: python -m pip install --disable-pip-version-check --quiet jsonschema
+      - name: Configuration
+        run: >
+          cmake -S tools -B build -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}
+          -DPAN_FAST_FP=${{ matrix.fast_fp }}
+          -DPAN_CXX20=${{ matrix.cxx20 }}
+          -DPython3_EXECUTABLE="$(command -v python)"
+      - name: Compilation
+        run: cmake --build build
+      - name: Tests
+        run: ctest --test-dir build --output-on-failure --timeout 300 -j 4
+      - name: Tests en échec
+        if: failure()
+        run: python -I -B tools/ci/annoter_echecs.py build
+      - name: Empreintes
+        if: always()
+        run: >
+          python -I tools/ci/check_empreintes.py collecte build/Testing/Temporary/LastTest.log
+          --config ${{ matrix.config }} --sortie empreintes-${{ matrix.config }}.json
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: empreintes-${{ matrix.config }}
+          path: empreintes-${{ matrix.config }}.json
+          retention-days: 7
+
+  empreintes:
+    name: Déterminisme entre compilateurs
+    needs: cpp
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          lfs: false
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: empreintes-*
+          merge-multiple: true
+          path: empreintes
+      - name: Comparaison
+        run: python3 -I tools/ci/check_empreintes.py compare empreintes/*.json

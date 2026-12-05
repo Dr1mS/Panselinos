@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "source": "Carte des lots du découpage « Vertical slice ère 0 : découpage en lots parallèles » (https://claude.ai/artifact/XbbSPgoLvdpdsoDY9dPmLf) et docs/contrats/ere0.md. Tenu par le lot E0-11 ; une modification passe par lui.",
+  "regles": {
+    "module": "Un nom de « modules » désigne la paire PanselinosPOC/Source/PanselinosPOC/Public/<Nom>/ et .../Private/<Nom>/.",
+    "dossiers": "Chemins depuis la racine du dépôt. Un chemin qui finit par / désigne un dossier et tout ce qu'il contient ; sinon un fichier.",
+    "branches": "Une branche lot/e0-<N>-<nom> appartient au lot E0-<N>. Les motifs de « branches » ajoutent les branches imposées aux fils cloud.",
+    "poc": "Tout ce qu'aucun lot ne possède appartient au fil POC (fichiers réservés, classes du POC, lots déjà livrés). Le fil POC intègre : ses branches peuvent tout modifier.",
+    "inconnue": "Une branche rattachée à aucun lot passe si tous ses fichiers ont le même propriétaire, et échoue sinon."
+  },
+  "module_racine": "PanselinosPOC/Source/PanselinosPOC",
+  "poc": {
+    "nom": "Fil POC (intégration, E0-2, E0-12)",
+    "branches": ["main", "integ/*", "poc/*"]
+  },
+  "lots": {
+    "E0-0": {
+      "nom": "Contrats d'interface",
+      "branches": ["claude/project-thread-krksq5"],
+      "modules": ["Contracts"],
+      "dossiers": ["tools/contracts/", "docs/contrats/"]
+    },
+    "E0-1": {
+      "nom": "Propreté : cellules et masque fin",
+      "modules": ["Cleanliness"],
+      "dossiers": ["tools/cleanliness/"]
+    },
+    "E0-2": {
+      "nom": "Premier geste (fil POC)",
+      "modules": ["CleanRender"],
+      "dossiers": ["tools/cleanrender_integrate.py", "tools/cleanrender/"]
+    },
+    "E0-3": {
+      "nom": "Outils, réserve, dépôt",
+      "branches": ["claude/project-thread-2fdd6o"],
+      "modules": ["CleaningTools", "Depot"],
+      "dossiers": ["tools/cleaningtools/"]
+    },
+    "E0-4": {
+      "nom": "Économie et Matrice",
+      "modules": ["Economy"],
+      "dossiers": ["tools/economy/"]
+    },
+    "E0-5": {
+      "nom": "Simulateur de progression",
+      "modules": [],
+      "dossiers": ["tools/progsim/", "PanselinosPOC/Data/Balance/", "docs/equilibrage/"]
+    },
+    "E0-6": {
+      "nom": "P.É.N.É.L.O.P.E. et objectifs",
+      "modules": ["Narrative"],
+      "dossiers": ["PanselinosPOC/Data/Narrative/", "tools/narrative/"]
+    },
+    "E0-7": {
+      "nom": "Visière et Matrice à l'écran",
+      "modules": ["UI"],
+      "dossiers": ["tools/ui_integrate.py", "tools/ui/"]
+    },
+    "E0-8": {
+      "nom": "Base Tranquillité",
+      "modules": ["Heritage"],
+      "dossiers": ["PanselinosPOC/Data/Heritage/", "art/heritage/", "tools/heritage/"]
+    },
+    "E0-9": {
+      "nom": "Son de l'ère 0",
+      "modules": ["Audio"],
+      "dossiers": ["PanselinosPOC/Data/Audio/", "art/audio/", "tools/audio/"]
+    },
+    "E0-10": {
+      "nom": "Coop du gameplay",
+      "modules": ["NetGameplay"],
+      "dossiers": ["tools/netgameplay/"]
+    },
+    "E0-11": {
+      "nom": "Banc, CI et télémétrie",
+      "modules": ["Telemetry"],
+      "dossiers": [".github/workflows/", "tools/ci/", "tools/CMakeLists.txt", "tools/playtest/", "docs/playtest/"]
+    }
+  }
+}
