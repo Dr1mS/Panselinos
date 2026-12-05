@@ -1,0 +1,4 @@
+{
+  "_note": "Lot E0-1 (propreté) : empreinte du scénario de référence de test_cleanliness, mesurée le 2026-12-05 avec g++ 13 (C++17), clang 18 (C++17, C++20) et clang 18 / g++ 13 en fast-math. MSVC à vérifier par le fil POC (check_msvc.ps1).",
+  "cleanliness/masque": "0614e9f316d6e76c"
+}
