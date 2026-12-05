@@ -141,13 +141,25 @@ namespace PanGround
 
 		// Petits cratères (GDD §2.5.2). N(>D) = K * D^-2 par m².
 		double craterMinDiameterM = 1.0;
-		double craterMaxDiameterM = 60.0;
+		double craterMaxDiameterM = 120.0; // GDD : 60 m ; 120 m décidé le 2026-12-05 (v2) pour avoir quelques grands cratères
 		double craterDensityK = 0.0336;   // Minton et al. 2019 : N(>r) = 0,0084 r^-2
 		double craterDensityScale = 1.0;  // réglage du créateur de partie (identique pour tous)
 		PanDensitySampler craterDensityAt; // optionnel : modulation locale (centre de cellule de semis)
 		double freshDepthRatio = 0.20;    // d/D frais
 		double oldDepthRatio = 0.01;      // d/D le plus usé
 		double freshRimRatio = 0.036;     // hauteur du rempart / D (Pike 1977)
+		// Formes v2 (PROPOSITION, réglées à l'œil) : rompre l'effet « ronds parfaits ».
+		double craterAgeExponent = 0.4;        // dégradation = U^0,4 : ~18 % de cratères plus frais que 0,5, 2 % plus frais que 0,2
+		double craterRimIrregularity = 0.14;   // bruit angulaire du rayon (harmoniques 1 à 6)
+		double craterRimHeightVariation = 1.0; // variation de la hauteur du rempart selon la direction
+		double craterEllipticity = 0.12;       // ellipticité max des cratères ordinaires
+		double craterObliqueFraction = 0.05;   // part d'impacts rasants
+		double craterObliqueEllipticity = 0.35;
+		double craterEjectaAsymmetry = 0.6;    // éjectas plus épais d'un côté (0 = symétrique)
+		double craterDepthJitter = 0.25;       // profondeur x (1 +/- 0,25)
+		double craterRimJitter = 0.4;          // hauteur du rempart x (1 +/- 0,4)
+		double craterOverprint = 0.8;          // part du relief ancien effacée au fond d'un cratère frais
+		double craterMaxWallSlope = 0.75;      // pente max de la paroi interne (~37°, pente de repos)
 		bool compensateCraterMean = true; // garde la moyenne locale = donnée réelle (suit craterDensityAt)
 
 		// Blocs (GDD §2.5.3). Fond : N(>D) = K * D^-gamma par m².
