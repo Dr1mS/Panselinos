@@ -107,6 +107,8 @@ namespace PatchImpl
 		double Depth;
 		double Rim;
 		double Blend; // 0 = profil frais, 1 = profil usé
+		double Cut;   // rayon (en R) où le relief s'annule
+		double InvCut3, InvNorm;
 	};
 
 	CraterShape MakeShape(double DiameterM, double Degradation, const PanGroundParams& P)
@@ -116,23 +118,32 @@ namespace PatchImpl
 		S.Depth = DiameterM * (P.oldDepthRatio + (P.freshDepthRatio - P.oldDepthRatio) * Keep * Sqrt(Keep));
 		S.Rim = DiameterM * P.freshRimRatio * Keep * Keep;
 		S.Blend = Degradation;
+		S.Cut = 2.0 - 0.4 * Degradation; // le profil usé s'arrête à 1,6 R
+		S.InvCut3 = 1.0 / (S.Cut * S.Cut * S.Cut);
+		S.InvNorm = 1.0 / (1.0 - S.InvCut3);
 		return S;
 	}
 
-	/** Profil d'un cratère. R = distance au centre / rayon. Nul pour R >= 2.
+	/** Profil d'un cratère. R = distance au centre / rayon local. Nul pour R >= 2.
 	 *  Frais : cuvette parabolique, rempart vif, éjectas en R^-3.
 	 *  Usé : cuvette en smoothstep jusqu'à 1,5 R et rempart arrondi.
-	 *  PROPOSITION : formes à étalonner sur le MNT NAC Apollo 11. */
-	inline double CraterProfile(double R, const CraterShape& S)
+	 *  RimMod module la hauteur du rempart selon la direction, EjMod l'épaisseur
+	 *  des éjectas (asymétrie). PROPOSITION : à étalonner sur le MNT NAC Apollo 11. */
+	inline double CraterProfile(double R, const CraterShape& S, double RimMod, double EjMod)
 	{
+		const double Rim = S.Rim * RimMod;
 		double Fresh = 0.0;
 		if (R < 1.0)
 		{
-			Fresh = -S.Depth + (S.Depth + S.Rim) * R * R;
+			Fresh = -S.Depth + (S.Depth + Rim) * R * R;
 		}
-		else if (R < 2.0)
+		else if (R < S.Cut)
 		{
-			Fresh = S.Rim * (1.0 / (R * R * R) - 0.125) * (1.0 / 0.875);
+			// Éjectas : décroissance en R^-3 ramenée à zéro en R = Cut (2 pour un
+			// cratère frais, 1,6 pour un cratère usé), plus un lobe nul aux deux
+			// bouts qui porte l'asymétrie.
+			const double Lobe = 2.4 * (R - 1.0) * (S.Cut - R) / (S.Cut - 1.0);
+			Fresh = Rim * ((1.0 / (R * R * R) - S.InvCut3) * S.InvNorm + (EjMod - 1.0) * Lobe);
 		}
 		double Old = 0.0;
 		const double U = R * (1.0 / 1.5);
@@ -144,9 +155,165 @@ namespace PatchImpl
 		if (V > -1.0 && V < 1.0)
 		{
 			const double Q = 1.0 - V * V;
-			Old += S.Rim * Q * Q;
+			Old += Rim * Q * Q;
 		}
 		return Fresh + (Old - Fresh) * S.Blend;
+	}
+
+	/** Forme individuelle d'un cratère (v2) : bord irrégulier, ellipse orientée,
+	 *  rempart inégal, éjectas asymétriques, profondeur variable, effacement de ce
+	 *  qu'il recouvre. Tirée d'un générateur propre au cratère (graine = id). */
+	struct CraterForm
+	{
+		CraterShape Shape;
+		double R;              // rayon moyen
+		double CosPhi, SinPhi; // orientation du grand axe
+		double AxisU, AxisV;   // 1/(1+e) et (1+e) : ellipse à aire constante
+		double RA[6], RB[6];   // harmoniques du rayon, k = 1..6
+		double HA[3], HB[3];   // harmoniques de la hauteur du rempart, k = 1..3
+		double EjCos, EjSin;   // asymétrie des éjectas
+		double Erase;          // part du relief antérieur effacée au centre
+		double Reach;          // rayon d'influence maximal (m)
+		double RhoMax2;        // rejet rapide dans le repère de l'ellipse
+	};
+
+	CraterForm MakeForm(double DiameterM, double Degradation, uint64_t Id, const PanGroundParams& P)
+	{
+		PanRng Rng(PanMix64(Id ^ 0x464F524Dull)); // "FORM"
+		CraterForm F;
+		F.Shape = MakeShape(DiameterM, Degradation, P);
+		F.Shape.Depth *= 1.0 - P.craterDepthJitter + 2.0 * P.craterDepthJitter * Rng.Uniform01();
+		F.Shape.Rim *= 1.0 - P.craterRimJitter + 2.0 * P.craterRimJitter * Rng.Uniform01();
+		F.R = 0.5 * DiameterM;
+		const double Phi = DetMath::kPi * Rng.Uniform01();
+		DetMath::SinCos(Phi, F.SinPhi, F.CosPhi);
+		// Ellipticité : faible pour la plupart, forte pour quelques impacts rasants.
+		const double UE = Rng.Uniform01();
+		double E = P.craterEllipticity * UE * UE;
+		const bool bOblique = Rng.Uniform01() < P.craterObliqueFraction;
+		if (bOblique) E = P.craterEllipticity + (P.craterObliqueEllipticity - P.craterEllipticity) * Rng.Uniform01();
+		F.AxisU = 1.0 / (1.0 + E);
+		F.AxisV = 1.0 + E;
+		// Bord irrégulier : amplitudes décroissantes avec l'harmonique.
+		static const double RadiusAmp[6] = { 0.30, 0.50, 0.35, 0.25, 0.20, 0.15 };
+		const double Irreg = P.craterRimIrregularity * (0.5 + Rng.Uniform01());
+		double SumAmp = 0.0;
+		for (int K = 0; K < 6; ++K)
+		{
+			F.RA[K] = Irreg * RadiusAmp[K] * (2.0 * Rng.Uniform01() - 1.0);
+			F.RB[K] = Irreg * RadiusAmp[K] * (2.0 * Rng.Uniform01() - 1.0);
+			SumAmp += (F.RA[K] < 0 ? -F.RA[K] : F.RA[K]) + (F.RB[K] < 0 ? -F.RB[K] : F.RB[K]);
+		}
+		static const double RimAmp[3] = { 0.35, 0.25, 0.20 };
+		for (int K = 0; K < 3; ++K)
+		{
+			F.HA[K] = P.craterRimHeightVariation * RimAmp[K] * (2.0 * Rng.Uniform01() - 1.0);
+			F.HB[K] = P.craterRimHeightVariation * RimAmp[K] * (2.0 * Rng.Uniform01() - 1.0);
+		}
+		// Éjectas : asymétrie aléatoire, plus forte et alignée sur le grand axe si l'impact est rasant.
+		double EjA = P.craterEjectaAsymmetry * Rng.Uniform01();
+		double EjDir = DetMath::kTwoPi * Rng.Uniform01();
+		if (bOblique)
+		{
+			EjA = P.craterEjectaAsymmetry;
+			EjDir = Rng.Uniform01() < 0.5 ? 0.0 : DetMath::kPi; // le long du grand axe (repère du cratère)
+		}
+		DetMath::SinCos(EjDir, F.EjSin, F.EjCos);
+		F.EjCos *= EjA;
+		F.EjSin *= EjA;
+		F.Erase = P.craterOverprint * (1.0 - Degradation);
+		// Rayon local maximal : échantillonné sur 64 directions (rotation par
+		// récurrence, sans trigonométrie), plus la variation possible entre deux
+		// échantillons (somme des k |a_k| x demi-pas angulaire).
+		// Petits cratères (D < 4 m, ~95 % du nombre mais peu de sommets) : borne simple.
+		double MaxRadiusMod = 1.0 + SumAmp, MinRadiusMod = std::max(0.2, 1.0 - SumAmp), Slope = 0.0;
+		if (DiameterM >= 4.0)
+		{
+			MaxRadiusMod = 0.0;
+			MinRadiusMod = 1e300;
+			const double StepC = 0.99518472667219688624; // cos(2 pi / 64)
+			const double StepS = 0.09801714032956060199; // sin(2 pi / 64)
+			double C1 = 1.0, S1 = 0.0;
+			for (int K = 0; K < 6; ++K) Slope += double(K + 1) * ((F.RA[K] < 0 ? -F.RA[K] : F.RA[K]) + (F.RB[K] < 0 ? -F.RB[K] : F.RB[K]));
+			for (int A = 0; A < 64; ++A)
+			{
+				const double C2 = C1 * C1 - S1 * S1, S2 = 2.0 * S1 * C1;
+				const double C3 = C2 * C1 - S2 * S1, S3 = S2 * C1 + C2 * S1;
+				const double C4 = C3 * C1 - S3 * S1, S4 = S3 * C1 + C3 * S1;
+				const double C5 = C4 * C1 - S4 * S1, S5 = S4 * C1 + C4 * S1;
+				const double C6 = C5 * C1 - S5 * S1, S6 = S5 * C1 + C5 * S1;
+				const double M = 1.0 + F.RA[0] * C1 + F.RB[0] * S1 + F.RA[1] * C2 + F.RB[1] * S2 + F.RA[2] * C3 + F.RB[2] * S3
+					+ F.RA[3] * C4 + F.RB[3] * S4 + F.RA[4] * C5 + F.RB[4] * S5 + F.RA[5] * C6 + F.RB[5] * S6;
+				MaxRadiusMod = std::max(MaxRadiusMod, M);
+				MinRadiusMod = std::min(MinRadiusMod, M);
+				const double NC = C1 * StepC - S1 * StepS;
+				S1 = S1 * StepC + C1 * StepS;
+				C1 = NC;
+			}
+			const double Margin = Slope * (DetMath::kPi / 64.0) + 1e-3;
+			MaxRadiusMod = std::min(MaxRadiusMod + Margin, 1.0 + SumAmp);
+			MinRadiusMod = std::max(MinRadiusMod - Margin, std::max(0.2, 1.0 - SumAmp));
+		}
+		const double MaxFactor = MaxRadiusMod * (1.0 + E);
+		// Paroi interne limitée à la pente de repos du régolithe : au bord de la
+		// cuvette, pente = 2 (d + h) / R local, avec R local >= R * MinRadiusMod / (1 + E).
+		{
+			double RimSum = 1.0;
+			for (int K = 0; K < 3; ++K) RimSum += (F.HA[K] < 0 ? -F.HA[K] : F.HA[K]) + (F.HB[K] < 0 ? -F.HB[K] : F.HB[K]);
+			const double RLocalMin = F.R * MinRadiusMod / (1.0 + E);
+			const double MaxDepth = 0.5 * P.craterMaxWallSlope * RLocalMin - F.Shape.Rim * RimSum;
+			if (F.Shape.Depth > MaxDepth) F.Shape.Depth = MaxDepth > 0.0 ? MaxDepth : 0.0;
+		}
+		F.Reach = F.Shape.Cut * F.R * MaxFactor;
+		F.RhoMax2 = (F.Shape.Cut * F.R * MaxRadiusMod) * (F.Shape.Cut * F.R * MaxRadiusMod);
+		return F;
+	}
+
+	/** Relief d'un cratère en un point (DX, DY : distance au centre dans le plan, m).
+	 *  Renvoie false hors d'influence. OutR = distance normalisée au bord local. */
+	inline bool CraterAt(double DX, double DY, const CraterForm& F, double& OutZ, double& OutR)
+	{
+		// Repère du cratère, puis ellipse à aire constante.
+		const double U = (DX * F.CosPhi + DY * F.SinPhi) * F.AxisU;
+		const double V = (DY * F.CosPhi - DX * F.SinPhi) * F.AxisV;
+		const double Rho2 = U * U + V * V;
+		if (Rho2 >= F.RhoMax2) return false;
+		const double Rho = Sqrt(Rho2);
+		double C1 = 1.0, S1 = 0.0;
+		if (Rho > 0.0) { C1 = U / Rho; S1 = V / Rho; }
+		// Harmoniques par récurrence (pas de trigonométrie par sommet).
+		const double C2 = C1 * C1 - S1 * S1, S2 = 2.0 * S1 * C1;
+		const double C3 = C2 * C1 - S2 * S1, S3 = S2 * C1 + C2 * S1;
+		const double C4 = C3 * C1 - S3 * S1, S4 = S3 * C1 + C3 * S1;
+		const double C5 = C4 * C1 - S4 * S1, S5 = S4 * C1 + C4 * S1;
+		const double C6 = C5 * C1 - S5 * S1, S6 = S5 * C1 + C5 * S1;
+		const double RadiusMod = 1.0 + F.RA[0] * C1 + F.RB[0] * S1 + F.RA[1] * C2 + F.RB[1] * S2 + F.RA[2] * C3 + F.RB[2] * S3
+			+ F.RA[3] * C4 + F.RB[3] * S4 + F.RA[4] * C5 + F.RB[4] * S5 + F.RA[5] * C6 + F.RB[5] * S6;
+		const double R = Rho / (F.R * RadiusMod);
+		if (R >= F.Shape.Cut) return false;
+		double RimMod = 1.0 + F.HA[0] * C1 + F.HB[0] * S1 + F.HA[1] * C2 + F.HB[1] * S2 + F.HA[2] * C3 + F.HB[2] * S3;
+		if (RimMod < 0.1) RimMod = 0.1;
+		double EjMod = 1.0 + F.EjCos * C1 + F.EjSin * S1;
+		if (EjMod < 0.0) EjMod = 0.0;
+		OutZ = CraterProfile(R, F.Shape, RimMod, EjMod);
+		OutR = R;
+		return true;
+	}
+
+	/** Ajoute un cratère à un sommet. Dans la cuvette, le relief antérieur est
+	 *  ramené vers Ref (niveau du sol au centre avant l'impact) : un cratère jeune
+	 *  efface les remparts plus anciens qu'il recoupe sans creuser le fond des
+	 *  grands cratères où il tombe. */
+	inline void ApplyCrater(double& Detail, double DX, double DY, const CraterForm& F, double Ref)
+	{
+		double Z, R;
+		if (!CraterAt(DX, DY, F, Z, R)) return;
+		if (R < 1.0 && F.Erase > 0.0)
+		{
+			const double W = 1.0 - R * R;
+			Detail -= F.Erase * W * W * (Detail - Ref);
+		}
+		Detail += Z;
 	}
 
 	/** Moyenne attendue (m) du relief ajouté par la population de cratères.
@@ -160,13 +327,13 @@ namespace PatchImpl
 		double SumA = 0.0;
 		for (int IA = 0; IA < NA; ++IA)
 		{
-			const double A = (double(IA) + 0.5) / double(NA);
+			const double A = DetMath::Pow((double(IA) + 0.5) / double(NA), P.craterAgeExponent);
 			const CraterShape S = MakeShape(1.0, A, P);
 			double SumR = 0.0;
 			for (int IR = 0; IR < NR; ++IR)
 			{
 				const double R = 2.0 * (double(IR) + 0.5) / double(NR);
-				SumR += CraterProfile(R, S) * R;
+				SumR += CraterProfile(R, S, 1.0, 1.0) * R;
 			}
 			// Intégrale de z sur le disque de rayon 2*0,5 m : 2*pi * 0,5^2 * somme(z r dr).
 			SumA += SumR * (2.0 / double(NR)) * DetMath::kTwoPi * 0.25;
@@ -184,6 +351,9 @@ namespace PatchImpl
 		uint64_t Id;
 		// rempli après lecture exacte
 		double X, Y, ZRaw;
+		CraterForm Form;
+		double Ref;       // niveau du détail au centre avant l'impact
+		bool bTerrain;    // touche le relief du patch (sinon : contexte pour Ref)
 	};
 
 	struct RockCand
@@ -479,7 +649,12 @@ PanPatchResult BuildGroundPatch(const PanPatchRequest& Request, const PanHeightS
 	const double PatchY0 = double(J0) * Step, PatchY1 = double(J1) * Step;
 	const double MaxCraterR = 0.5 * P.craterMaxDiameterM;
 	const double RockReach = P.ejectaMaxRangeRadii * MaxCraterR;
-	const double Influence = std::max(2.0 * MaxCraterR, RockReach);
+	// Borne du rayon d'influence d'un cratère, toutes formes v2 comprises (en rayons).
+	const double ReachFactorBound = 2.0 * (1.0 + P.craterRimIrregularity * 1.5 * 2.0 * 1.75)
+		* (1.0 + std::max(P.craterEllipticity, P.craterObliqueEllipticity));
+	// Marge de contexte : cratères qui peuvent couvrir le centre d'un cratère du patch.
+	const double ContextMargin = ReachFactorBound * MaxCraterR;
+	const double Influence = std::max(ReachFactorBound * MaxCraterR + ContextMargin, RockReach);
 	const double NominalCell = Rm * DetMath::kPi / double(int64_t(2) << P.featureLevel);
 	const double Slack = 10.0; // écart max entre position approchée et exacte (m), large
 
@@ -521,14 +696,27 @@ PanPatchResult BuildGroundPatch(const PanPatchRequest& Request, const PanHeightS
 		return X + Reach >= PatchX0 && X - Reach <= PatchX1 && Y + Reach >= PatchY0 && Y - Reach <= PatchY1;
 	};
 
-	std::vector<CraterCand> Craters;      // touchent le relief du patch (ordre global)
+	std::vector<CraterCand> AllCraters;    // relief du patch + contexte, ordre global
 	std::vector<CraterCand> BlockyCraters; // frais et assez grands pour semer des blocs
 	{
 		const double DMin = P.craterMinDiameterM, DMax = P.craterMaxDiameterM;
 		const double Trunc = 1.0 - (DMin / DMax) * (DMin / DMax);
-		int Candidates = 0;
-		for (uint64_t CellId : FeatureCells)
+		// Une tâche par cellule de semis ; résultats concaténés dans l'ordre des cellules.
+		const int NumCells = int(FeatureCells.size());
+		const size_t CellCount = static_cast<size_t>(NumCells);
+		std::vector<std::vector<CraterCand>> CellAll(CellCount);
+		std::vector<std::vector<CraterCand>> CellBlocky(CellCount);
+		std::vector<int> CellCandidates(CellCount, 0);
+		Run(ParallelFor ? NumCells : 1, [&](int Task)
 		{
+		const int CBegin = ParallelFor ? Task : 0;
+		const int CEnd = ParallelFor ? Task + 1 : NumCells;
+		for (int CellIndex = CBegin; CellIndex < CEnd; ++CellIndex)
+		{
+			const uint64_t CellId = FeatureCells[size_t(CellIndex)];
+			std::vector<CraterCand>& OutAll = CellAll[size_t(CellIndex)];
+			std::vector<CraterCand>& OutBlocky = CellBlocky[size_t(CellIndex)];
+			int& Candidates = CellCandidates[size_t(CellIndex)];
 			PanRng Rng(PanMix64(Request.seed ^ PanMix64(CellId ^ kSaltCrater)));
 			const double Area = CubeSphere::CellAreaM2(CellId, Rm);
 			const double Lambda = P.craterDensityK * P.craterDensityScale * CellDensity(P.craterDensityAt, CellId) * Area * (1.0 / (DMin * DMin) - 1.0 / (DMax * DMax));
@@ -536,38 +724,124 @@ PanPatchResult BuildGroundPatch(const PanPatchRequest& Request, const PanHeightS
 			double S0, T0c, S1, T1c;
 			CubeSphere::CellBounds(CellId, S0, T0c, S1, T1c);
 			const int Face = int((CellId >> 61) & 7);
+
+			// Boîte approchée de la cellule sur le plan : évite de calculer la position
+			// des petits cratères des cellules éloignées.
+			bool bCellBox = true;
+			double BX0 = 1e300, BX1 = -1e300, BY0 = 1e300, BY1 = -1e300;
+			{
+				const double CS[4] = { S0, S1, S0, S1 }, CT[4] = { T0c, T0c, T1c, T1c };
+				for (int Corner = 0; Corner < 4; ++Corner)
+				{
+					double D3[3];
+					CubeSphere::FaceToDir(Face, CS[Corner], CT[Corner], D3);
+					double CX, CY;
+					if (!ApproxPlane({ D3[0], D3[1], D3[2] }, CX, CY)) { bCellBox = false; break; }
+					BX0 = std::min(BX0, CX); BX1 = std::max(BX1, CX);
+					BY0 = std::min(BY0, CY); BY1 = std::max(BY1, CY);
+				}
+			}
+			const double CellGapX = bCellBox ? std::max(0.0, std::max(BX0 - PatchX1, PatchX0 - BX1)) : 0.0;
+			const double CellGapY = bCellBox ? std::max(0.0, std::max(BY0 - PatchY1, PatchY0 - BY1)) : 0.0;
+			const double CellGap = std::max(CellGapX, CellGapY);
+
 			for (int64_t K = 0; K < Count; ++K)
 			{
+				// Tirages toujours dans le même ordre, même pour un cratère écarté.
 				const double S = S0 + (S1 - S0) * Rng.Uniform01();
 				const double T = T0c + (T1c - T0c) * Rng.Uniform01();
 				const double D = DMin / Sqrt(1.0 - Rng.Uniform01() * Trunc);
-				const double Deg = Rng.Uniform01();
-				const uint64_t Id = PanMix64(CellId ^ PanMix64(uint64_t(K) + kSaltCrater));
+				// Dégradation : la plupart des petits cratères sont usés, peu sont frais.
+				const double Deg = DetMath::Pow(Rng.Uniform01() + 1e-300, P.craterAgeExponent);
 				const double R = 0.5 * D;
 				const bool bBlocky = D >= P.blockyCraterMinDiameterM && Deg <= P.blockyCraterMaxDegradation;
-				const double Reach = bBlocky ? std::max(2.0 * R, P.ejectaMaxRangeRadii * R) : 2.0 * R;
-				// Le centre n'est calculé que pour les cratères assez proches.
+				const double ReachBound = std::max(ReachFactorBound * R + ContextMargin, bBlocky ? P.ejectaMaxRangeRadii * R : 0.0);
+				if (CellGap > ReachBound + Slack) continue;
 				double Dir3[3];
 				CubeSphere::FaceToDir(Face, S, T, Dir3);
 				const Vec3d Dir = { Dir3[0], Dir3[1], Dir3[2] };
 				double AX, AY;
-				if (!ApproxPlane(Dir, AX, AY) || !BoxTouchesPatch(AX, AY, Reach + Slack)) continue;
+				if (!ApproxPlane(Dir, AX, AY) || !BoxTouchesPatch(AX, AY, ReachBound + Slack)) continue;
 				++Candidates;
 				CraterCand C;
 				C.Dir = Dir;
 				C.DiameterM = D;
 				C.Degradation = Deg;
-				C.Id = Id;
+				C.Id = PanMix64(CellId ^ PanMix64(uint64_t(K) + kSaltCrater));
+				C.Form = MakeForm(D, Deg, C.Id, P);
+				C.Ref = 0.0;
 				ExactPlanePos(Dir, C.X, C.Y, C.ZRaw);
-				if (BoxTouchesPatch(C.X, C.Y, 2.0 * R)) Craters.push_back(C);
-				if (bBlocky && BoxTouchesPatch(C.X, C.Y, Reach)) BlockyCraters.push_back(C);
+				C.bTerrain = BoxTouchesPatch(C.X, C.Y, C.Form.Reach);
+				if (BoxTouchesPatch(C.X, C.Y, C.Form.Reach + ContextMargin)) OutAll.push_back(C);
+				if (bBlocky && BoxTouchesPatch(C.X, C.Y, P.ejectaMaxRangeRadii * R)) OutBlocky.push_back(C);
 			}
+		}
+		});
+		int Candidates = 0;
+		for (int CellIndex = 0; CellIndex < NumCells; ++CellIndex)
+		{
+			Candidates += CellCandidates[size_t(CellIndex)];
+			AllCraters.insert(AllCraters.end(), CellAll[size_t(CellIndex)].begin(), CellAll[size_t(CellIndex)].end());
+			BlockyCraters.insert(BlockyCraters.end(), CellBlocky[size_t(CellIndex)].begin(), CellBlocky[size_t(CellIndex)].end());
 		}
 		Out.stats.craterCandidates = Candidates;
 	}
+	// Ordre global : du plus usé au plus frais (un cratère jeune recoupe les anciens),
+	// puis par identifiant. Chaque sommet voit la même suite dans tout patch.
+	std::sort(AllCraters.begin(), AllCraters.end(), [](const CraterCand& A, const CraterCand& B)
+	{
+		if (A.Degradation != B.Degradation) return A.Degradation > B.Degradation;
+		return A.Id < B.Id;
+	});
 
-	// Ajout au champ de détail, bande de lignes par tâche ; chaque sommet reçoit
-	// les cratères dans l'ordre global, quel que soit le découpage.
+	// Niveau de référence de chaque cratère : bruit au centre + cratères plus anciens
+	// qui couvrent ce centre (sans leurs effacements, pour rester local et ne
+	// dépendre que de cratères présents dans tout patch concerné).
+	{
+		const double Bucket = 8.0;
+		const double GX0 = PatchX0 - 2.0 * ContextMargin - Slack, GY0 = PatchY0 - 2.0 * ContextMargin - Slack;
+		const int GN = int(Floor((PatchX1 - PatchX0 + 4.0 * ContextMargin + 2.0 * Slack) / Bucket)) + 2;
+		std::vector<std::vector<int>> Grid(size_t(GN) * size_t(GN));
+		auto Cell = [&](double V, double V0) -> int
+		{
+			int K = int(Floor((V - V0) / Bucket));
+			return K < 0 ? 0 : (K >= GN ? GN - 1 : K);
+		};
+		for (int Idx = 0; Idx < int(AllCraters.size()); ++Idx)
+		{
+			CraterCand& C = AllCraters[size_t(Idx)];
+			if (C.bTerrain && C.Form.Erase > 0.0)
+			{
+				double Ref = 0.0;
+				const double PX = C.Dir.X * Rm, PY = C.Dir.Y * Rm, PZ = C.Dir.Z * Rm;
+				for (size_t O = 0; O < OctaveSeeds.size(); ++O)
+				{
+					const double IL = OctaveInvLambda[O];
+					Ref += OctaveAmp[O] * ValueNoise3(OctaveSeeds[O], PX * IL, PY * IL, PZ * IL);
+				}
+				Ref -= BaseDrift * (P.craterDensityAt ? DensityAt(P.craterDensityAt, C.Dir) : 1.0);
+				for (int Other : Grid[size_t(Cell(C.Y, GY0)) * size_t(GN) + size_t(Cell(C.X, GX0))])
+				{
+					const CraterCand& E = AllCraters[size_t(Other)];
+					const double DX = C.X - E.X, DY = C.Y - E.Y;
+					if (DX * DX + DY * DY >= E.Form.Reach * E.Form.Reach) continue;
+					double Z, R;
+					if (CraterAt(DX, DY, E.Form, Z, R)) Ref += Z;
+				}
+				C.Ref = Ref;
+			}
+			const int XA = Cell(C.X - C.Form.Reach, GX0), XB = Cell(C.X + C.Form.Reach, GX0);
+			const int YA = Cell(C.Y - C.Form.Reach, GY0), YB = Cell(C.Y + C.Form.Reach, GY0);
+			for (int GY = YA; GY <= YB; ++GY)
+				for (int GX = XA; GX <= XB; ++GX)
+					Grid[size_t(GY) * size_t(GN) + size_t(GX)].push_back(Idx);
+		}
+	}
+	std::vector<CraterCand> Craters;
+	Craters.reserve(AllCraters.size());
+	for (const CraterCand& C : AllCraters) if (C.bTerrain) Craters.push_back(C);
+
+	// Ajout au champ de détail, bande de lignes par tâche.
 	{
 		const int Tasks = ParallelFor ? 64 : 1;
 		Run(Tasks, [&](int Task)
@@ -578,11 +852,9 @@ PanPatchResult BuildGroundPatch(const PanPatchRequest& Request, const PanHeightS
 			if (BandJ0 > BandJ1) return;
 			for (const CraterCand& C : Craters)
 			{
-				const double R = 0.5 * C.DiameterM;
-				const double Reach = 2.0 * R;
+				const CraterForm& F = C.Form;
+				const double Reach = F.Reach;
 				const double Reach2 = Reach * Reach;
-				const double InvR = 1.0 / R;
-				const CraterShape Shape = MakeShape(C.DiameterM, C.Degradation, P);
 				int64_t IA = int64_t(Floor((C.X - Reach) / Step)), IB = int64_t(Floor((C.X + Reach) / Step)) + 1;
 				int64_t JA = int64_t(Floor((C.Y - Reach) / Step)), JB = int64_t(Floor((C.Y + Reach) / Step)) + 1;
 				IA = std::max(IA, I0); IB = std::min(IB, I1);
@@ -596,9 +868,8 @@ PanPatchResult BuildGroundPatch(const PanPatchRequest& Request, const PanHeightS
 					for (int64_t I = IA; I <= IB; ++I)
 					{
 						const double DX = double(I) * Step - C.X;
-						const double D2 = DX * DX + DY2;
-						if (D2 >= Reach2) continue;
-						Row[I - I0] += CraterProfile(Sqrt(D2) * InvR, Shape);
+						if (DX * DX + DY2 >= Reach2) continue;
+						ApplyCrater(Row[I - I0], DX, DY, F, C.Ref);
 					}
 				}
 			}
@@ -661,7 +932,7 @@ PanPatchResult BuildGroundPatch(const PanPatchRequest& Request, const PanHeightS
 	Out.craters.reserve(Craters.size());
 	for (const CraterCand& C : Craters)
 	{
-		const CraterShape S = MakeShape(C.DiameterM, C.Degradation, P);
+		const CraterShape& S = C.Form.Shape;
 		Crater OutC;
 		OutC.pos = { float(C.X - XO), float(C.Y - YO), float(C.ZRaw) };
 		OutC.radiusM = float(0.5 * C.DiameterM);
