@@ -1,0 +1,32 @@
+{
+  "_commentaire": "Pansélinos, équilibrage de l'ère 0. Écrit par le lot E0-5 seul (simulateur tools/progsim), lu par E0-3 et E0-4. Schéma : docs/contrats/schemas/balance_ere0.schema.json. Choix et raisons : docs/equilibrage/README.md ; preuves : docs/equilibrage/ere0.md. Largeurs et vitesses de base : GDD §3.4.1 ; tout le reste est une Proposition.",
+  "contracts_version": 1,
+  "dust": { "surface_density_g_per_m2": 100 },
+  "tools": [
+    { "key": "brosse_a_dents", "width_mm": 20, "head_speed_mm_s": 100, "reserve_capacity_g": 40, "unlocked_at_start": true },
+    { "key": "balayette", "width_mm": 250, "head_speed_mm_s": 200, "reserve_capacity_g": 500, "unlocked_at_start": false },
+    { "key": "balai_brosse", "width_mm": 600, "head_speed_mm_s": 500, "reserve_capacity_g": 3000, "unlocked_at_start": false },
+    { "key": "aspirateur_dorsal", "width_mm": 1000, "head_speed_mm_s": 800, "reserve_capacity_g": 8000, "unlocked_at_start": false }
+  ],
+  "products": [
+    { "key": "poussiere_brute", "id": 1, "price_credits_per_kg": 100 }
+  ],
+  "certification": { "cm2_per_point": 100000 },
+  "heritage": { "dossiers_per_scan": 1 },
+  "matrix": [
+    { "key": "balayette", "cost": { "credits": 15 }, "requires": [], "effects": [ { "kind": "unlock_tool", "tool": "balayette" } ] },
+    { "key": "balayette_poils_1", "cost": { "credits": 150 }, "requires": ["balayette"], "effects": [ { "kind": "tool_modifier", "tool": "balayette", "stat": "head_speed", "factor_permil": 1500 } ] },
+    { "key": "balayette_poils_2", "cost": { "credits": 225 }, "requires": ["balayette_poils_1"], "effects": [ { "kind": "tool_modifier", "tool": "balayette", "stat": "head_speed", "factor_permil": 1500 } ] },
+    { "key": "balayette_bac", "cost": { "credits": 600 }, "requires": ["balayette"], "effects": [ { "kind": "tool_modifier", "tool": "balayette", "stat": "reserve_capacity", "factor_permil": 2000 } ] },
+    { "key": "balai_brosse", "cost": { "credits": 2800 }, "requires": ["balayette"], "effects": [ { "kind": "unlock_tool", "tool": "balai_brosse" } ] },
+    { "key": "balai_large", "cost": { "credits": 2500 }, "requires": ["balai_brosse"], "effects": [ { "kind": "tool_modifier", "tool": "balai_brosse", "stat": "width", "factor_permil": 1500 } ] },
+    { "key": "balai_sac", "cost": { "credits": 2000 }, "requires": ["balai_brosse"], "effects": [ { "kind": "tool_modifier", "tool": "balai_brosse", "stat": "reserve_capacity", "factor_permil": 2000 } ] },
+    { "key": "aspirateur_dorsal", "cost": { "credits": 9000 }, "requires": ["balai_brosse"], "effects": [ { "kind": "unlock_tool", "tool": "aspirateur_dorsal" } ] },
+    { "key": "aspirateur_suceur_1", "cost": { "credits": 10000 }, "requires": ["aspirateur_dorsal"], "effects": [ { "kind": "tool_modifier", "tool": "aspirateur_dorsal", "stat": "width", "factor_permil": 1500 } ] },
+    { "key": "aspirateur_suceur_2", "cost": { "credits": 15000 }, "requires": ["aspirateur_suceur_1"], "effects": [ { "kind": "tool_modifier", "tool": "aspirateur_dorsal", "stat": "width", "factor_permil": 1500 } ] },
+    { "key": "aspirateur_turbine", "cost": { "credits": 16000 }, "requires": ["aspirateur_dorsal"], "effects": [ { "kind": "tool_modifier", "tool": "aspirateur_dorsal", "stat": "head_speed", "factor_permil": 1500 } ] },
+    { "key": "aspirateur_cyclone", "cost": { "credits": 7000 }, "requires": ["aspirateur_dorsal"], "effects": [ { "kind": "tool_modifier", "tool": "aspirateur_dorsal", "stat": "reserve_capacity", "factor_permil": 2000 } ] },
+    { "key": "filtres_apollo", "cost": { "credits": 3000, "heritage": 1 }, "requires": ["aspirateur_dorsal"], "effects": [ { "kind": "tool_modifier", "tool": "aspirateur_dorsal", "stat": "reserve_capacity", "factor_permil": 1500 } ] },
+    { "key": "autolaveuse", "cost": { "credits": 60000, "certification": 1000 }, "requires": ["aspirateur_dorsal"], "effects": [ { "kind": "unlock_machine", "machine": "autolaveuse" } ] }
+  ]
+}

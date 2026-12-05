@@ -1,0 +1,163 @@
+// Pansélinos - simulateur de progression de l'ère 0 (lot E0-5)
+//
+// Première tranche du simulateur hors moteur du GDD (§7.2, gate P2) : des bots
+// jouent l'ère 0 de la brosse à dents jusqu'à l'achat de l'autolaveuse, à pas de
+// temps fixe et en entiers seulement (même résultat sur chaque compilateur).
+//
+// Modèle (Proposition, rien de tout cela n'est dans le GDD) :
+// - un bot nettoie à la largeur × vitesse de son outil (Data/Balance/ere0.json,
+//   multiplicateurs de la Matrice), multipliées par son efficacité (recouvrement
+//   des passages, demi-tours, cailloux) ;
+// - la poussière remplit sa réserve ; réserve pleine, l'outil cesse de ramasser
+//   et le bot marche au dépôt, vend (Crédits = grammes × prix), achète dans la
+//   Matrice selon sa politique, prend le meilleur outil débloqué et retourne au
+//   front ;
+// - le front est le bord d'un disque nettoyé centré sur le dépôt : distance =
+//   écart de départ + rayon du disque de la surface nettoyée par l'équipe ;
+// - l'hôte certifie la surface nettoyée toutes les 10 s (Points de Certification) ;
+// - un joueur de l'équipe va scanner Apollo 11 (premier Dossier Patrimoine).
+#pragma once
+
+#include "PsBalance.h"
+
+#include <string>
+#include <vector>
+
+namespace Pan::ProgSim
+{
+	/** Façon d'acheter dans la Matrice. */
+	enum class PurchasePolicy
+	{
+		Cheapest,      // le nœud abordable le moins cher, l'autolaveuse dès qu'elle est abordable
+		BestRatio,     // le meilleur gain de débit par Crédit, s'il se rembourse avant la fin ; sinon épargne
+		RequiredOnly,  // seulement les prérequis de l'autolaveuse (bot « économe »)
+		None,          // n'achète rien
+	};
+
+	struct BotProfile
+	{
+		std::string Key;
+		std::string Label;
+		int64_t OnboardingMs = 0;        // accueil, prise en main, marche jusqu'au premier coin à nettoyer
+		C::Permil Efficiency = 1000;     // part du débit nominal tenue en nettoyant
+		int64_t WalkSpeedMmPerS = 3000;  // marche entre front et dépôt
+		int64_t PauseEveryMs = 0;        // flânerie : une pause toutes les N ms de jeu...
+		int64_t PauseMs = 0;             // ... de cette durée (0 : jamais)
+		int64_t ScanAtMs = -1;           // part scanner Apollo 11 après cet instant (-1 : jamais)
+		PurchasePolicy Policy = PurchasePolicy::Cheapest;
+		bool bIdle = false;              // « attentiste » : ne fait rien
+	};
+
+	struct WorldParams
+	{
+		int64_t StepMs = 100;
+		int64_t MaxMs = 6 * 3600 * 1000;
+		int64_t FrontStartMm = 25000;        // distance du dépôt au premier coin nettoyé
+		int64_t DepotInteractionMs = 5000;   // vider la réserve, vendre, acheter, changer d'outil
+		int64_t ScanDistanceMm = 300000;     // dépôt -> site d'Apollo 11
+		int64_t ScanDurationMs = 20000;
+		int64_t CertificationPeriodMs = 10000;
+		C::Permil EfficiencyJitterPermil = 50;  // ± sur l'efficacité de chaque bot, tiré par graine
+		int64_t OnboardingJitterMs = 30000;     // + sur l'accueil de chaque bot, tiré par graine
+		int Seeds = 20;
+	};
+
+	struct Scenario
+	{
+		std::string Key;
+		std::string Label;
+		std::vector<std::string> Profiles;  // un profil par joueur
+	};
+
+	struct SimConfig
+	{
+		WorldParams World;
+		std::vector<BotProfile> Profiles;
+		std::vector<Scenario> Scenarios;
+
+		const BotProfile* FindProfile(const std::string& Key) const;
+		const Scenario* FindScenario(const std::string& Key) const;
+	};
+
+	bool LoadSimConfig(const std::string& Path, SimConfig& Out, std::string& Error);
+
+	struct UnlockEvent
+	{
+		int64_t TimeMs = 0;
+		int NodeIndex = -1;
+		C::PlayerId Buyer = C::kNoPlayer;
+	};
+
+	struct Sample
+	{
+		int64_t TimeMs = 0;
+		int64_t TeamCm2 = 0;
+		int64_t Credits = 0;
+		int64_t Certification = 0;
+		int64_t NominalTeamMm2PerS = 0;  // somme des débits nominaux des outils tenus
+		int64_t FrontDistanceMm = 0;
+	};
+
+	struct RunResult
+	{
+		uint64_t Seed = 0;
+		int64_t FirstM2Ms = -1;      // l'équipe a nettoyé 1 m²
+		int64_t ParkingMs = -1;      // 10³ m²
+		int64_t FinalMs = -1;        // autolaveuse achetée (fin de la slice) ; -1 si jamais
+		int64_t EndMs = 0;           // fin de la simulation
+		int64_t MaxGapMs = 0;        // plus long intervalle sans déblocage (début et fin compris)
+		int64_t MaxGapStartMs = 0;
+		std::vector<UnlockEvent> Unlocks;
+		std::vector<int64_t> PlayerCm2;
+		int64_t TeamCm2 = 0;
+		int64_t CreditsEarned = 0;
+		int64_t WalkMs = 0;          // temps de marche front <-> dépôt, tous joueurs
+		int64_t ActiveMs = 0;        // temps après l'accueil, tous joueurs actifs
+		int64_t NominalTeamMm2PerSAtEnd = 0;
+		int64_t EffectiveTeamMm2PerSLast10Min = 0;
+		std::vector<Sample> Samples; // une par minute
+		uint64_t Hash = 0;
+	};
+
+	/** Une partie : les bots de Profiles (un par joueur), avec la graine Seed. */
+	RunResult RunOnce(const Balance& Bal, const SimConfig& Cfg, const std::vector<const BotProfile*>& Players, uint64_t Seed);
+
+	struct ScenarioResult
+	{
+		const Scenario* Scen = nullptr;
+		std::vector<RunResult> Runs;  // une par graine (1..Seeds)
+	};
+
+	/** Statistiques d'une mesure sur les graines : min, médiane, max (-1 si une partie ne l'atteint pas). */
+	struct Stat
+	{
+		int64_t Min = 0, Median = 0, Max = 0;
+		bool bAllReached = true;
+	};
+	Stat ComputeStat(const std::vector<int64_t>& Values);
+
+	struct Criterion
+	{
+		std::string Label;
+		std::string Threshold;
+		std::string Measured;
+		bool bOk = false;
+	};
+
+	struct Study
+	{
+		std::vector<ScenarioResult> Scenarios;
+		std::vector<Criterion> Criteria;
+		uint64_t Hash = 0;  // empreinte de toutes les parties
+		bool AllOk() const;
+		const ScenarioResult* Find(const std::string& Key) const;
+	};
+
+	/** Toutes les parties de tous les scénarios, puis les critères du lot E0-5. */
+	Study RunStudy(const Balance& Bal, const SimConfig& Cfg);
+
+	/** Nœuds requis (fermeture des prérequis) pour l'autolaveuse, nœud final compris. */
+	std::vector<bool> RequiredForFinal(const Balance& Bal);
+
+	std::string FormatMinutes(int64_t Ms);
+}
