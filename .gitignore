@@ -29,3 +29,6 @@ Thumbs.db
 # Cache Cesium et jeton ion (le jeton ne doit jamais partir sur un dépôt distant)
 **/cesium-request-cache.sqlite*
 **/Content/CesiumSettings/CesiumIonServers/
+
+# Données brutes téléchargées (MNT NASA, volumineuses)
+data/

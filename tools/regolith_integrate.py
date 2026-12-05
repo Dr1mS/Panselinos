@@ -53,10 +53,12 @@ def import_texture(name, normal):
 
 def make_mpc():
     path = DEST + "/MPC_Lune"
+    # Réutilisé s'il existe : il est référencé par le matériau et la carte, on ne peut pas le supprimer.
     if unreal.EditorAssetLibrary.does_asset_exist(path):
-        unreal.EditorAssetLibrary.delete_asset(path)
-    mpc = assets.create_asset("MPC_Lune", DEST, unreal.MaterialParameterCollection,
-                              unreal.MaterialParameterCollectionFactoryNew())
+        mpc = unreal.load_asset(path)
+    else:
+        mpc = assets.create_asset("MPC_Lune", DEST, unreal.MaterialParameterCollection,
+                                  unreal.MaterialParameterCollectionFactoryNew())
 
     def scalar(name, value):
         p = unreal.CollectionScalarParameter()
@@ -64,15 +66,20 @@ def make_mpc():
         p.set_editor_property("default_value", value)
         return p
 
-    v = unreal.CollectionVectorParameter()
-    v.set_editor_property("parameter_name", "SunDirection")
-    v.set_editor_property("default_value", unreal.LinearColor(0, 0, 0, 0))
-    mpc.set_editor_property("vector_parameters", [v])
+    def vector(name):
+        v = unreal.CollectionVectorParameter()
+        v.set_editor_property("parameter_name", name)
+        v.set_editor_property("default_value", unreal.LinearColor(0, 0, 0, 0))
+        return v
+
+    # PatchCenter / MoonCenter / PatchActive : enfoncement du terrain Cesium sous le patch local.
+    mpc.set_editor_property("vector_parameters", [vector("SunDirection"), vector("PatchCenter"), vector("MoonCenter")])
     mpc.set_editor_property("scalar_parameters", [
         scalar("SunIlluminance", 30.0),
         scalar("Regolith_ColorAccent", 0.0),
         scalar("Regolith_CleanDarken", 0.35),
         scalar("Regolith_ShadowFill", 0.02),
+        scalar("PatchActive", 0.0),
     ])
     unreal.EditorAssetLibrary.save_loaded_asset(mpc)
     return mpc
@@ -81,8 +88,10 @@ def make_mpc():
 def make_material(textures, mpc):
     path = DEST + "/M_Regolith"
     if unreal.EditorAssetLibrary.does_asset_exist(path):
-        unreal.EditorAssetLibrary.delete_asset(path)
-    mat = assets.create_asset("M_Regolith", DEST, unreal.Material, unreal.MaterialFactoryNew())
+        mat = unreal.load_asset(path)
+        mel.delete_all_material_expressions(mat)
+    else:
+        mat = assets.create_asset("M_Regolith", DEST, unreal.Material, unreal.MaterialFactoryNew())
     mat.set_editor_property("tangent_space_normal", False)
 
     y = [0]
@@ -222,6 +231,46 @@ def make_material(textures, mpc):
     zero = node(unreal.MaterialExpressionConstant, -300)
     zero.set_editor_property("r", 0.0)
     mel.connect_material_property(zero, "", unreal.MaterialProperty.MP_METALLIC)
+
+    # Enfoncement du terrain Cesium sous le patch local (approche B de l'étude, au service de C) :
+    # les sommets à moins de 200 m du centre du patch descendent de 20 m le long de la verticale,
+    # fondu jusqu'à 230 m. Le patch lui-même a une couleur de sommet alpha = 0 et ne bouge pas.
+    wp = node(unreal.MaterialExpressionWorldPosition, -1100)
+    moon = collection("MoonCenter", rgb=True)
+    up_sub = node(unreal.MaterialExpressionSubtract, -800)
+    connect(wp, "", up_sub, "A")
+    connect(moon, "", up_sub, "B")
+    up_n = node(unreal.MaterialExpressionNormalize, -600)
+    connect(up_sub, "", up_n, "")
+    center = collection("PatchCenter", rgb=True)
+    dist = node(unreal.MaterialExpressionDistance, -800)
+    connect(wp, "", dist, "A")
+    connect(center, "", dist, "B")
+    d_sub = node(unreal.MaterialExpressionSubtract, -600)
+    d_sub.set_editor_property("const_b", 20000.0)
+    connect(dist, "", d_sub, "A")
+    d_div = node(unreal.MaterialExpressionDivide, -500)
+    d_div.set_editor_property("const_b", 3000.0)
+    connect(d_sub, "", d_div, "A")
+    d_sat = node(unreal.MaterialExpressionSaturate, -400)
+    connect(d_div, "", d_sat, "")
+    inside = node(unreal.MaterialExpressionOneMinus, -300)
+    connect(d_sat, "", inside, "")
+    vcol = node(unreal.MaterialExpressionVertexColor, -600)
+    active = collection("PatchActive")
+    m1 = node(unreal.MaterialExpressionMultiply, -200)
+    connect(inside, "", m1, "A")
+    connect(vcol, "A", m1, "B")
+    m2 = node(unreal.MaterialExpressionMultiply, -100)
+    connect(m1, "", m2, "A")
+    connect(active, "", m2, "B")
+    m3 = node(unreal.MaterialExpressionMultiply, 0)
+    m3.set_editor_property("const_b", -2000.0)
+    connect(m2, "", m3, "A")
+    m4 = node(unreal.MaterialExpressionMultiply, 100)
+    connect(up_n, "", m4, "A")
+    connect(m3, "", m4, "B")
+    mel.connect_material_property(m4, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
 
     mel.recompile_material(mat)
     unreal.EditorAssetLibrary.save_loaded_asset(mat)

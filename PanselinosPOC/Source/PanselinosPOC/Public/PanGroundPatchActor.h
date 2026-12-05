@@ -1,0 +1,84 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "Tasks/Task.h"
+#include "GroundPatch/PanGroundPatch.h"
+#include "PanGroundPatchActor.generated.h"
+
+class ACesiumGeoreference;
+class ACesium3DTileset;
+class UProceduralMeshComponent;
+class UHierarchicalInstancedStaticMeshComponent;
+class UMaterialInterface;
+class UMaterialParameterCollection;
+
+/**
+ * Patch de sol local autour du joueur (étude « sol beau à hauteur de joueur », approche C).
+ *
+ * Le cœur de génération (lot B, PanGround::BuildGroundPatch) tourne en tâche de fond ; cet acteur
+ * fournit la hauteur brute, construit le maillage et les collisions, pose les blocs, et masque le
+ * terrain Cesium sous le patch (enfoncement par le matériau, collisions Cesium ignorées).
+ *
+ * Hauteur brute : pour l'instant échantillonnée sur les tuiles Cesium chargées (grille de 8 m),
+ * donc PAS identique d'une machine à l'autre. Le MNT brut (NAC 2 m, SLDEM 59 m) la remplacera.
+ */
+UCLASS()
+class PANSELINOSPOC_API APanGroundPatchActor : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	APanGroundPatchActor();
+
+	virtual void Tick(float DeltaSeconds) override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+
+	/** Graine de la partie (identique pour tous les joueurs). */
+	UPROPERTY(EditAnywhere, Category = "Patch") int64 Seed = 1969;
+	/** Le patch est reconstruit quand le joueur s'éloigne de plus de cette distance du centre (m). */
+	UPROPERTY(EditAnywhere, Category = "Patch") double RebuildDistanceM = 128.0;
+	/** Au-delà de cette hauteur au-dessus du sol, pas de patch (m). */
+	UPROPERTY(EditAnywhere, Category = "Patch") double MaxAltitudeM = 1500.0;
+	/** Pas du maillage affiché (multiple de 0,5 m) et du maillage de collision. */
+	UPROPERTY(EditAnywhere, Category = "Patch") double RenderStepM = 1.0;
+	UPROPERTY(EditAnywhere, Category = "Patch") double CollisionStepM = 2.0;
+
+	/** Dernier temps de génération, ms (pour le HUD et les mesures). */
+	double GetLastBuildMs() const { return LastBuildMs; }
+	bool HasPatch() const { return bHasPatch; }
+
+private:
+	struct FPending
+	{
+		PanGround::PanPatchResult Result;
+		FVector CenterUnreal = FVector::ZeroVector;
+		double SampleMs = 0.0;
+		double StartTime = 0.0;
+		double RawAtCenterM = 0.0;
+	};
+
+	void StartBuild(const FVector& PawnLocation);
+	void ApplyResult(FPending& Pending);
+	void SetCesiumSuppressed(bool bSuppressed);
+	void UpdateMaterialParameters();
+	FVector EcefToUnreal(const double P[3]) const;
+
+	UPROPERTY(Transient) TObjectPtr<ACesiumGeoreference> Georeference;
+	UPROPERTY(Transient) TObjectPtr<ACesium3DTileset> Tileset;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> Material;
+	UPROPERTY(Transient) TObjectPtr<UMaterialParameterCollection> MoonParameters;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<USceneComponent> Root;
+	UPROPERTY(VisibleAnywhere) TArray<TObjectPtr<UProceduralMeshComponent>> Meshes;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Rocks;
+
+	UE::Tasks::TTask<TSharedPtr<FPending>> Task;
+	bool bBuilding = false;
+	bool bHasPatch = false;
+	bool bCesiumSuppressed = false;
+	int32 ActiveMesh = 0;
+	FVector PatchCenter = FVector::ZeroVector;
+	double LastBuildMs = 0.0;
+	double SuppressRefreshTimer = 0.0;
+	double LoadStableTime = 0.0;
+};

@@ -13,7 +13,8 @@ public class PanselinosPOC : ModuleRules
 			"Engine",
 			"InputCore",
 			"EnhancedInput",
-			"CesiumRuntime"
+			"CesiumRuntime",
+			"ProceduralMeshComponent"
 		});
 	}
 }

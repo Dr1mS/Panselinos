@@ -124,6 +124,9 @@ void UPanCaptureSubsystem::BuildViewpoints()
 	// 5. Au sol, lumière rasante de côté (regard vers le nord) : ombres longues.
 	Add(TEXT("05_sol_lumiere_rasante"), Apollo11Lat, Apollo11Lon, 1.8, true,
 	    Apollo11Lat + 0.01, Apollo11Lon, 1.8, false, 70.f);
+	// 6. Vue plongeante à 150 m : le patch de sol local (cratères creux, blocs) en entier.
+	Add(TEXT("06_vue_plongeante_150m"), Apollo11Lat, Apollo11Lon, 150.0, true,
+	    Apollo11Lat + 0.0001, Apollo11Lon, 0.0, false, 90.f);
 }
 
 FVector UPanCaptureSubsystem::LlhToUnreal(double Latitude, double Longitude, double Height) const

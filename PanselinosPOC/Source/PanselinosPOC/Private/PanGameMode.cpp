@@ -15,6 +15,7 @@
 #include "Misc/Parse.h"
 #include "MoonFlyer.h"
 #include "PanDrivable.h"
+#include "PanGroundPatchActor.h"
 #include "PanMoon.h"
 #include "PanPlayerController.h"
 
@@ -65,6 +66,11 @@ void APanGameMode::StartPlay()
 	FParse::Value(Cmd, TEXT("PanSunLux="), SunIntensityLux);
 	SetupLighting();
 	SetupPostProcess();
+	// Patch de sol local autour du joueur (désactivable par -PanNoPatch pour comparer).
+	if (!FParse::Param(Cmd, TEXT("PanNoPatch")))
+	{
+		GetWorld()->SpawnActor<APanGroundPatchActor>();
+	}
 	Super::StartPlay();
 }
 
