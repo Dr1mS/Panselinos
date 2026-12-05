@@ -14,6 +14,7 @@ class PANSELINOSPOC_API APanGameMode : public AGameModeBase
 public:
 	APanGameMode();
 
+	virtual void StartPlay() override;
 	virtual APawn* SpawnDefaultPawnAtTransform_Implementation(AController* NewPlayer, const FTransform& SpawnTransform) override;
 };
 

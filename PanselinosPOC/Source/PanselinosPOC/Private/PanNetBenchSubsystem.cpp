@@ -75,7 +75,7 @@ void UPanNetBenchSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 	IFileManager::Get().MakeDirectory(*Dir, true);
 	CsvPath = Dir / FString::Printf(TEXT("net_%s_%s.csv"), *Scenario, *Role);
 	GridPath = Dir / FString::Printf(TEXT("net_%s_%s_sol.csv"), *Scenario, *Role);
-	FFileHelper::SaveStringToFile(TEXT("utc_ms,role,phase,joueur,est_moi,lat,lon,h_m,x_m,y_m,z_m,sol_local_h_m,au_dessus_sol_m,mode,vitesse_ms,attente_sol,octets_recus_s,octets_envoyes_s,ping_ms\n"), *CsvPath);
+	FFileHelper::SaveStringToFile(TEXT("utc_ms,role,phase,joueur,est_moi,lat,lon,h_m,x_m,y_m,z_m,sol_local_h_m,au_dessus_sol_m,mode,vitesse_ms,attente_sol,octets_recus_s,octets_envoyes_s,ping_ms,sol_objet\n"), *CsvPath);
 	FFileHelper::SaveStringToFile(TEXT("utc_ms,role,repere,i,j,lat,lon,sol_h_m,touche\n"), *GridPath);
 	bActive = true;
 	UE_LOG(LogPanNet, Display, TEXT("Banc réseau : rôle %s, scénario %s, %s"), *Role, *Scenario, *CsvPath);
@@ -170,9 +170,10 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 				}
 			}
 		}
-		if (!bIsA && PhaseTime > HoldSeconds)
+		if ((!bIsA || Scenario == TEXT("W")) && PhaseTime > HoldSeconds)
 		{
-			if (Scenario == TEXT("R2") || Scenario == TEXT("R4") || Scenario == TEXT("R9"))
+			// W : marche en solo de l'hôte au site (franchissement des échanges de patch).
+			if (Scenario == TEXT("R2") || Scenario == TEXT("R4") || Scenario == TEXT("R9") || Scenario == TEXT("W"))
 			{
 				WalkStart = Me ? Me->GetActorLocation() : FVector::ZeroVector;
 				Enter(EPhase::Walk);
@@ -261,13 +262,16 @@ void UPanNetBenchSubsystem::Log(float /*DeltaTime*/)
 		bool bHit = false;
 		const FVector G = GroundLlhOr(L, bHit);
 		const double FeetH = Llh.Z - C->GetSimpleCollisionHalfHeight() / 100.0;
-		Append(CsvPath, FString::Printf(TEXT("%lld,%s,%s,%d,%d,%.9f,%.9f,%.4f,%.4f,%.4f,%.4f,%s,%s,%d,%.3f,%d,%lld,%lld,%.0f\n"),
+		Append(CsvPath, FString::Printf(TEXT("%lld,%s,%s,%d,%d,%.9f,%.9f,%.4f,%.4f,%.4f,%.4f,%s,%s,%d,%.3f,%d,%lld,%lld,%.0f,%s\n"),
 			Ms, bIsA ? TEXT("A") : TEXT("B"), PhaseNames[(int32)Phase], Id, C == Mine ? 1 : 0,
 			Llh.Y, Llh.X, Llh.Z, E.X, E.Y, E.Z,
 			bHit ? *FString::Printf(TEXT("%.4f"), G.Z) : TEXT(""),
 			bHit ? *FString::Printf(TEXT("%.4f"), FeetH - G.Z) : TEXT(""),
 			(int32)C->GetCharacterMovement()->MovementMode.GetValue(), C->GetVelocity().Length() / 100.0,
-			C->IsWaitingForGround() ? 1 : 0, InBps, OutBps, PingMs));
+			C->IsWaitingForGround() ? 1 : 0, InBps, OutBps, PingMs,
+			*FString::Printf(TEXT("%s/%s/%d"), *GetNameSafe(C->GetCharacterMovement()->CurrentFloor.HitResult.GetComponent()),
+				*GetNameSafe(C->GetCharacterMovement()->CurrentFloor.HitResult.GetActor()),
+				C->GetCharacterMovement()->CurrentFloor.HitResult.GetComponent() ? (int32)C->GetCharacterMovement()->CurrentFloor.HitResult.GetComponent()->GetCollisionResponseToChannel(ECC_Pawn) : -1)));
 	}
 }
 

@@ -62,6 +62,13 @@ void APanWorldSetup::BeginPlay()
 		if (Sky)
 		{
 			Sky->SunIlluminanceLux = SunIntensityLux;
+			// Disque solaire : la luminance réelle (~1,5e5 dans nos unités) dépasse la limite des tampons
+			// en demi-flottant (65 504) une fois exposée : pixels infinis, qui scintillent avec l'anticrénelage
+			// temporel. 2 % de la valeur réelle restent ~7 500 fois plus lumineux que le sol (disque blanc
+			// saturé avec halo). Réglable par -PanSunDisc=.
+			float SunDisc = 0.02f;
+			FParse::Value(Cmd, TEXT("PanSunDisc="), SunDisc);
+			Sky->SunDiscLuminanceScale = SunDisc;
 			ADirectionalLight* Sun = nullptr;
 			for (TActorIterator<ADirectionalLight> It(GetWorld()); It; ++It)
 			{

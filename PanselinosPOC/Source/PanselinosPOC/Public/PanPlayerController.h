@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerController.h"
+#include "Cleaning/PanCleaningNet.h"
 #include "PanPlayerController.generated.h"
 
 class ACesiumGeoreference;
@@ -49,6 +50,14 @@ public:
 	/** Le pion piloté vient de changer (possession reçue) : applique le cap mémorisé. */
 	virtual void AcknowledgePossession(APawn* P) override;
 
+	// --- Premier geste de nettoyage (PROVISOIRE, remplacé par les lots E0-3 et E0-10) ---
+	/** Outil choisi (index dans kGddEra0Tools, T pour changer). */
+	int32 GetToolIndex() const { return ToolIndex; }
+	int64 GetDustG() const { return DustG; }
+	int64 GetMyCleanedCm2() const { return MyCleanedCm2; }
+	int32 GetLastRefusal() const { return LastRefusal; }
+	bool IsCleaning() const { return bCleaning; }
+
 private:
 	bool AnyJustPressed(std::initializer_list<FKey> Keys) const;
 	bool AnyDown(std::initializer_list<FKey> Keys) const;
@@ -59,6 +68,28 @@ private:
 	UFUNCTION(Server, Reliable)
 	void ServerSpawnAndPossess(EPanMode NewMode, FVector Location, FRotator Rotation);
 	void SpawnAndPossess(EPanMode NewMode, const FVector& Location, const FRotator& Rotation);
+
+	/** Geste de nettoyage : tête d'outil au sol devant le joueur, passages envoyés à l'hôte. */
+	void TickCleaning(float DeltaTime);
+
+	UFUNCTION(Server, Reliable)
+	void ServerCleanStroke(FPanNetStroke Stroke);
+
+	UFUNCTION(Server, Reliable)
+	void ServerEmptyReserve();
+
+	UFUNCTION(Client, Reliable)
+	void ClientCleanResult(int64 CleanedTotalCm2, int64 InDustG, int32 Refusal);
+
+	int32 ToolIndex = 2;
+	bool bCleaning = false;
+	bool bHasHead = false;
+	FVector LastHeadEcef = FVector::ZeroVector;
+	double StrokeTimer = 0.0;
+	int32 StrokeSeq = 0;
+	int64 DustG = 0;          // réserve (tenue par l'hôte, recopiée chez le client)
+	int64 MyCleanedCm2 = 0;   // aire nettoyée par ce joueur
+	int32 LastRefusal = 0;
 
 	/** Cap à appliquer au prochain pion reçu. */
 	FVector PendingHeading = FVector::ZeroVector;

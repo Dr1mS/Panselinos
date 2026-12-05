@@ -19,6 +19,9 @@
 #include "PanGroundPatchActor.h"
 #include "PanMoon.h"
 #include "PanPlayerController.h"
+#include "Cleaning/PanCleaningNet.h"
+#include "Contracts/PanContracts.h"
+#include "Cleaning/PanProvisionalCleaning.h"
 #include "Sky/PanSky.h"
 
 APanGameMode::APanGameMode()
@@ -26,6 +29,13 @@ APanGameMode::APanGameMode()
 	PlayerControllerClass = APanPlayerController::StaticClass();
 	HUDClass = APanHUD::StaticClass();
 	DefaultPawnClass = AMoonFlyer::StaticClass();
+}
+
+void APanGameMode::StartPlay()
+{
+	Super::StartPlay();
+	// Propreté partagée de la partie (provisoire, lots E0-1 / E0-10) : créée par l'hôte, répliquée.
+	GetWorld()->SpawnActor<APanCleaningNet>();
 }
 
 APawn* APanGameMode::SpawnDefaultPawnAtTransform_Implementation(AController* NewPlayer, const FTransform& SpawnTransform)
@@ -110,6 +120,16 @@ void APanHUD::DrawHUD()
 	Line(FString::Printf(TEXT("%.5f° %s  %.5f° %s    Apollo 11 à %.2f km    %.0f img/s (%.1f ms)"),
 		FMath::Abs(Llh.Y), Llh.Y >= 0 ? TEXT("N") : TEXT("S"), FMath::Abs(Llh.X), Llh.X >= 0 ? TEXT("E") : TEXT("O"),
 		SiteKm, 1000.0 / SmoothedFrameMs, SmoothedFrameMs), Text);
+	if (const APanPlayerController* PanPC = Cast<APanPlayerController>(PC))
+	{
+		const Pan::Contracts::GddToolReference& Tool = Pan::Contracts::kGddEra0Tools[PanPC->GetToolIndex()];
+		static const TCHAR* ToolNames[] = { TEXT("brosse à dents"), TEXT("balayette"), TEXT("balai-brosse"), TEXT("aspirateur dorsal") };
+		const APanCleaningNet* Net = APanCleaningNet::Get(GetWorld());
+		Line(FString::Printf(TEXT("Outil : %s (%d cm, %.1f m/s)%s    Réserve : %.1f / %.0f kg%s    Nettoyé : %.2f m² (partie : %.2f m²)"),
+			ToolNames[PanPC->GetToolIndex()], Tool.WidthMm / 10, Tool.HeadSpeedMmPerS / 1000.0, PanPC->IsCleaning() ? TEXT(" en action") : TEXT(""),
+			PanPC->GetDustG() / 1000.0, Pan::Provisional::kProvisionalReserveG / 1000.0, PanPC->GetLastRefusal() == 6 ? TEXT(" PLEINE (E pour vider)") : TEXT(""),
+			PanPC->GetMyCleanedCm2() / 10000.0, Net ? Net->GetTotalCleanedCm2() / 10000.0 : 0.0), Text);
+	}
 	Y = Canvas->ClipY - 40.f;
-	Line(TEXT("1 à pied   2 rover   3 vol   ZQSD/WASD bouger   souris regarder   Espace sauter/freiner/monter   Ctrl descendre   Maj accélérer   R retour à Apollo 11   Échap quitter"), Dim);
+	Line(TEXT("1 à pied   2 rover   3 vol   ZQSD/WASD bouger   souris regarder   clic gauche nettoyer   T outil   E vider   Espace sauter   Maj accélérer   R retour à Apollo 11   Échap quitter"), Dim);
 }

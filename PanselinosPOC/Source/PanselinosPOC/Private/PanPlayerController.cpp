@@ -15,6 +15,10 @@
 #include "PanDrivable.h"
 #include "PanMoon.h"
 #include "PanWorldSetup.h"
+#include "Contracts/PanContracts.h"
+#include "Cleaning/PanProvisionalCleaning.h"
+#include "DrawDebugHelpers.h"
+#include "GameFramework/PlayerState.h"
 
 APanPlayerController::APanPlayerController()
 {
@@ -113,6 +117,113 @@ void APanPlayerController::PlayerTick(float DeltaTime)
 	{
 		Drivable->PanApplyInput(Input, DeltaTime);
 	}
+
+	if (AnyJustPressed({ EKeys::T })) { ToolIndex = (ToolIndex + 1) % Pan::Contracts::kNumEra0Tools; }
+	if (AnyJustPressed({ EKeys::E })) { ServerEmptyReserve(); }
+	TickCleaning(DeltaTime);
+}
+
+void APanPlayerController::TickCleaning(float DeltaTime)
+{
+	using namespace Pan::Contracts;
+	AMoonCharacter* Walker = Cast<AMoonCharacter>(GetPawn());
+	bCleaning = Walker && IsInputKeyDown(EKeys::LeftMouseButton) && !Walker->IsWaitingForGround();
+	if (!bCleaning || !PlayerCameraManager)
+	{
+		bHasHead = false;
+		return;
+	}
+	const GddToolReference& Tool = kGddEra0Tools[ToolIndex];
+
+	// Tête d'outil : là où le regard touche le sol, à 3 m au plus.
+	const FVector Eye = PlayerCameraManager->GetCameraLocation();
+	const FVector Look = PlayerCameraManager->GetCameraRotation().Vector();
+	FHitResult Hit;
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(PanToolHead), false, Walker);
+	if (!GetWorld()->LineTraceSingleByChannel(Hit, Eye, Eye + Look * 300.0, ECC_Visibility, Query))
+	{
+		bHasHead = false;
+		return;
+	}
+	const FVector Head = Hit.ImpactPoint;
+	const FVector Up = FPanMoon::UpAt(Georeference, Head);
+	DrawDebugCircle(GetWorld(), Head + Up * 2.0, Tool.WidthMm / 20.0, 32, FColor(255, 210, 120), false, -1.f, 0, 1.5f,
+		FVector::CrossProduct(Up, FPanMoon::EastAt(Georeference, Head)), FPanMoon::EastAt(Georeference, Head), false);
+
+	const FVector HeadEcef = Georeference->TransformUnrealPositionToEarthCenteredEarthFixed(Head);
+	if (!bHasHead)
+	{
+		bHasHead = true;
+		LastHeadEcef = HeadEcef;
+		StrokeTimer = 0.0;
+		return;
+	}
+	StrokeTimer += DeltaTime;
+	if (StrokeTimer < 0.1)
+	{
+		return;
+	}
+	// Vitesse de tête plafonnée par l'outil : la tête suit le regard avec du retard si on va trop vite.
+	const double MaxLenM = Tool.HeadSpeedMmPerS / 1000.0 * StrokeTimer;
+	FVector To = HeadEcef;
+	if (FVector::Dist(LastHeadEcef, To) > MaxLenM)
+	{
+		To = LastHeadEcef + (To - LastHeadEcef).GetSafeNormal() * MaxLenM;
+	}
+	FPanNetStroke S;
+	S.From = LastHeadEcef;
+	S.To = To;
+	S.Up = Georeference->TransformUnrealDirectionToEarthCenteredEarthFixed(Up);
+	S.WidthMm = Tool.WidthMm;
+	S.Tool = int32(Tool.Tool);
+	S.Seq = ++StrokeSeq;
+	S.TimeMs = int64(GetWorld()->GetTimeSeconds() * 1000.0);
+	S.DurationMs = FMath::Max(1, int32(StrokeTimer * 1000.0));
+	ServerCleanStroke(S);
+	LastHeadEcef = To;
+	StrokeTimer = 0.0;
+}
+
+void APanPlayerController::ServerCleanStroke_Implementation(FPanNetStroke Stroke)
+{
+	using namespace Pan::Contracts;
+	APanCleaningNet* Net = APanCleaningNet::Get(GetWorld());
+	if (!Net)
+	{
+		return;
+	}
+	// Limites fixées par l'hôte : outil (valeurs GDD de kGddEra0Tools, provisoire) et place dans la réserve.
+	const GddToolReference* Tool = nullptr;
+	for (const GddToolReference& T : kGddEra0Tools) { if (int32(T.Tool) == Stroke.Tool) { Tool = &T; } }
+	if (!Tool)
+	{
+		ClientCleanResult(MyCleanedCm2, DustG, int32(CleanRefusal::UnknownTool));
+		return;
+	}
+	Stroke.Player = PlayerState ? PlayerState->GetPlayerId() : 0;
+	Stroke.LimitWidthMm = Tool->WidthMm;
+	Stroke.LimitHeadSpeedMmPerS = Tool->HeadSpeedMmPerS;
+	Stroke.LimitDustG = FMath::Max<int64>(0, Pan::Provisional::kProvisionalReserveG - DustG);
+	int64 Cleaned = 0, Dust = 0;
+	int32 Refusal = 0;
+	Net->HostApply(Stroke, Cleaned, Dust, Refusal);
+	MyCleanedCm2 += Cleaned;
+	DustG += Dust;
+	ClientCleanResult(MyCleanedCm2, DustG, Refusal);
+}
+
+void APanPlayerController::ServerEmptyReserve_Implementation()
+{
+	// Provisoire : la réserve se vide d'un geste (le dépôt et la vente viendront de E0-3 / E0-4).
+	DustG = 0;
+	ClientCleanResult(MyCleanedCm2, DustG, 0);
+}
+
+void APanPlayerController::ClientCleanResult_Implementation(int64 CleanedTotalCm2, int64 InDustG, int32 Refusal)
+{
+	MyCleanedCm2 = CleanedTotalCm2;
+	DustG = InDustG;
+	LastRefusal = Refusal;
 }
 
 bool APanPlayerController::ComputeSpawn(EPanMode NewMode, const FVector& Near, const FVector& Heading, FVector& OutLocation, FRotator& OutRotation) const

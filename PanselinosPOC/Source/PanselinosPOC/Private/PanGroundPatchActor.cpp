@@ -7,6 +7,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformTime.h"
 #include "Kismet/KismetMaterialLibrary.h"
@@ -77,6 +78,8 @@ APanGroundPatchActor::APanGroundPatchActor()
 		Mesh->SetupAttachment(Root);
 		Mesh->SetUsingAbsoluteLocation(true);
 		Mesh->SetUsingAbsoluteRotation(true);
+		// Cuisson asynchrone (118 ms en synchrone) : l'ancien patch reste en place, collision comprise,
+		// jusqu'à ce que celle du nouveau soit prête (voir FinishSwap).
 		Mesh->bUseAsyncCooking = true;
 		Mesh->SetCollisionObjectType(ECC_WorldStatic);
 		Mesh->SetCollisionResponseToAllChannels(ECR_Block);
@@ -152,6 +155,17 @@ void APanGroundPatchActor::Tick(float DeltaSeconds)
 		}
 	}
 
+	// Échange de patch : dès que la collision du nouveau est cuite (2 s au plus).
+	if (PendingMesh >= 0)
+	{
+		PendingTime += DeltaSeconds;
+		const FBodyInstance* Body = Meshes[PendingMesh]->GetBodyInstance();
+		if ((PendingTime > 0.1 && Body && Body->IsValidBodyInstance()) || PendingTime > 2.0)
+		{
+			FinishSwap();
+		}
+	}
+
 	// On suit la caméra (et non le pion) : c'est elle qui décide quelles tuiles Cesium sont fines.
 	APlayerController* PC = World->GetFirstPlayerController();
 	if (!PC || !PC->PlayerCameraManager)
@@ -187,7 +201,7 @@ void APanGroundPatchActor::Tick(float DeltaSeconds)
 		// le terrain autour du joueur soit chargé (stable 1 s la première fois).
 		LoadStableTime = Tileset->GetLoadProgress() >= 99.99f ? LoadStableTime + DeltaSeconds : 0.0;
 		const bool bTerrainReady = bHasPatch ? Tileset->GetLoadProgress() >= 95.f : LoadStableTime > 1.0;
-		if ((!bHasPatch || HorizontalM > RebuildDistanceM) && bTerrainReady)
+		if ((!bHasPatch || HorizontalM > RebuildDistanceM) && bTerrainReady && PendingMesh < 0)
 		{
 			StartBuild(Location);
 		}
@@ -413,9 +427,10 @@ void APanGroundPatchActor::ApplyResult(FPending& Pending)
 	}
 	Mesh->CreateMeshSection_LinearColor(1, Vc, Tc, TArray<FVector>(), TArray<FVector2D>(), TArray<FLinearColor>(), TArray<FProcMeshTangent>(), true);
 	Mesh->SetMeshSectionVisible(1, false);
-
-	Meshes[ActiveMesh]->ClearAllMeshSections();
-	ActiveMesh = 1 - ActiveMesh;
+	// Nouveau patch caché tant que sa collision cuit : l'échange se fait dans FinishSwap.
+	Mesh->SetMeshSectionVisible(0, false);
+	PendingMesh = 1 - ActiveMesh;
+	PendingTime = 0.0;
 
 	// Blocs : sphères aplaties posées sur le sol du patch.
 	Rocks->ClearInstances();
@@ -433,10 +448,7 @@ void APanGroundPatchActor::ApplyResult(FPending& Pending)
 	}
 	Rocks->AddInstances(Instances, false);
 
-	// Centre au sol du patch (et non la caméra) : sert à l'enfoncement de Cesium dans le matériau.
-	PatchCenter = O + V[V.Num() / 2];
-	bHasPatch = true;
-	SetCesiumSuppressed(true);
+	PendingCenter = O + V[V.Num() / 2];
 
 	const double MeshMs = (FPlatformTime::Seconds() - T0) * 1000.0;
 	{
@@ -452,6 +464,46 @@ void APanGroundPatchActor::ApplyResult(FPending& Pending)
 		Pending.SampleMs, R.stats.totalMs, MeshMs, (int32)R.craters.size(), (int32)R.rocks.size(), (unsigned long long)R.hash);
 }
 
+void APanGroundPatchActor::FinishSwap()
+{
+	UProceduralMeshComponent* NewMesh = Meshes[PendingMesh];
+	NewMesh->SetMeshSectionVisible(0, true);
+	Meshes[1 - PendingMesh]->ClearAllMeshSections();
+	ActiveMesh = PendingMesh;
+	PendingMesh = -1;
+
+	// Centre au sol du patch (et non la caméra) : sert à l'enfoncement de Cesium dans le matériau.
+	PatchCenter = PendingCenter;
+	bHasPatch = true;
+	SetCesiumSuppressed(true);
+
+	// Les pions pilotés ici qui se retrouvent sous la surface du nouveau patch (ils tenaient sur Cesium,
+	// jusqu'à quelques mètres plus bas) sont remontés dessus : Cesium ne les porte plus.
+	for (TActorIterator<APawn> It(GetWorld()); It; ++It)
+	{
+		APawn* Pawn = *It;
+		if (!Pawn->IsLocallyControlled() || (Pawn->GetActorLocation() - PatchCenter).Length() > 30000.0)
+		{
+			continue;
+		}
+		const FVector Up = FPanMoon::UpAt(Georeference, Pawn->GetActorLocation());
+		const double HalfHeight = Pawn->GetSimpleCollisionHalfHeight();
+		const FVector Feet = Pawn->GetActorLocation() - Up * HalfHeight;
+		FHitResult Hit;
+		FCollisionQueryParams Query(SCENE_QUERY_STAT(PanPatchLift), true);
+		if (NewMesh->LineTraceComponent(Hit, Feet + Up * 5000.0, Feet - Up * 5000.0, Query))
+		{
+			const double Below = FVector::DotProduct(Hit.ImpactPoint - Feet, Up);
+			if (Below > 2.0)
+			{
+				Pawn->SetActorLocation(Hit.ImpactPoint + Up * (HalfHeight + 2.0), false, nullptr, ETeleportType::TeleportPhysics);
+				UE_LOG(LogPanPatch, Display, TEXT("%s remonté de %.2f m sur le patch"), *Pawn->GetName(), Below / 100.0);
+			}
+		}
+	}
+
+}
+
 void APanGroundPatchActor::SetCesiumSuppressed(bool bSuppressed)
 {
 	bCesiumSuppressed = bSuppressed;
@@ -462,6 +514,13 @@ void APanGroundPatchActor::SetCesiumSuppressed(bool bSuppressed)
 	// Sous le patch, seules ses collisions comptent : les tuiles Cesium n'arrêtent plus les pions,
 	// les véhicules ni les traces de visibilité (elles restent trouvables par type d'objet).
 	const ECollisionResponse Response = bSuppressed ? ECR_Ignore : ECR_Block;
+	// Cesium recopie à chaque image les réponses de collision du tileset (BodyInstance) sur toutes ses
+	// tuiles affichées : c'est donc là qu'il faut les changer, sinon le réglage par tuile est écrasé et
+	// les pions marchent sur Cesium, sous le patch (1,4 m mesuré à Apollo 11).
+	for (const ECollisionChannel Channel : { ECC_Pawn, ECC_Visibility, ECC_Camera, ECC_PhysicsBody, ECC_Vehicle })
+	{
+		Tileset->BodyInstance.SetResponseToChannel(Channel, Response);
+	}
 	TArray<UPrimitiveComponent*> Components;
 	Tileset->GetComponents<UPrimitiveComponent>(Components);
 	for (UPrimitiveComponent* C : Components)
