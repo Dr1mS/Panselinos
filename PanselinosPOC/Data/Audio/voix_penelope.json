@@ -1,0 +1,68 @@
+{
+  "_note": "Écrit par tools/audio/make_voice.py (lot E0-9), ne pas éditer. duree_ms = du début du bip d'ouverture à l'émission de bip_radio Ref 2 (E0-6) ; le bip de fermeture (fermeture_ms) suit.",
+  "version": 1,
+  "moteur": "svox-pico fr-FR",
+  "version_moteur": "libttspico-utils 1.0+git20130326-14.1build1",
+  "filtre_radio": 1,
+  "source_lignes": "exemples du GDD v0.10 §1.4 (repli en attendant E0-6)",
+  "ouverture_ms": 250,
+  "ecart_ms": 50,
+  "fermeture_ms": 250,
+  "frequence_hz": 16000,
+  "lignes": {
+    "gdd_accueil": {
+      "id": 193538255,
+      "duree_ms": 10887,
+      "voix_ms": 10537,
+      "fichier": "voix/gdd_accueil.wav",
+      "ton": "humour",
+      "texte_dit": "Bienvenue sur la Lune, collaborateur ou collaboratrice ! Votre brosse à dents vous est prêtée à titre gracieux. Sa perte sera retenue sur un salaire que vous ne percevez pas encore.",
+      "empreinte_texte": "bd562aab66d68ef7823bb7dfa647e084588358fd9eff875789b23b8a133af4d2"
+    },
+    "gdd_apollo11": {
+      "id": 2817695670,
+      "duree_ms": 8664,
+      "voix_ms": 8314,
+      "fichier": "voix/gdd_apollo11.wav",
+      "ton": "sobre",
+      "texte_dit": "Patrimoine historique détecté. Ne nettoyez pas les empreintes. La direction juridique a été très claire, et très chère.",
+      "empreinte_texte": "f31c279e206408764011f737ba33ccb60afa84343c492f396c28183a83d0854a"
+    },
+    "gdd_nuit_lunaire": {
+      "id": 1226512320,
+      "duree_ms": 7448,
+      "voix_ms": 7098,
+      "fichier": "voix/gdd_nuit_lunaire.wav",
+      "ton": "humour",
+      "texte_dit": "La nuit lunaire dure environ quatorze jours terrestres. La direction vous rappelle que l'obscurité n'est pas un motif d'absence.",
+      "empreinte_texte": "f4de9afd25fbc7c8d93ae16c92ca555e8adc72f12def0eebf90dd733ea787567"
+    },
+    "gdd_premier_m2": {
+      "id": 3567039333,
+      "duree_ms": 13987,
+      "voix_ms": 13637,
+      "fichier": "voix/gdd_premier_m2.wav",
+      "ton": "humour",
+      "texte_dit": "Un mètre carré. Plus que trente-sept billions huit cent quatre-vingt-dix-neuf milliards neuf cent quatre-vingt-dix-neuf millions neuf cent quatre-vingt-dix-neuf mille neuf cent quatre-vingt-dix-neuf. Je suis fière de vous, dans les limites prévues par la grille d'évaluation.",
+      "empreinte_texte": "522ab74397d817c0bdab5e6c5b077a294faec0c8eb6d06657cc10a3b44b9d642"
+    },
+    "gdd_robot_coince": {
+      "id": 2502785983,
+      "duree_ms": 10511,
+      "voix_ms": 10161,
+      "fichier": "voix/gdd_robot_coince.wav",
+      "ton": "humour",
+      "texte_dit": "L'unité B sept signale une pente de trente et un degrés. Elle a été placée en arrêt maladie. Son remplaçant arrive par la prochaine fusée, facturée à votre équipe.",
+      "empreinte_texte": "3cefd0e9d3dc3008dd9894cca10f64bacd292acc5b6b8ed46940d3e271cade95"
+    },
+    "gdd_un_pour_cent": {
+      "id": 2799719282,
+      "duree_ms": 11045,
+      "voix_ms": 10695,
+      "fichier": "voix/gdd_un_pour_cent.wav",
+      "ton": "humour",
+      "texte_dit": "Félicitations ! un pour cent de la Lune. À ce rythme, il vous faudra environ... je préfère ne pas vous démotiver. Voici un badge.",
+      "empreinte_texte": "ddd552f7e1dece35b22577eba1ce5b18f28254074a5d02559d4ed35d803d45f1"
+    }
+  }
+}
