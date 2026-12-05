@@ -30,6 +30,10 @@ public:
 	/** Éclairement du soleil (lux, avec l'exposition fixe du projet) ; -PanSunLux=. */
 	UPROPERTY(EditAnywhere, Category = "Lumière") float SunIntensityLux = 10.f;
 
+	/** Erreur d'écran maximale des tuiles Cesium (px). Plus bas = terrain plus fin au loin. -PanCesiumSSE= */
+	UPROPERTY(EditAnywhere, Category = "Pansélinos")
+	float CesiumMaxScreenSpaceError = 16.f;
+
 private:
 	UPROPERTY(Transient) TObjectPtr<class UMaterialParameterCollection> MoonParameters;
 	UPROPERTY(Transient) TObjectPtr<class ADirectionalLight> SunActor;
