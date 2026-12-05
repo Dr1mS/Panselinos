@@ -78,7 +78,7 @@ def main() -> int:
     # 24 s : P.É.N.É.L.O.P.E. à la radio.
     with open(make_voice.data_path(ROOT), encoding="utf-8") as f:
         voices = json.load(f)["lignes"]
-    key = "gdd_premier_m2" if "gdd_premier_m2" in voices else sorted(voices)[0]
+    key = next((k for k in ("pen_obj_balayette", "gdd_premier_m2") if k in voices), sorted(voices)[0])
     v = voices[key]
     t_open = 24.5
     put(load("sfx/radio_quindar_debut.wav"), t_open)

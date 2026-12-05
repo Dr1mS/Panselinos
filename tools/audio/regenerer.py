@@ -103,9 +103,10 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--racine", default=make_voice.repo_root())
     ap.add_argument("--tout", action="store_true", help="régénérer aussi toutes les voix")
+    ap.add_argument("--narratif", help="fichier ou dossier de lignes de E0-6 (par défaut PanselinosPOC/Data/Narrative/)")
     args = ap.parse_args()
     sfx = make_sfx.build(args.racine)
-    voice = make_voice.build(args.racine, args.tout)
+    voice = make_voice.build(args.racine, args.tout, narrative=args.narratif)
     m = write_manifest(args.racine, sfx, voice)
     print(f"{len(m['fichiers'])} fichiers, {m['total_octets'] / 1e6:.2f} Mo")
     return 0

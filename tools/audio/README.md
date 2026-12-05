@@ -22,7 +22,7 @@ La liste complète, avec licence, sonie et empreinte de chaque fichier, est dans
 
 - **Moteur : SVOX Pico, voix fr-FR**, licence Apache 2.0 (code d'AOSP ; détail et nuance sur les données de langue dans art/audio/README.md). Choisi parce que sa licence autorise l'usage commercial et qu'il s'installe en une commande (`apt install libttspico-utils`) sur Linux, dans WSL et en CI. Son grain un peu daté passe bien pour une IA d'entreprise à la radio.
 - **Écarté pour l'instant : Kokoro-82M** (poids Apache 2.0, voix française `ff_siwis` entraînée sur la base SIWIS, CC BY 4.0), plus naturel, mais Hugging Face n'est pas joignable depuis le cloud de ce projet. Le script a été écrit pour qu'un autre moteur se branche dans `synthesize()` (**Proposition** pour plus tard, à écouter d'abord).
-- **Lignes** : `PanselinosPOC/Data/Narrative/*.json` (E0-6). Tout objet avec `"cle"` et `"texte"` est une ligne ; `"texte_dit"` prime pour la prononciation ; `"ton"` (`humour` ou `sobre`) règle un peu le débit et la hauteur ; `"voix": false` exclut une ligne. Format convenu avec E0-6 le 5 décembre 2026. Tant que E0-6 n'a rien poussé, le script dit les 6 exemples du GDD §1.4 (`art/audio/voix/lignes_gdd.json`).
+- **Lignes** : `PanselinosPOC/Data/Narrative/*.json` (E0-6). Tout objet avec `"cle"` et `"texte"` est une ligne ; `"texte_dit"` prime pour la prononciation ; `"ton"` (`humour` ou `sobre`) règle un peu le débit et la hauteur ; `"voix": false` exclut une ligne. Format convenu avec E0-6 le 5 décembre 2026. Les 45 lignes livrées viennent de `ere0.json` de E0-6 (branche `lot/e0-6-penelope`, commit 49a5575), générées avec `--narratif` pour ne pas copier le fichier de E0-6 dans cette branche. Sans lignes de E0-6, le script retombe sur les 6 exemples du GDD §1.4 (`art/audio/voix/lignes_gdd.json`).
 - **Prononciation** : `art/audio/voix/prononciation.json` (sigles, « P.É.N.É.L.O.P.E. » dit « Pénélope »), puis des règles : nombres en toutes lettres, unités (« 1 m² » → « un mètre carré »), mots en capitales d'insistance, écriture inclusive dite en toutes lettres (« collaborateur·rice » → « collaborateur ou collaboratrice », **Proposition** : ça sonne comme une note RH).
 - **Filtre radio** : bande 300 Hz à 3 kHz, présence vers 1,8 kHz, saturation douce, souffle qui s'ouvre 120 ms avant la voix et se ferme 150 ms après. Déterministe : la même ligne donne le même fichier.
 - **Table des durées** : `PanselinosPOC/Data/Audio/voix_penelope.json`. Pour chaque clé : `id` (= `KeyToId(cle)`), `duree_ms` (du début du bip d'ouverture au moment où E0-6 émet `bip_radio` Ref 2, soit 250 + 50 + voix + 50 ms), `voix_ms`, `fichier`, `texte_dit`, `empreinte_texte`.
@@ -44,7 +44,7 @@ cmake --build build/audio
 ctest --test-dir build/audio --output-on-failure
 ```
 
-Quand E0-6 change ses lignes, `python -I tools/audio/regenerer.py` refait seulement les voix dont le texte a changé et supprime celles des lignes retirées. `python -I tools/audio/make_voice.py --verifier` dit, sans moteur, si chaque ligne a sa voix à jour (pour la CI de E0-11).
+Quand E0-6 change ses lignes, `python -I tools/audio/regenerer.py` (ou `--narratif <chemin de ere0.json>` avant intégration) refait seulement les voix dont le texte a changé et supprime celles des lignes retirées. `python -I tools/audio/make_voice.py --verifier` dit, sans moteur, si chaque ligne a sa voix à jour (pour la CI de E0-11). Dans cette branche seule, où `Data/Narrative/` n'existe pas encore, il vérifie seulement la cohérence de la table et des fichiers ; la vérification complète reprend après intégration.
 
 Trois tests CTest : `son_coeur` (directeur de son et pas, C++17 sans Unreal, g++ et clang avec les avertissements d'Unreal en erreur), `son_outils` (sonie BS.1770-4 contre la norme, nombres, prononciation, filtres, déterminisme), `son_livraison` (critères ci-dessous sur les fichiers livrés).
 
@@ -54,16 +54,16 @@ Maquette d'écoute de 40 s (pas, brosse, dépôt, bips, P.É.N.É.L.O.P.E.) : `p
 
 | Critère (fiche E0-9) | Comment c'est tenu | Mesure |
 |---|---|---|
-| 0 son aérien | trois canaux seulement dans la banque C++ ; tout est joué en 2D ; aucun son d'un autre joueur ; contacts sans aigus | `check_audio.py` : 35/35 fichiers sur contact, casque ou radio, contacts < 1 % d'énergie au-dessus de 2 kHz ; `test_audio_core` |
-| Chaque fichier a sa licence | `art/audio/manifest.json`, licences à usage commercial | 35/35 |
+| 0 son aérien | trois canaux seulement dans la banque C++ ; tout est joué en 2D ; aucun son d'un autre joueur ; contacts sans aigus | `check_audio.py` : 74/74 fichiers sur contact, casque ou radio, contacts < 1 % d'énergie au-dessus de 2 kHz ; `test_audio_core` |
+| Chaque fichier a sa licence | `art/audio/manifest.json`, licences à usage commercial | 74/74 |
 | < 50 ms entre l'appui et le son de l'outil | ordre émis dans la même trame que `outil_debut`, fondu d'entrée de 10 ms, sons préchargés, fichiers sans blanc initial | blanc initial < 1 ms ; à mesurer sur le PC en vague 3 (tampon audio d'Unreal compris) |
 | Niveaux à ±1 dB d'une référence | sonie BS.1770-4 par catégorie, référence : voix radio à -20 LUFS | écart max < 0,01 dB |
-| Chaque ligne de E0-6 parlée, une seule commande | `regenerer.py`, incrémental ; `make_voice.py --verifier` | 6/6 lignes (exemples du GDD, en attendant E0-6) |
-| < 30 Mo de sons (Proposition) | 24 kHz pour les effets, 16 kHz pour la voix | 3,45 Mo ; ~0,32 Mo par ligne de 10 s, soit de la place pour ~80 lignes |
+| Chaque ligne de E0-6 parlée, une seule commande | `regenerer.py`, incrémental ; `make_voice.py --verifier` | 45/45 lignes de E0-6 (5,6 s de génération pour tout) |
+| < 30 Mo de sons (Proposition) | 24 kHz pour les effets, 16 kHz pour la voix | 13,4 Mo ; ~0,26 Mo par ligne (8,2 s en moyenne), soit de la place pour ~60 lignes de plus |
 
 ## Ce que le lot attend des autres
 
-- **E0-6** : pousser `PanselinosPOC/Data/Narrative/ere0.json` ; le lot régénère alors la voix depuis sa branche. E0-6 lit `duree_ms` dans `Data/Audio/voix_penelope.json`.
+- **E0-6** : prévenir quand `ere0.json` change, pour régénérer. E0-6 lit `duree_ms` dans `Data/Audio/voix_penelope.json` et émet Ref 2 à début + `duree_ms`.
 - **E0-12 (fil POC)** : poser le composant sur le personnage et l'abonner au bus ; importer les sons (voir [INTEGRATION.md](INTEGRATION.md)).
 - **E0-10** : donner au composant l'identifiant stable du joueur local (`SetLocalPlayerId`) ; en partie seule, rien à faire.
 - **E0-11** : ajouter `tools/audio/` au CMake racine et à `proprietaires.json` (dossiers ci-dessus) ; en CI, `apt install libttspico-utils` n'est utile que pour régénérer, `--verifier` suffit pour contrôler.

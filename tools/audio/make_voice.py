@@ -60,11 +60,23 @@ def load_dictionary(root: str) -> dict[str, str]:
         return json.load(f)["entrees"]
 
 
-def line_sources(root: str) -> tuple[list[str], str]:
+def line_sources(root: str, narrative: str | None = None) -> tuple[list[str], str]:
+    """Fichiers de lignes : --narratif (fichier ou dossier), sinon Data/Narrative/ de
+    l'arbre, sinon les exemples du GDD. --narratif sert à générer depuis la
+    branche de E0-6 sans copier ses fichiers dans les dossiers de ce lot."""
+    if narrative:
+        if os.path.isdir(narrative):
+            files = sorted(os.path.join(narrative, n) for n in os.listdir(narrative) if n.endswith(".json"))
+        else:
+            files = [narrative]
+        return files, "PanselinosPOC/Data/Narrative/ (E0-6)"
     files = vt.narrative_files(root)
     if files:
         return files, "PanselinosPOC/Data/Narrative/ (E0-6)"
-    return [os.path.join(root, "art", "audio", "voix", "lignes_gdd.json")], "exemples du GDD v0.10 §1.4 (repli en attendant E0-6)"
+    return [os.path.join(root, "art", "audio", "voix", "lignes_gdd.json")], GDD_SOURCE
+
+
+GDD_SOURCE = "exemples du GDD v0.10 §1.4 (repli en attendant E0-6)"
 
 
 def tone_params(line: dict) -> dict:
@@ -134,17 +146,33 @@ def load_existing(root: str) -> dict:
     return {"lignes": {}}
 
 
-def plan(root: str) -> tuple[list[dict], str, dict[str, str]]:
-    files, source = line_sources(root)
+def plan(root: str, narrative: str | None = None) -> tuple[list[dict], str, dict[str, str]]:
+    files, source = line_sources(root, narrative)
     lines = vt.load_lines(files)
     dictionary = load_dictionary(root)
     return lines, source, dictionary
 
 
-def verify(root: str) -> list[str]:
-    """Erreurs si une ligne manque de voix, a une voix périmée, ou si une voix est orpheline."""
-    lines, _, dictionary = plan(root)
-    data = load_existing(root).get("lignes", {})
+def verify(root: str, narrative: str | None = None) -> list[str]:
+    """Erreurs si une ligne manque de voix, a une voix périmée, ou si une voix est orpheline.
+
+    Si la table a été faite depuis les lignes de E0-6 mais que l'arbre ne les
+    contient pas (branche de ce lot seule, avant intégration), la vérification
+    se limite à la cohérence de la table et des fichiers ; elle redevient
+    complète dès que Data/Narrative/ est là."""
+    table = load_existing(root)
+    data = table.get("lignes", {})
+    lines, source, dictionary = plan(root, narrative)
+    if source == GDD_SOURCE and table.get("source_lignes", GDD_SOURCE) != GDD_SOURCE:
+        errors = []
+        for k, e in data.items():
+            if not os.path.exists(os.path.join(root, "art", "audio", "voix", k + ".wav")):
+                errors.append(f"{k} : fichier voix absent")
+            if e.get("id") != pa.key_to_id(k):
+                errors.append(f"{k} : id {e.get('id')} != KeyToId")
+            if e.get("empreinte_texte") != fingerprint(e.get("texte_dit", ""), tone_params(e)):
+                errors.append(f"{k} : empreinte incohérente avec texte_dit")
+        return errors
     errors = []
     keys = set()
     for ln in lines:
@@ -167,8 +195,8 @@ def verify(root: str) -> list[str]:
     return errors
 
 
-def build(root: str, everything: bool = False, log=print) -> dict:
-    lines, source, dictionary = plan(root)
+def build(root: str, everything: bool = False, log=print, narrative: str | None = None) -> dict:
+    lines, source, dictionary = plan(root, narrative)
     out_dir = os.path.join(root, "art", "audio", "voix")
     os.makedirs(out_dir, exist_ok=True)
     old = load_existing(root).get("lignes", {})
@@ -227,14 +255,15 @@ def main() -> int:
     ap.add_argument("--racine", default=repo_root())
     ap.add_argument("--tout", action="store_true", help="régénérer toutes les lignes")
     ap.add_argument("--verifier", action="store_true", help="vérifier sans synthèse")
+    ap.add_argument("--narratif", help="fichier ou dossier de lignes de E0-6 (par défaut PanselinosPOC/Data/Narrative/)")
     args = ap.parse_args()
     if args.verifier:
-        errors = verify(args.racine)
+        errors = verify(args.racine, args.narratif)
         for e in errors:
             print("ERREUR", e)
         print("voix à jour" if not errors else f"{len(errors)} erreur(s)")
         return 1 if errors else 0
-    data = build(args.racine, args.tout)
+    data = build(args.racine, args.tout, narrative=args.narratif)
     print(f"{len(data['lignes'])} lignes ({data['source_lignes']})")
     return 0
 
