@@ -24,8 +24,14 @@ public:
 	/** Lumière d'appoint (ombres légèrement débouchées), fraction du soleil ; -PanFill=. */
 	UPROPERTY(EditAnywhere, Category = "Lumière") float FillFraction = 0.04f;
 
+	/** Correction d'exposition en diaphragmes (exposition manuelle) ; -PanExposure=. */
+	UPROPERTY(EditAnywhere, Category = "Lumière") float ExposureBias = 0.0f;
+	/** Éclairement du soleil (lux, avec l'exposition fixe du projet) ; -PanSunLux=. */
+	UPROPERTY(EditAnywhere, Category = "Lumière") float SunIntensityLux = 30.f;
+
 private:
 	void SetupLighting();
+	void SetupPostProcess();
 };
 
 /** Affichage : mode, vitesse, altitude, position, images par seconde, aide des touches. */

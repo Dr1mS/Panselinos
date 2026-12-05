@@ -65,6 +65,14 @@ void APanPlayerController::PlayerTick(float DeltaTime)
 	}
 
 	// Au démarrage : en vol au-dessus du site ; dès que le terrain est chargé, on pose le joueur à pied.
+	// Les bancs automatiques (-PanCapture, -PanWalk…) pilotent eux-mêmes la caméra et le pion.
+	static const bool bBench = FParse::Param(FCommandLine::Get(), TEXT("PanCapture")) || FParse::Param(FCommandLine::Get(), TEXT("PanWalk"))
+		|| FParse::Param(FCommandLine::Get(), TEXT("PanPrecision"));
+	if (bBench)
+	{
+		return;
+	}
+
 	if (!bAutoLanded)
 	{
 		const ACesium3DTileset* Tileset = nullptr;

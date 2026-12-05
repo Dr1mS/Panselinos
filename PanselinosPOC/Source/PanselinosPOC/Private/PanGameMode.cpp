@@ -6,6 +6,7 @@
 #include "Engine/DirectionalLight.h"
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
+#include "Engine/PostProcessVolume.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Misc/CommandLine.h"
@@ -28,7 +29,10 @@ void APanGameMode::StartPlay()
 	FParse::Value(Cmd, TEXT("PanSunElevation="), SunElevationDeg);
 	FParse::Value(Cmd, TEXT("PanSunAzimuth="), SunAzimuthDeg);
 	FParse::Value(Cmd, TEXT("PanFill="), FillFraction);
+	FParse::Value(Cmd, TEXT("PanExposure="), ExposureBias);
+	FParse::Value(Cmd, TEXT("PanSunLux="), SunIntensityLux);
 	SetupLighting();
+	SetupPostProcess();
 	Super::StartPlay();
 }
 
@@ -84,6 +88,10 @@ void APanGameMode::SetupLighting()
 	Sun->GetRootComponent()->SetMobility(EComponentMobility::Movable);
 	Sun->SetActorRotation((-Direction(SunAzimuthDeg, SunElevationDeg)).Rotation());
 	UDirectionalLightComponent* SunLight = Cast<UDirectionalLightComponent>(Sun->GetLightComponent());
+	if (SunLight)
+	{
+		SunLight->SetIntensity(SunIntensityLux);
+	}
 
 	// Lumière d'appoint sans ombre, à l'opposé du soleil : ombres légèrement débouchées (choix de DA).
 	FActorSpawnParameters Params;
@@ -104,6 +112,31 @@ void APanGameMode::SetupLighting()
 		FillLight->MarkRenderStateDirty();
 		SunLight->MarkRenderStateDirty();
 	}
+}
+
+void APanGameMode::SetupPostProcess()
+{
+	// Exposition fixe (pas d'adaptation automatique qui délaverait le sol), réglable par -PanExposure=.
+	FActorSpawnParameters Params;
+	APostProcessVolume* Volume = GetWorld()->SpawnActor<APostProcessVolume>(APostProcessVolume::StaticClass(), FTransform::Identity, Params);
+	if (!Volume)
+	{
+		return;
+	}
+	Volume->bUnbound = true;
+	Volume->Priority = 10.f;
+	FPostProcessSettings& S = Volume->Settings;
+	S.bOverride_AutoExposureMethod = true;
+	S.AutoExposureMethod = AEM_Manual;
+	S.bOverride_AutoExposureApplyPhysicalCameraExposure = true;
+	S.AutoExposureApplyPhysicalCameraExposure = false;
+	S.bOverride_AutoExposureBias = true;
+	S.AutoExposureBias = ExposureBias;
+	// Pas de flou de mouvement ni de vignettage : lisibilité d'abord.
+	S.bOverride_MotionBlurAmount = true;
+	S.MotionBlurAmount = 0.f;
+	S.bOverride_VignetteIntensity = true;
+	S.VignetteIntensity = 0.f;
 }
 
 void APanHUD::DrawHUD()
