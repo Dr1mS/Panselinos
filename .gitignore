@@ -1,0 +1,27 @@
+# Unreal Engine : fichiers générés
+**/Binaries/
+**/Intermediate/
+**/Saved/
+**/DerivedDataCache/
+**/Build/Windows/
+**/.vs/
+**/.vsconfig
+*.sln
+*.suo
+*.opensdf
+*.sdf
+*.VC.db
+*.VC.opendb
+**/Plugins/**/Binaries/
+**/Plugins/**/Intermediate/
+
+# Plugins tiers téléchargés (réinstallables, voir tools/)
+**/Plugins/CesiumForUnreal/
+
+# Mesures et captures brutes
+**/Measurements/raw/
+
+# Divers
+.DS_Store
+Thumbs.db
+*.tmp
