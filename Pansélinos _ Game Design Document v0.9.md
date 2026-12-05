@@ -2,7 +2,7 @@
 
 *Projet d'Adrien « Dr1mS » (Annecy). Jeu coopératif de nettoyage de la Lune à l'échelle 1:1, sous Unreal Engine 5, construit par une équipe d'agents Claude Code.*
 
-*v0.10 (5 décembre 2026) : intègre les décisions prises par Adrien pendant le POC « Lune 1:1 » : origine du monde commune et déplacement décidé par le client (§2.4, §4.1), fin du jeu au 100 % (§3.5), déplacements des joueurs (§3.4.4), station Albédo (§3.8), écarts de direction artistique (§6), crédits Cesium ion (§7.3) ; précise que les petits cratères de 1–60 m s'entendent en diamètre (§2.5). Ce qui n'est pas tranché est marqué **Proposition**.*
+*v0.10 (5 décembre 2026) : intègre les décisions prises par Adrien pendant le POC « Lune 1:1 » : origine du monde commune et déplacement décidé par le client (§2.4, §4.1), fin du jeu au 100 % (§3.5), déplacements des joueurs (§3.4.4), station Albédo (§3.8), écarts de direction artistique (§6), crédits Cesium ion (§7.3) ; porte les petits cratères procéduraux à 1–120 m de diamètre (§2.5). Ce qui n'est pas tranché est marqué **Proposition**.*
 
 Pansélinos est faisable si l'on accepte trois décisions structurantes : (1) « nettoyer » modifie une **couche de surface** (masque de poussière), pas la géométrie, ce qui permet d'utiliser un terrain lunaire réel statique et streamé ; (2) l'automatisation est **simulée en agrégé** (fronts de nettoyage et flux logistiques calculés par cellule de ~1 km²), jamais robot par robot au-delà de la bulle des joueurs ; (3) le réseau multi-hôtes par zones est un **système à construire soi-même** au-dessus des listen servers d'UE5, à dé-risquer dès le premier mois.
 
@@ -132,7 +132,7 @@ Point clé : la **résolution réelle s'arrête à ~59 m** sur l'essentiel de la
 ### 2.5 Générer le détail au-delà des données réelles
 
 1. **59 m → 5 m** : bruit fractal contraint (le relief réel fixe la basse fréquence) et adoucissement des cratères selon l'âge.
-2. **Petits cratères (1–60 m de diamètre)** : population procédurale en loi de puissance, modulée par l'âge géologique (mers = moins de cratères), semis déterministe identique sur tous les PC (indispensable au réseau).
+2. **Petits cratères (1–120 m de diamètre**, décision du 5 décembre 2026, au lieu de 1–60 m) : population procédurale en loi de puissance, modulée par l'âge géologique (mers = moins de cratères), semis déterministe identique sur tous les PC (indispensable au réseau).
 3. **Blocs** : PCG + Nanite, plus denses autour des cratères frais ; assets photogrammétriques de l'auteur.
 4. **Régolithe** : matériau à couches (poussière / sol compacté / traces), effet d'opposition (plus brillant soleil dans le dos).
 5. **La poussière** est la *couche de jeu* : nettoyer révèle un sol plus sombre et net, lisible à 1 m comme depuis l'orbite.
