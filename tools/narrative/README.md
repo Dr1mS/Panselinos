@@ -48,7 +48,7 @@ Quatre tests :
 3. `narrative_export_a_jour` : la table de chaînes et la fiche de relecture sont à jour avec `ere0.json`.
 4. `narrative_journal_a_jour` : le journal est à jour avec `make_journal.py`.
 
-Vérifié le 5 décembre 2026 avec g++ 13 et clang 18 (avertissements stricts en erreur, sans exceptions ni RTTI), et sous AddressSanitizer et UndefinedBehaviorSanitizer.
+Vérifié le 5 décembre 2026 avec g++ 13 et clang 18, en C++17 et en C++20 comme Unreal 5 (`-DPAN_CXX_STANDARD=20`), avertissements stricts en erreur, sans exceptions ni RTTI, et sous AddressSanitizer et UndefinedBehaviorSanitizer. Avec les vraies durées de voix d'E0-9 (`voix_penelope.json` de la PR #6, de 3,7 à 14,3 s), le journal de 2 h passe aussi les critères ; un cinquième test, `narrative_journal_2h_voix`, s'ajoute tout seul quand ce fichier est dans l'arbre.
 
 Après une modification de `ere0.json` :
 

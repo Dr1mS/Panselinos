@@ -5,7 +5,9 @@
 cmake_minimum_required(VERSION 3.16)
 project(pan_narrative CXX)
 
-set(CMAKE_CXX_STANDARD 17)
+# Unreal 5 compile les modules en C++20 : tester aussi avec -DPAN_CXX_STANDARD=20.
+set(PAN_CXX_STANDARD 17 CACHE STRING "Norme C++ (17 ou 20)")
+set(CMAKE_CXX_STANDARD ${PAN_CXX_STANDARD})
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 enable_testing()
@@ -58,6 +60,15 @@ add_test(NAME narrative_journal_2h
   COMMAND rejoue_journal ${PAN_DATA}/ere0.json
     ${CMAKE_CURRENT_SOURCE_DIR}/journaux/session_2h_4j.journal
     --attendu ${CMAKE_CURRENT_SOURCE_DIR}/journaux/session_2h_4j.attendu)
+
+# Avec les vraies durées de voix d'E0-9, quand elles sont dans l'arbre (après intégration) :
+# mêmes critères, sans suite attendue (elle dépend des durées).
+set(PAN_VOICE ${PAN_ROOT}/PanselinosPOC/Data/Audio/voix_penelope.json)
+if(EXISTS ${PAN_VOICE})
+  add_test(NAME narrative_journal_2h_voix
+    COMMAND rejoue_journal ${PAN_DATA}/ere0.json
+      ${CMAKE_CURRENT_SOURCE_DIR}/journaux/session_2h_4j.journal --voix ${PAN_VOICE})
+endif()
 
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND)
