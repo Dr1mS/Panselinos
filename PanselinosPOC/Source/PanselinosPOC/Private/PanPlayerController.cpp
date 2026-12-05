@@ -187,7 +187,7 @@ void APanPlayerController::TickCleaning(float DeltaTime)
 	FPanNetStroke S;
 	S.From = LastHeadEcef;
 	S.To = To;
-	S.Up = Georeference->TransformUnrealDirectionToEarthCenteredEarthFixed(Up);
+	S.Up = Georeference->TransformUnrealDirectionToEarthCenteredEarthFixed(Up).GetSafeNormal(); // la conversion passe aussi les cm en m
 	S.WidthMm = Tool.WidthMm;
 	S.Tool = int32(Tool.Tool);
 	S.Seq = ++StrokeSeq;
@@ -223,8 +223,10 @@ void APanPlayerController::ServerCleanStroke_Implementation(FPanNetStroke Stroke
 	Net->HostApply(Stroke, Cleaned, Dust, Refusal);
 	if (Refusal != 0)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("Passage refusé : joueur %d, séquence %d, raison %d, longueur %.3f m en %d ms"),
-			Stroke.Player, Stroke.Seq, Refusal, FVector::Dist(Stroke.From, Stroke.To), Stroke.DurationMs);
+		UE_LOG(LogTemp, Warning, TEXT("Passage refusé : joueur %d, séquence %d, raison %d, longueur %.3f m en %d ms, largeur %d mm, altitude %.1f m, |haut| %.3f, cos %.3f"),
+			Stroke.Player, Stroke.Seq, Refusal, FVector::Dist(Stroke.From, Stroke.To), Stroke.DurationMs, Stroke.WidthMm,
+			Stroke.From.Length() - Pan::Contracts::kMoonRadiusM, Stroke.Up.Length(),
+			FVector::DotProduct(Stroke.Up.GetSafeNormal(), Stroke.From.GetSafeNormal()));
 	}
 	MyCleanedCm2 += Cleaned;
 	DustG += Dust;

@@ -1,4 +1,5 @@
 #include "PanNetBenchSubsystem.h"
+#include "Contracts/PanContracts.h"
 
 #include "Cesium3DTileset.h"
 #include "CesiumGeoreference.h"
@@ -143,7 +144,9 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 		else
 		{
 			if (Scenario == TEXT("R1")) { Lon = SiteLon + LonOffsetDeg(3.0, SiteLat); }
-			else if (Scenario == TEXT("C")) { Lon = SiteLon + LonOffsetDeg(103.0, SiteLat); }
+			// C : 3 m au nord de l'hôte, pour que les deux bandes parallèles ne se croisent pas (sinon le
+			// client bute sur l'hôte arrêté au bout de sa bande).
+			else if (Scenario == TEXT("C")) { Lon = SiteLon + LonOffsetDeg(100.0, SiteLat); Lat = SiteLat + FMath::RadiansToDegrees(3.0 / Pan::Contracts::kMoonRadiusM); }
 			else if (Scenario == TEXT("R2") || Scenario == TEXT("R4") || Scenario == TEXT("R6") || Scenario == TEXT("R9")) { Lat = AntiLat; Lon = AntiLon; }
 		}
 		PC->TeleportOnFoot(Lat, Lon);
@@ -211,7 +214,9 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 				PC->bBenchClean = false;
 				Me->BenchSpeedOverride = 0.f;
 				Me->PanSetHeading(-Me->PanHeading());
-				Me->SetActorRotation(FRotationMatrix::MakeFromXZ(-Me->GetActorForwardVector(), Me->GetActorUpVector()).Rotator());
+				const FRotator Turned = FRotationMatrix::MakeFromXZ(-Me->GetActorForwardVector(), Me->GetActorUpVector()).Rotator();
+				Me->SetActorRotation(Turned);
+				PC->SetControlRotation(Turned); // sinon le contrôleur remet le regard dans l'axe de la marche (client)
 				Me->SetBenchPitch(-25.f);
 				Enter(EPhase::Visit);
 				break;
@@ -231,6 +236,13 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 			{
 				const FString Shot = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Measurements") / FString::Printf(TEXT("nettoyage_%s.png"), bIsA ? TEXT("A") : TEXT("B")));
 				FScreenshotRequest::RequestScreenshot(Shot, false, false);
+				if (PC && PC->PlayerCameraManager && Me)
+				{
+					const FVector Look = PC->PlayerCameraManager->GetCameraRotation().Vector();
+					const FVector Back = (WalkStart - Me->GetActorLocation()).GetSafeNormal();
+					UE_LOG(LogPanNet, Display, TEXT("Capture : regard · retour vers le départ = %.2f, regard · haut = %.2f, bande à %.1f m"),
+						FVector::DotProduct(Look, Back), FVector::DotProduct(Look, -Me->GetGravityDirection()), (WalkStart - Me->GetActorLocation()).Length() / 100.0);
+				}
 				if (APanCleaningNet* Net = APanCleaningNet::Get(World))
 				{
 					Append(CsvPath, FString::Printf(TEXT("%lld,%s,evenement,nettoyage,%.2f,hash=%llu,,,,,,,,,,,,,,\n"),
