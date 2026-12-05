@@ -22,6 +22,7 @@ expositions) est une **proposition** à régler sur captures, face aux photos Ap
 | `tools/regolith/custom_node_code.hlsl` | Code à coller dans le nœud Custom |
 | `tools/regolith/check_shader.py` | Compile le `.ush` avec dxc (SM 6.6) et fxc (SM 5.0), nœud Custom simulé |
 | `tools/regolith/test_regolith.py` | Tous les tests (déterminisme, tuilage, normales, loi des cratères, photométrie, shader) |
+| `tools/regolith/preview_antitiling.py` | Aperçu de dessus des couches macro et méso, sans puis avec anti-tuilage (réplique Python du shader) |
 
 ## 1. Générer les textures
 
@@ -103,9 +104,8 @@ matériau, pour que toutes les tuiles Cesium et tous les joueurs voient la même
 ## 4. Graphe du matériau
 
 Matériau opaque, Default Lit, **« Tangent Space Normal » décoché** (la normale sortie est
-en repère monde). Cesium Moon n'a pas d'imagerie dans le POC : un matériau simple assigné
-au champ Material du tileset devrait suffire (à vérifier ; sinon partir d'une copie de
-`M_CesiumBaseMaterial`).
+en repère monde). Le POC (`tools/regolith_integrate.py`) assigne `M_Regolith` au tileset et
+lit l'imagerie Cesium par les paramètres glTF `baseColorTexture` × `baseColorFactor`.
 
 **Coordonnées (précision LWC).** Ne pas passer la position monde au nœud Custom. Dans le graphe :
 `Absolute World Position` → `Multiply` par la constante → `Frac` → entrée du Custom.
@@ -129,18 +129,21 @@ Entrées (les noms doivent être exacts, l'ordre est libre) :
 | `UvwGrain` | float3 | Frac(Absolute World Position × 0,02) | période 50 cm |
 | `UvwRelief` | float3 | Frac(Absolute World Position × 0,00125) | période 8 m |
 | `UvwMacro` | float3 | Frac(Absolute World Position × 0,00015625) | période 64 m (texture relief reprise) |
+| `UvwMeso` | float3 | Frac(Absolute World Position × 0,000019531250) | **v2.** période 512 m (texture relief reprise) |
+| `UvwTile` | float3 | Frac(Absolute World Position × 6,103515625e-7) | **v2.** domaine de 16,384 km de l'anti-tuilage et des variations basse fréquence |
 | `GeoNormal` | float3 | VertexNormalWS | |
 | `CameraVec` | float3 | CameraVector | |
 | `SunDir` | float3 | MPC_Lune.SunDirection (RGB) | |
 | `PixelDist` | float | PixelDepth × 0,01 | mètres |
-| `CesiumColor` | float3 | constante (0,1 ; 0,1 ; 0,1) ou couleur Cesium | ignorée si `CesiumColorWeight` = 0 |
+| `CesiumColor` | float3 | imagerie Cesium (baseColorTexture × baseColorFactor) | **v2 : en multiplication** (luminance / `CesiumReference`), plus en remplacement |
 | `GrainNormal` | Texture Object | regolith_grain_normal | |
 | `GrainPack` | Texture Object | regolith_grain_pack | |
 | `ReliefNormal` | Texture Object | regolith_relief_normal | |
 | `ReliefPack` | Texture Object | regolith_relief_pack | |
 | `MareFactor` | float | Scalar Parameter | 1 = mer (Apollo 11), 0 = hautes terres |
 | `ColorAccent` | float | MPC_Lune.Regolith_ColorAccent | 0 = réel ; 1 = teintes ×5 et contraste mers/hautes terres ×2 |
-| `CesiumColorWeight` | float | Scalar Parameter | 0 |
+| `CesiumColorWeight` | float | Scalar Parameter, **v2 : constante 1** (remplacer la rampe 300 m → 1,5 km) | 0 = imagerie ignorée, 1 = variations de l'imagerie appliquées partout |
+| `CesiumReference` | float | Scalar Parameter | **v2.** 0,1 ; luminance linéaire moyenne de l'imagerie autour du site. À régler : avec `CesiumColorWeight` 0 puis 1, la luminosité moyenne au point Apollo 11 ne doit pas changer |
 | `CleanMask` | float | constante 0 (masque de propreté à venir) | 0 = sale, 1 = nettoyé |
 | `CleanDarken` | float | MPC_Lune.Regolith_CleanDarken | 0,35 ; 0 = réel ≈ 0,1–0,15 |
 | `ShadowFill` | float | MPC_Lune.Regolith_ShadowFill | 0,02 ; 0 = réel |
@@ -148,9 +151,16 @@ Entrées (les noms doivent être exacts, l'ordre est libre) :
 | `NormalStrength` | float | Scalar Parameter | 1 = pentes réelles |
 | `OppositionAmplitude` | float | Scalar Parameter | 0,6 (B0 de Hapke) |
 | `LunarLambertWeight` | float | Scalar Parameter | 1 = lune réelle, 0 = Lambert d'UE (pour comparer) |
+| `AntiTiling` | float | Scalar Parameter | **v2.** 1 = anti-tuilage ; 0 = une lecture par couche (pour mesurer le coût en `stat gpu`) |
+| `LowFreqAlbedo` | float | Scalar Parameter | **v2.** 0,08 ; amplitude des taches d'albédo de 16 m à 1 km, 0 = aucune |
+| `MesoStrength` | float | Scalar Parameter | **v2.** 1 ; relief de la couche méso (pentes réelles des cratères ×1) |
+| `DistanceScale` | float | Scalar Parameter | **v2.** 1 ; multiplie toutes les distances de fondu (2 = les couches tiennent deux fois plus loin) |
 
 Sorties : sortie principale → Base Color ; `RegNormal` → Normal ; `RegRoughness` → Roughness ;
 `RegSpecular` → Specular ; `RegEmissive` → Emissive Color ; Metallic = 0.
+
+Échantillonneurs : 4 textures du régolithe + l'imagerie Cesium = 5 sur 16 ; les couches
+macro et méso relisent les textures du relief sans échantillonneur supplémentaire.
 
 Les autres réglages (albédos mers 0,10 / hautes terres 0,17, teintes, distances de fondu,
 largeur d'opposition, éclaircissement des éjectas frais) ont leurs valeurs par défaut dans
@@ -159,15 +169,26 @@ largeur d'opposition, éclaircissement des éjectas frais) ont leurs valeurs par
 
 ## 5. Ce que fait le shader
 
-- **Trois couches de détail** mélangées selon la distance : grain (0,5 m) jusqu'à ~12 m,
-  relief (8 m) jusqu'à ~150 m, macro (relief repris à 64 m, axes permutés) de ~5 m à ~1,5 km ;
-  au-delà, albédo régional seul. Les pentes des couches s'additionnent (comme leurs
-  hauteurs) ; les cratères étant auto-similaires, la couche macro garde des pentes justes.
+- **Quatre couches de détail** mélangées selon la distance : grain (0,5 m) jusqu'à ~12 m,
+  relief (8 m) jusqu'à ~250 m, macro (relief repris à 64 m, axes permutés) de ~5 m à ~4 km,
+  méso (relief repris à 512 m : cratères de ~2 à 160 m) de ~150 m à ~9 km. Les pentes des
+  couches s'additionnent (comme leurs hauteurs) ; les cratères étant auto-similaires, les
+  couches reprises à plus grande échelle gardent des pentes justes.
+- **Anti-tuilage** (v2) des couches relief, macro et méso, d'après la technique « texture
+  repetition » d'Íñigo Quílez : un bruit lent, périodique sur 16,384 km, choisit parmi
+  8 décalages aléatoires de la texture par zones (~32 m pour le relief, ~256 m pour le macro,
+  ~2 km pour le méso). Deux lectures seulement dans les bandes de transition (~30 % de la
+  surface), guidées par la hauteur pour suivre les bords des cratères ; une seule ailleurs.
+  Le grain n'en a pas (caché par le relief). Aperçu : `art/regolith/antitiling_preview.png`
+  (1 km de côté, à gauche sans, à droite avec).
+- **Variations d'albédo basse fréquence** (v2) : trois octaves de bruit (16 m, 128 m, 1 km),
+  ±8 % par défaut, pour casser l'uniformité entre 300 m et plusieurs km.
 - **Projection biplanaire** sur les axes du monde (les deux plus proches de la normale) :
   fonctionne aux antipodes et au pôle, où la verticale n'est plus Z. Dérivées calculées
   hors des branches, coutures de `Frac` retirées : pas de ligne de mip.
-- **Albédo** : régional (mers / hautes terres) × détail relatif × éjectas frais (+25 %) ×
-  sol nettoyé (−35 %). Curseur `ColorAccent` : 0 = réel.
+- **Albédo** : régional (mers / hautes terres) × imagerie Cesium relative (v2, multiplication) ×
+  variations basse fréquence × détail relatif × éjectas frais (+25 %) × sol nettoyé (−35 %).
+  Curseur `ColorAccent` : 0 = réel (il renforce aussi le contraste de l'imagerie Cesium).
 - **Photométrie**, appliquée en multipliant Base Color (donc soumise aux ombres) :
   lunaire-Lambert de McEwen (Lommel-Seeliger à faible phase, pas d'assombrissement au bord,
   vers Lambert aux grandes phases) et surcroît d'opposition de Hapke
@@ -215,7 +236,14 @@ avec un nœud Custom simulé comme le génère le traducteur d'UE 5.8 et le `.us
   Lumen, capturé sous d'autres angles. Effet attendu faible (le sol renvoie peu), à surveiller.
 - Normales en BC5 : la reconstruction de z suppose un vecteur unitaire, c'est le cas ici.
 - Répétition de la couche grain (0,5 m) visible de très près ; la couche relief la casse en
-  partie. Si elle gêne : une seconde lecture du grain à une échelle non multiple.
+  partie. Si elle gêne : activer l'anti-tuilage sur le grain (`Grain.Cells` dans le `.ush`).
+- Coût de l'anti-tuilage non mesuré (pas de GPU de test dans ce lot) : jusqu'à 2 lectures de
+  plus par couche dans les bandes de transition, et le bruit (4 hachages par évaluation, 6
+  évaluations par pixel). Mesurer avec `AntiTiling` à 0 puis 1 ; budget demandé ≤ +0,5 ms.
+  Si c'est trop : `Cells` à 0 sur le relief (déjà masqué de près par le grain).
+- Les mélanges de deux décalages adoucissent un peu le relief dans les bandes de transition.
+- `CesiumReference` est une constante : si l'imagerie change beaucoup de luminosité moyenne
+  d'une région à l'autre, l'albédo absolu suivra (c'est voulu pour les mers et hautes terres).
 - La projection est fixe sur les axes du monde UE : si un jour l'origine du géoréférentiel
   change en jeu (rebasing), les textures resteront justes (coordonnées absolues), mais
   leur orientation suivra le repère, pas la Lune.
