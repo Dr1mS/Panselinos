@@ -17,6 +17,8 @@
 #include "PanDrivable.h"
 #include "PanMoon.h"
 #include "PanPlayerController.h"
+#include "Cleaning/PanCleaningNet.h"
+#include "UnrealClient.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogPanNet, Log, All);
 
@@ -138,7 +140,7 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 		}
 		else
 		{
-			if (Scenario == TEXT("R1")) { Lon = SiteLon + LonOffsetDeg(3.0, SiteLat); }
+			if (Scenario == TEXT("R1") || Scenario == TEXT("C")) { Lon = SiteLon + LonOffsetDeg(3.0, SiteLat); }
 			else if (Scenario == TEXT("R2") || Scenario == TEXT("R4") || Scenario == TEXT("R6") || Scenario == TEXT("R9")) { Lat = AntiLat; Lon = AntiLon; }
 		}
 		PC->TeleportOnFoot(Lat, Lon);
@@ -170,6 +172,13 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 				}
 			}
 		}
+		if (Scenario == TEXT("C") && PhaseTime > HoldSeconds && Me)
+		{
+			WalkStart = Me->GetActorLocation();
+			PC->bBenchClean = true;
+			Enter(EPhase::Walk);
+			break;
+		}
 		if ((!bIsA || Scenario == TEXT("W")) && PhaseTime > HoldSeconds)
 		{
 			// W : marche en solo de l'hôte au site (franchissement des échanges de patch).
@@ -193,6 +202,17 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 			FPanInput Input;
 			Input.Move.Y = 1.0;
 			Me->PanApplyInput(Input, DeltaTime);
+			if (Scenario == TEXT("C") && (Me->GetActorLocation() - WalkStart).Length() / 100000.0 >= WalkKm)
+			{
+				// Fin du passage : demi-tour, regard vers le sol nettoyé, capture.
+				PC->bBenchClean = false;
+				Me->BenchSpeedOverride = 0.f;
+				Me->PanSetHeading(-Me->PanHeading());
+				Me->SetActorRotation(FRotationMatrix::MakeFromXZ(-Me->GetActorForwardVector(), Me->GetActorUpVector()).Rotator());
+				Me->SetBenchPitch(-25.f);
+				Enter(EPhase::Visit);
+				break;
+			}
 			if ((Me->GetActorLocation() - WalkStart).Length() / 100000.0 >= WalkKm)
 			{
 				Me->BenchSpeedOverride = 0.f;
@@ -202,6 +222,25 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 		}
 		break;
 	case EPhase::Visit:
+		if (Scenario == TEXT("C"))
+		{
+			if (PhaseTime > 3.0 && PhaseTime - DeltaTime <= 3.0)
+			{
+				const FString Shot = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Measurements") / FString::Printf(TEXT("nettoyage_%s.png"), bIsA ? TEXT("A") : TEXT("B")));
+				FScreenshotRequest::RequestScreenshot(Shot, false, false);
+				if (APanCleaningNet* Net = APanCleaningNet::Get(World))
+				{
+					Append(CsvPath, FString::Printf(TEXT("%lld,%s,evenement,nettoyage,%.2f,hash=%llu,,,,,,,,,,,,,,\n"),
+						FDateTime::UtcNow().ToUnixTimestamp() * 1000, bIsA ? TEXT("A") : TEXT("B"), Net->GetTotalCleanedCm2() / 10000.0, Net->GetStateHash()));
+				}
+			}
+			// En coop, on attend la fin de la durée : l'empreinte finale (Finish) doit contenir les passages des deux joueurs.
+			if (PhaseTime > 6.0 && World->GetNetMode() == NM_Standalone)
+			{
+				Finish(TEXT("nettoyage terminé"));
+			}
+			break;
+		}
 		if (PhaseTime > 30.0)
 		{
 			PC->TeleportOnFoot(AntiLat, AntiLon);
@@ -307,6 +346,11 @@ void UPanNetBenchSubsystem::Finish(const FString& Reason)
 {
 	Phase = EPhase::Done;
 	bActive = false;
+	if (const APanCleaningNet* Net = APanCleaningNet::Get(GetWorld()))
+	{
+		Append(CsvPath, FString::Printf(TEXT("%lld,%s,evenement,propre_final,%.4f,hash=%llu,,,,,,,,,,,,,,%s"),
+			FDateTime::UtcNow().ToUnixTimestamp() * 1000, bIsA ? TEXT("A") : TEXT("B"), Net->GetTotalCleanedCm2() / 10000.0, Net->GetStateHash(), LINE_TERMINATOR));
+	}
 	Append(CsvPath, FString::Printf(TEXT("%lld,%s,evenement,fin,%.1f,autre_vu_s=%.2f,autre_perdu_s=%.2f,visite=%.2f,depart=%.2f,%s,,,,,,,,,\n"),
 		FDateTime::UtcNow().ToUnixTimestamp() * 1000 + FDateTime::UtcNow().GetMillisecond(), bIsA ? TEXT("A") : TEXT("B"), TotalTime,
 		OtherSeenAt, OtherLostAt, VisitStartedAt, LeaveStartedAt, *Reason));

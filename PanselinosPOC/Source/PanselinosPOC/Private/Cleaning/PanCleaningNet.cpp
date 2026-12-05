@@ -11,6 +11,7 @@
 #include "Kismet/KismetMaterialLibrary.h"
 #include "Materials/MaterialParameterCollection.h"
 #include "PanMoon.h"
+#include "PanPlayerController.h"
 #include "RenderingThread.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogPanClean, Log, All);
@@ -81,6 +82,15 @@ void APanCleaningNet::MulticastStroke_Implementation(const FPanNetStroke& Stroke
 	{
 		return; // déjà appliqué par l'hôte
 	}
+	if (!bSnapshotReady)
+	{
+		Queued.Add(Stroke);
+		return;
+	}
+	if (Stroke.HostOrder <= SnapshotOrder)
+	{
+		return; // déjà dans l'instantané
+	}
 	int64 Cleaned, Dust;
 	int32 Refusal;
 	Apply(Stroke, Cleaned, Dust, Refusal);
@@ -119,6 +129,86 @@ void APanCleaningNet::Apply(const FPanNetStroke& S, int64& OutCleanedCm2, int64&
 			++Revision;
 		}
 	}
+}
+
+namespace
+{
+	// Instantané d'une tuile : identifiant (8 octets) puis paires (valeur, longueur sur 2 octets).
+	void EncodeRle(const std::vector<uint8_t>& Raw, TArray<uint8>& Out)
+	{
+		Out.Reset();
+		Out.Append(Raw.data(), 8);
+		size_t I = 8;
+		while (I < Raw.size())
+		{
+			const uint8 V = Raw[I];
+			uint32 Run = 1;
+			while (I + Run < Raw.size() && Raw[I + Run] == V && Run < 65535) { ++Run; }
+			Out.Add(V);
+			Out.Add(uint8(Run & 0xFF));
+			Out.Add(uint8(Run >> 8));
+			I += Run;
+		}
+	}
+
+	bool DecodeRle(const TArray<uint8>& Rle, std::vector<uint8_t>& Raw)
+	{
+		if (Rle.Num() < 8)
+		{
+			return false;
+		}
+		Raw.assign(Rle.GetData(), Rle.GetData() + 8);
+		for (int32 I = 8; I + 2 < Rle.Num(); I += 3)
+		{
+			Raw.insert(Raw.end(), size_t(Rle[I + 1]) | (size_t(Rle[I + 2]) << 8), Rle[I]);
+		}
+		return true;
+	}
+}
+
+void APanCleaningNet::HostSendSnapshot(APanPlayerController* To)
+{
+	check(HasAuthority());
+	std::vector<Pan::Contracts::MaskTileId> Tiles;
+	State->TilesNear(Pan::Contracts::Vec3d{ 0, 0, 0 }, 1e12, Tiles);
+	std::vector<uint8_t> Raw;
+	TArray<uint8> Rle;
+	int64 Bytes = 0;
+	for (Pan::Contracts::MaskTileId Tile : Tiles)
+	{
+		if (State->ExportTile(Tile, Raw))
+		{
+			EncodeRle(Raw, Rle);
+			Bytes += Rle.Num();
+			To->ClientCleanTile(Rle);
+		}
+	}
+	To->ClientCleanSnapshotDone(NextHostOrder - 1, TotalCleanedCm2);
+	UE_LOG(LogPanClean, Display, TEXT("Instantané envoyé : %d tuiles, %lld octets"), int32(Tiles.size()), Bytes);
+}
+
+void APanCleaningNet::ClientReceiveTile(const TArray<uint8>& Rle)
+{
+	std::vector<uint8_t> Raw;
+	if (DecodeRle(Rle, Raw))
+	{
+		State->ImportTile(Raw);
+		++Revision;
+	}
+}
+
+void APanCleaningNet::ClientSnapshotDone(int64 InSnapshotOrder, int64 InTotalCleanedCm2)
+{
+	SnapshotOrder = InSnapshotOrder;
+	TotalCleanedCm2 = InTotalCleanedCm2;
+	bSnapshotReady = true;
+	Queued.Sort([](const FPanNetStroke& A, const FPanNetStroke& B) { return A.HostOrder < B.HostOrder; });
+	for (const FPanNetStroke& S : Queued)
+	{
+		MulticastStroke_Implementation(S);
+	}
+	Queued.Reset();
+	UE_LOG(LogPanClean, Display, TEXT("Instantané reçu (ordre %lld)"), SnapshotOrder);
 }
 
 uint64 APanCleaningNet::GetStateHash() const

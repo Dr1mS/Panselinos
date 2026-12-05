@@ -79,6 +79,9 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Déplacement")
 	float LookSensitivity = 0.15f;
 
+	/** Inclinaison du regard imposée par un banc (degrés, négatif = vers le bas). */
+	void SetBenchPitch(float InPitch);
+
 	/** Vitesse imposée par un banc (cm/s, 0 = vitesses normales). */
 	float BenchSpeedOverride = 0.f;
 

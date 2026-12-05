@@ -54,6 +54,12 @@ public:
 
 	virtual void Tick(float DeltaSeconds) override;
 
+	/** Hôte : instantané de tout l'état pour un joueur qui arrive (tuiles compressées en RLE). */
+	void HostSendSnapshot(class APanPlayerController* To);
+	/** Client : une tuile de l'instantané, puis la fin (ordre de l'hôte au moment de l'instantané). */
+	void ClientReceiveTile(const TArray<uint8>& Rle);
+	void ClientSnapshotDone(int64 SnapshotOrder, int64 InTotalCleanedCm2);
+
 	/** Totaux de la partie, vus par cette machine. */
 	int64 GetTotalCleanedCm2() const { return TotalCleanedCm2; }
 	uint64 GetStateHash() const;
@@ -70,6 +76,10 @@ private:
 
 	TSharedPtr<Pan::Provisional::FCleaning> State; // partagé : le type est incomplet ici (en-tête C++ pur)
 	int64 NextHostOrder = 1;
+	// Client : passages reçus avant la fin de l'instantané, rejoués ensuite dans l'ordre de l'hôte.
+	bool bSnapshotReady = false;
+	int64 SnapshotOrder = 0;
+	TArray<FPanNetStroke> Queued;
 	int64 TotalCleanedCm2 = 0;
 	uint32 Revision = 0;
 	uint32 DisplayedRevision = 0;

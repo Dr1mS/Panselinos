@@ -74,12 +74,20 @@ void APanPlayerController::PlayerTick(float DeltaTime)
 		}
 	}
 
+	// Arrivée en cours de partie : demande l'état de propreté à l'hôte (une fois).
+	if (!bRequestedCleanSnapshot && GetNetMode() == NM_Client && APanCleaningNet::Get(GetWorld()))
+	{
+		bRequestedCleanSnapshot = true;
+		ServerRequestCleanSnapshot();
+	}
+
 	// Au démarrage : en vol au-dessus du site ; dès que le terrain est chargé, on pose le joueur à pied.
 	// Les bancs automatiques (-PanCapture, -PanWalk…) pilotent eux-mêmes la caméra et le pion.
 	static const bool bBench = FParse::Param(FCommandLine::Get(), TEXT("PanCapture")) || FParse::Param(FCommandLine::Get(), TEXT("PanWalk"))
 		|| FParse::Param(FCommandLine::Get(), TEXT("PanPrecision")) || FParse::Param(FCommandLine::Get(), TEXT("PanNet"));
 	if (bBench)
 	{
+		TickCleaning(DeltaTime); // geste piloté par le banc (bBenchClean)
 		return;
 	}
 
@@ -127,7 +135,7 @@ void APanPlayerController::TickCleaning(float DeltaTime)
 {
 	using namespace Pan::Contracts;
 	AMoonCharacter* Walker = Cast<AMoonCharacter>(GetPawn());
-	bCleaning = Walker && IsInputKeyDown(EKeys::LeftMouseButton) && !Walker->IsWaitingForGround();
+	bCleaning = Walker && (IsInputKeyDown(EKeys::LeftMouseButton) || bBenchClean) && !Walker->IsWaitingForGround();
 	if (!bCleaning || !PlayerCameraManager)
 	{
 		bHasHead = false;
@@ -136,8 +144,14 @@ void APanPlayerController::TickCleaning(float DeltaTime)
 	const GddToolReference& Tool = kGddEra0Tools[ToolIndex];
 
 	// Tête d'outil : là où le regard touche le sol, à 3 m au plus.
-	const FVector Eye = PlayerCameraManager->GetCameraLocation();
-	const FVector Look = PlayerCameraManager->GetCameraRotation().Vector();
+	FVector Eye = PlayerCameraManager->GetCameraLocation();
+	FVector Look = PlayerCameraManager->GetCameraRotation().Vector();
+	if (bBenchClean)
+	{
+		const FVector WalkerUp = FPanMoon::UpAt(Georeference, Walker->GetActorLocation());
+		Eye = Walker->GetActorLocation() + Walker->GetActorForwardVector() * 150.0 + WalkerUp * 100.0;
+		Look = -WalkerUp;
+	}
 	FHitResult Hit;
 	FCollisionQueryParams Query(SCENE_QUERY_STAT(PanToolHead), false, Walker);
 	if (!GetWorld()->LineTraceSingleByChannel(Hit, Eye, Eye + Look * 300.0, ECC_Visibility, Query))
@@ -207,9 +221,38 @@ void APanPlayerController::ServerCleanStroke_Implementation(FPanNetStroke Stroke
 	int64 Cleaned = 0, Dust = 0;
 	int32 Refusal = 0;
 	Net->HostApply(Stroke, Cleaned, Dust, Refusal);
+	if (Refusal != 0)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Passage refusé : joueur %d, séquence %d, raison %d, longueur %.3f m en %d ms"),
+			Stroke.Player, Stroke.Seq, Refusal, FVector::Dist(Stroke.From, Stroke.To), Stroke.DurationMs);
+	}
 	MyCleanedCm2 += Cleaned;
 	DustG += Dust;
 	ClientCleanResult(MyCleanedCm2, DustG, Refusal);
+}
+
+void APanPlayerController::ServerRequestCleanSnapshot_Implementation()
+{
+	if (APanCleaningNet* Net = APanCleaningNet::Get(GetWorld()))
+	{
+		Net->HostSendSnapshot(this);
+	}
+}
+
+void APanPlayerController::ClientCleanTile_Implementation(const TArray<uint8>& Rle)
+{
+	if (APanCleaningNet* Net = APanCleaningNet::Get(GetWorld()))
+	{
+		Net->ClientReceiveTile(Rle);
+	}
+}
+
+void APanPlayerController::ClientCleanSnapshotDone_Implementation(int64 SnapshotOrder, int64 TotalCleanedCm2)
+{
+	if (APanCleaningNet* Net = APanCleaningNet::Get(GetWorld()))
+	{
+		Net->ClientSnapshotDone(SnapshotOrder, TotalCleanedCm2);
+	}
 }
 
 void APanPlayerController::ServerEmptyReserve_Implementation()

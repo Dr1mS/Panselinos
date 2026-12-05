@@ -184,6 +184,12 @@ FVector AMoonCharacter::PanHeading() const
 	return Heading.IsNearlyZero() ? GetActorForwardVector() : Heading;
 }
 
+void AMoonCharacter::SetBenchPitch(float InPitch)
+{
+	Pitch = InPitch;
+	Camera->SetRelativeRotation(FRotator(Pitch, 0.f, 0.f));
+}
+
 void AMoonCharacter::PanSetHeading(const FVector& InHeading)
 {
 	Heading = InHeading;

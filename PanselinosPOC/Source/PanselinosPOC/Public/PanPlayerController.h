@@ -57,6 +57,8 @@ public:
 	int64 GetMyCleanedCm2() const { return MyCleanedCm2; }
 	int32 GetLastRefusal() const { return LastRefusal; }
 	bool IsCleaning() const { return bCleaning; }
+	/** Banc : nettoie sans souris, tête d'outil 1,5 m devant le joueur. */
+	bool bBenchClean = false;
 
 private:
 	bool AnyJustPressed(std::initializer_list<FKey> Keys) const;
@@ -81,6 +83,16 @@ private:
 	UFUNCTION(Client, Reliable)
 	void ClientCleanResult(int64 CleanedTotalCm2, int64 InDustG, int32 Refusal);
 
+public:
+	/** Arrivée d'un joueur : l'hôte lui envoie l'état de propreté de la partie (provisoire, E0-10). */
+	UFUNCTION(Server, Reliable)
+	void ServerRequestCleanSnapshot();
+	UFUNCTION(Client, Reliable)
+	void ClientCleanTile(const TArray<uint8>& Rle);
+	UFUNCTION(Client, Reliable)
+	void ClientCleanSnapshotDone(int64 SnapshotOrder, int64 TotalCleanedCm2);
+private:
+
 	int32 ToolIndex = 2;
 	bool bCleaning = false;
 	bool bHasHead = false;
@@ -90,6 +102,7 @@ private:
 	int64 DustG = 0;          // réserve (tenue par l'hôte, recopiée chez le client)
 	int64 MyCleanedCm2 = 0;   // aire nettoyée par ce joueur
 	int32 LastRefusal = 0;
+	bool bRequestedCleanSnapshot = false;
 
 	/** Cap à appliquer au prochain pion reçu. */
 	FVector PendingHeading = FVector::ZeroVector;
