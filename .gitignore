@@ -25,3 +25,7 @@
 .DS_Store
 Thumbs.db
 *.tmp
+
+# Cache Cesium et jeton ion (le jeton ne doit jamais partir sur un dépôt distant)
+**/cesium-request-cache.sqlite*
+**/Content/CesiumSettings/CesiumIonServers/
