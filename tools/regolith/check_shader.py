@@ -42,7 +42,7 @@ HARNESS = r"""
 #include "Regolith/Regolith.ush"
 
 MaterialFloat3 CustomExpression0(FMaterialPixelParameters Parameters,
-	MaterialFloat3 UvwGrain, MaterialFloat3 UvwRelief, MaterialFloat3 UvwMacro,
+	MaterialFloat3 UvwGrain, MaterialFloat3 UvwRelief, MaterialFloat3 UvwMacro, MaterialFloat3 UvwMeso, MaterialFloat3 UvwTile,
 	MaterialFloat3 GeoNormal, MaterialFloat3 CameraVec, MaterialFloat3 SunDir, MaterialFloat PixelDist,
 	MaterialFloat3 CesiumColor,
 	Texture2D GrainNormal, SamplerState GrainNormalSampler,
@@ -52,6 +52,8 @@ MaterialFloat3 CustomExpression0(FMaterialPixelParameters Parameters,
 	MaterialFloat MareFactor, MaterialFloat ColorAccent, MaterialFloat CesiumColorWeight,
 	MaterialFloat CleanMask, MaterialFloat CleanDarken, MaterialFloat ShadowFill, MaterialFloat SunIlluminance,
 	MaterialFloat NormalStrength, MaterialFloat OppositionAmplitude, MaterialFloat LunarLambertWeight,
+	MaterialFloat CesiumReference, MaterialFloat AntiTiling, MaterialFloat LowFreqAlbedo, MaterialFloat MesoStrength,
+	MaterialFloat DistanceScale,
 	inout MaterialFloat3 RegNormal, inout MaterialFloat RegRoughness, inout MaterialFloat RegSpecular, inout MaterialFloat3 RegEmissive)
 {{
 {body}
@@ -69,6 +71,8 @@ cbuffer MaterialParams
 	float4 Scalars0;
 	float4 Scalars1;
 	float2 Scalars2;
+	float4 Scalars3;
+	float Scalars4;
 }};
 
 struct FOut
@@ -86,13 +90,16 @@ FOut MainPS(float4 SvPosition : SV_Position, float3 WorldPosCm : TEXCOORD0, floa
 	const float3 UvwGrain = frac(WorldPosCm / 50.0);
 	const float3 UvwRelief = frac(WorldPosCm / 800.0);
 	const float3 UvwMacro = frac(WorldPosCm / 6400.0);
+	const float3 UvwMeso = frac(WorldPosCm / 51200.0);
+	const float3 UvwTile = frac(WorldPosCm / 1638400.0);
 	float3 N = 0; float R = 0; float S = 0; float3 E = 0;
-	const float3 C = CustomExpression0(Parameters, UvwGrain, UvwRelief, UvwMacro, GeoNormal, CameraVec, SunDirection,
+	const float3 C = CustomExpression0(Parameters, UvwGrain, UvwRelief, UvwMacro, UvwMeso, UvwTile, GeoNormal, CameraVec, SunDirection,
 		SvPosition.w * 0.01, float3(0.1, 0.1, 0.1),
 		Material_GrainNormal, Material_GrainNormalSampler, Material_GrainPack, Material_GrainPackSampler,
 		Material_ReliefNormal, Material_ReliefNormalSampler, Material_ReliefPack, Material_ReliefPackSampler,
 		Scalars0.x, Scalars0.y, Scalars0.z, Scalars0.w, Scalars1.x, Scalars1.y, SunIlluminanceLux,
 		Scalars1.z, Scalars1.w, Scalars2.x,
+		Scalars2.y, Scalars3.x, Scalars3.y, Scalars3.z, Scalars3.w,
 		N, R, S, E);
 	FOut O;
 	O.BaseColor = float4(C, R);
