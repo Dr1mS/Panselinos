@@ -7,7 +7,7 @@
 ## À vérifier sur le PC, une fois
 
 1. Compilation du module sans nouvel avertissement (le cœur passe `-Wall -Wextra -Wshadow -Wconversion -Wsign-conversion -Wold-style-cast -Werror` sous g++ et clang).
-2. Empreinte MSVC : `powershell -ExecutionPolicy Bypass -File tools/cleanliness/check_msvc.ps1`. Les deux configurations doivent afficher `empreinte propreté 06e18d3855e0051d`, `OK`, puis les mesures du banc et `OK`.
+2. Empreinte MSVC : `powershell -ExecutionPolicy Bypass -File tools/cleanliness/check_msvc.ps1`. Les deux configurations doivent afficher `empreinte propreté 0614e9f316d6e76c`, `OK`, puis les mesures du banc et `OK`.
 
 ## Remplacer l'implémentation provisoire du premier geste (E0-2)
 

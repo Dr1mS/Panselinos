@@ -83,5 +83,7 @@ if(PAN_FAST_FP AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
   target_compile_definitions(test_cleanliness PRIVATE PAN_SKIP_REFERENCE_HASH)
 endif()
 
-add_test(NAME proprete COMMAND test_cleanliness)
-add_test(NAME proprete_banc COMMAND bench_cleanliness)
+# Noms CTest préfixés par le lot (CMake racine du lot E0-11) ; l'empreinte s'écrit
+# « EMPREINTE masque=<hex> », référence dans empreintes_reference.json.
+add_test(NAME cleanliness COMMAND test_cleanliness)
+add_test(NAME cleanliness_banc COMMAND bench_cleanliness)

@@ -1,5 +1,5 @@
 # Pansélinos - lot E0-1 (propreté) : tests sous MSVC, en /fp:precise puis en /fp:fast /arch:AVX2.
-# Les deux doivent afficher « empreinte propreté 06e18d3855e0051d » et « OK »
+# Les deux doivent afficher « empreinte propreté 0614e9f316d6e76c » et « OK »
 # (même empreinte que g++ et clang), puis les mesures du banc.
 #   powershell -ExecutionPolicy Bypass -File tools/cleanliness/check_msvc.ps1
 $ErrorActionPreference = "Stop"

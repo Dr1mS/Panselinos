@@ -98,8 +98,8 @@ namespace Pan::Cleanliness
 
 		/** Densité de poussière (g/m²), dust.surface_density_g_per_m2 de
 		 *  Data/Balance/ere0.json (E0-5) ; la colle la passe à la création.
-		 *  50 g/m² = valeur factice de l'exemple du schéma. */
-		MassG DustDensityGPerM2 = 50;
+		 *  Valeur par défaut = celle d'E0-5 au 5 décembre 2026 (100 g/m²). */
+		MassG DustDensityGPerM2 = 100;
 
 		/** Résidence (Proposition) : tuiles chargées dans ce rayon autour des
 		 *  joueurs (le rendu doit montrer les traces jusqu'à 150 m), rendues au

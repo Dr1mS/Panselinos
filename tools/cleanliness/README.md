@@ -27,7 +27,7 @@
 - **Aire comptée une seule fois** : seulement dans la tuile « propriétaire » (celle dont la cellule contient le sous-échantillon), bords bas et gauche compris, haut et droit exclus. Les marges ne servent qu'au rendu.
 - **Projection centrale** (depuis le centre de la Lune) sur le plan de la tuile, la même pour le tracé et pour le rendu (`WorldToTexel`). Conséquence : les longueurs sont comptées sur la sphère de référence, soit +0,11 % à Apollo 11 (sol à −1 900 m) ; l'aire est planimétrique (une pente de 10° compte 1,5 % de moins).
 - **Réserve pleine** : le passage nettoie quand même, la poussière est plafonnée à `MaxDustG` (drapeau `ClippedByReserve`, surplus perdu). Ainsi le masque ne dépend pas de la réserve, et un client qui rejoue obtient les mêmes octets.
-- **Poussière** : `cm² × densité (g/m²) / 10 000`, avec un reste par joueur reporté d'un passage à l'autre (déterministe, sauvegardé) : la brosse à dents remplit bien sa réserve. La densité vient de `dust.surface_density_g_per_m2` de `Data/Balance/ere0.json` (E0-5), passée par la colle (`CleanlinessConfig::DustDensityGPerM2` ou `SetDustDensity`).
+- **Poussière** : `cm² × densité (g/m²) / 10 000`, avec un reste par joueur reporté d'un passage à l'autre (déterministe, sauvegardé) : la brosse à dents remplit bien sa réserve. La densité vient de `dust.surface_density_g_per_m2` de `Data/Balance/ere0.json` (E0-5), passée par la colle (`CleanlinessConfig::DustDensityGPerM2` ou `SetDustDensity` ; 100 g/m² par défaut, la valeur actuelle d'E0-5).
 - **Résidence** : tuiles chargées à moins de 160 m d'un joueur (le rendu montre les traces jusqu'à 150 m), au repos au-delà de 200 m. Une tuile chargée n'a de texels en mémoire que si elle n'est pas uniforme ; au-delà de 48 m de tout joueur, ses texels sont compressés en mémoire (plages). Au repos, l'hôte garde la tuile compressée (32 Mo au plus) ; au-delà, les plus anciennes se « fondent » dans leur cellule (GDD §2.4) : l'aire reste comptée, le dessin est perdu, et la tuile renaît depuis l'octet de la cellule (motif déterministe).
 - **Paliers d'équipe** : `premier_m2` à 1 m², puis `palier_surface` à 10, 100, 1 000 m², etc. (puissances de 10).
 - **Bornes** : un passage de plus de 4 m ou de plus de 10 m de large est mal formé ; tolérance de 25 % sur la vitesse de tête (gigue des durées).
@@ -40,6 +40,8 @@ cmake --build build/cleanliness
 ctest --test-dir build/cleanliness --output-on-failure
 ```
 
+Le dossier suit les règles de la CI du lot E0-11 (cibles et tests préfixés, `PAN_FAST_FP`, empreinte) : il est pris tout seul par `tools/CMakeLists.txt`. Sur une machine de CI (variable `CI`), les critères de temps du banc sont signalés sans faire échouer.
+
 Sous Windows : `powershell -ExecutionPolicy Bypass -File tools/cleanliness/check_msvc.ps1` (MSVC en `/fp:precise` puis `/fp:fast /arch:AVX2`).
 
 Aperçu : `build/cleanliness/apercu_cleanliness masque.pgm`, puis `python -c "from PIL import Image; Image.open('masque.pgm').save('masque.png')"`. Résultat (non versionné : les PNG passent par Git LFS, inaccessible depuis le cloud ; image jointe à la PR et au fil du projet) : spirale de brosse à dents, bandes de balayette, balai-brosse coupé par une zone interdite, virage d'aspirateur (les traits fins sont les bords des tuiles).
@@ -51,7 +53,7 @@ Aperçu : `build/cleanliness/apercu_cleanliness masque.pgm`, puis `python -c "fr
 | Aire à ±1 % sur 1 000 passages de 2 cm à 1 m | −0,02 % (Apollo 11), +0,09 % (sol à −1 900 m), −0,02 % (coin du cube) ; brosse à dents seule +0,03 % |
 | Repasser sur du propre rapporte 0 m² | 0 cm² sur 3 × 1 000 passages repassés |
 | 0 m² dans une zone interdite | passage dedans refusé (`ForbiddenZone`, état inchangé), passage à travers rogné à 0,04 % près, texel du centre à 0 |
-| Même hash g++, clang, MSVC | `06e18d3855e0051d` avec g++, clang, et clang ou g++ en fast-math ; **MSVC à vérifier par le fil POC** |
+| Même hash g++, clang, MSVC | `0614e9f316d6e76c` (`EMPREINTE masque=…`, référence dans `empreintes_reference.json` pour la CI du lot E0-11) avec g++ C++17, clang C++17 et C++20, et clang ou g++ en fast-math ; **MSVC à vérifier par le fil POC** |
 | < 0,5 ms de CPU par trame, 8 joueurs à l'aspirateur | 0,10 ms en moyenne, 0,15 à 0,21 ms au 99ᵉ centile (pointes à 3 à 4 ms quand une tuile neuve est créée ou qu'un balayage de résidence a lieu, voir limites) |
 | ≤ 64 tuiles (40 Mo) pour 4 joueurs dispersés | 35 tuiles brutes au plus, 19,7 Mo, sur 15 min d'aspirateur en ligne droite comme en allers-retours |
 

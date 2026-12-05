@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <vector>
 
 using namespace Pan::Contracts;
@@ -26,6 +27,19 @@ namespace
 			++GFailures;
 			std::printf("CRITERE MANQUE : %s\n", What);
 		}
+	}
+
+	/** Critère de temps : bloquant en local, seulement signalé sur une machine de CI
+	 *  (variable d'environnement CI), dont la vitesse n'est pas maîtrisée. */
+	void RequireTime(bool bOk, const char* What)
+	{
+		if (bOk) return;
+		if (std::getenv("CI") != nullptr)
+		{
+			std::printf("CRITERE DE TEMPS MANQUE (non bloquant en CI) : %s\n", What);
+			return;
+		}
+		Require(bOk, What);
 	}
 
 	double Ms(Clock::duration D) { return std::chrono::duration<double, std::milli>(D).count(); }
@@ -160,8 +174,8 @@ namespace
 		const MaskMemoryStats S = A.GetMemoryStats();
 		std::printf("mémoire après 60 s : %zu tuiles chargées, %zu brutes (%.1f Mo), %zu compressées (%.2f Mo)\n",
 			S.LoadedTiles, S.RawTiles, double(S.RawBytes) / 1048576.0, S.PackedTiles, double(S.PackedBytes) / 1048576.0);
-		Require(Mean(FrameMs) < 0.5, "moins de 0,5 ms par trame en moyenne pour 8 aspirateurs");
-		Require(Percentile(FrameMs, 0.99) < 0.5, "moins de 0,5 ms par trame au 99e centile pour 8 aspirateurs");
+		RequireTime(Mean(FrameMs) < 0.5, "moins de 0,5 ms par trame en moyenne pour 8 aspirateurs");
+		RequireTime(Percentile(FrameMs, 0.99) < 0.5, "moins de 0,5 ms par trame au 99e centile pour 8 aspirateurs");
 		Require(double(Area) > 0.97 * Want && double(Area) < 1.03 * Want, "aire nettoyée par les 8 aspirateurs à ±3 %");
 	}
 

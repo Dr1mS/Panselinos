@@ -601,7 +601,9 @@ namespace
 	/** Scénario de référence : son empreinte doit être la même partout. */
 	uint64_t ReferenceScenario()
 	{
-		CleanlinessAuthority A;
+		CleanlinessConfig Cfg;
+		Cfg.DustDensityGPerM2 = 100;  // fixé ici : l'empreinte ne dépend pas de la valeur par défaut
+		CleanlinessAuthority A(Cfg);
 		const LocalPlane L = PanTest::MakePlane(kApolloLat, kApolloLon, -1900.0);
 		const LocalPlane C = PanTest::MakePlane(kCornerLat, kCornerLon, 120.0);
 		ForbiddenZone Z;
@@ -638,9 +640,10 @@ int main()
 
 	const uint64_t Hash = ReferenceScenario();
 	std::printf("empreinte propreté %016" PRIx64 "\n", Hash);
+	std::printf("EMPREINTE masque=%016" PRIx64 "\n", Hash);
 #ifndef PAN_SKIP_REFERENCE_HASH
 	// Référence : g++ 13 et clang 18 (avec et sans fast-math) ; MSVC à vérifier sur le PC.
-	constexpr uint64_t kReferenceHash = 0x06e18d3855e0051dull;
+	constexpr uint64_t kReferenceHash = 0x0614e9f316d6e76cull;
 	CHECK(Hash == kReferenceHash);
 #endif
 
