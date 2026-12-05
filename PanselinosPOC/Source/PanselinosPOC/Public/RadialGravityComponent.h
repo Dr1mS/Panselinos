@@ -26,6 +26,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Gravité")
 	double SurfaceGravity = 162.0;
 
+	/** Garde la verticale de l'acteur alignée sur la verticale locale à chaque frame. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Gravité")
+	bool bAlignActorToGravity = true;
+
 	/** Centre de la Lune dans les coordonnées Unreal, mis à jour à chaque frame. */
 	UFUNCTION(BlueprintPure, Category = "Gravité")
 	FVector GetMoonCenter() const { return MoonCenter; }

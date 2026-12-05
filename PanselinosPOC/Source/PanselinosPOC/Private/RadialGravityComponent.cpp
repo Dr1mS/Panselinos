@@ -72,6 +72,21 @@ void URadialGravityComponent::UpdateGravity()
 	{
 		Movement->SetGravityDirection(GravityDirection);
 	}
+
+	// Le Character Movement ne réoriente pas l'acteur tout seul quand la gravité tourne
+	// (sans rotation pilotée par le mouvement ou le contrôleur) : on garde la verticale de
+	// l'acteur alignée sur la verticale locale, en conservant son cap.
+	if (bAlignActorToGravity)
+	{
+		AActor* Owner = GetOwner();
+		const FVector CurrentUp = Owner->GetActorUpVector();
+		const FVector DesiredUp = -GravityDirection;
+		if (FVector::DotProduct(CurrentUp, DesiredUp) < 1.0 - 1e-12)
+		{
+			const FQuat Delta = FQuat::FindBetweenNormals(CurrentUp, DesiredUp);
+			Owner->SetActorRotation(Delta * Owner->GetActorQuat());
+		}
+	}
 }
 
 double URadialGravityComponent::GetAltitudeAboveReference() const
