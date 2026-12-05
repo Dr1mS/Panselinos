@@ -20,6 +20,9 @@ set(PAN_SRC ${CMAKE_CURRENT_SOURCE_DIR}/../../PanselinosPOC/Source/PanselinosPOC
 # vérifier que les pragmas de flottant strict protègent bien le lot.
 option(PAN_FAST_FP "Compiler en -ffast-math, comme Unreal sous MSVC en /fp:fast" OFF)
 if(MSVC)
+  # fopen (aperçu) et getenv (banc) déclenchent C4996, que /WX passe en erreur ;
+  # ces outils de test ne sont pas compilés dans Unreal.
+  add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
   set(PAN_STRICT_WARNINGS /W4 /WX /utf-8 /permissive-)
   if(PAN_FAST_FP)
     set(PAN_FP_FLAGS /fp:fast /arch:AVX2)
