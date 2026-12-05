@@ -56,6 +56,8 @@ private:
 		double SampleMs = 0.0;
 		double StartTime = 0.0;
 		double RawAtCenterM = 0.0;
+		double DemOffsetM = 0.0;
+		bool bUsedDem = false;
 	};
 
 	void StartBuild(const FVector& PawnLocation);
@@ -73,8 +75,15 @@ private:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Rocks;
 
 	UE::Tasks::TTask<TSharedPtr<FPending>> Task;
+	/** MNT local (NAC 2 m d'Apollo 11) s'il est présent dans data/dem/ ; sinon hauteur lue sur Cesium. */
+	TSharedPtr<const class FPanDem> Dem;
+	bool bDemTried = false;
 	bool bBuilding = false;
 	bool bHasPatch = false;
+	/** Hauteur du sol sous le dernier patch, gardée après son retrait (évite de le reconstruire puis
+	 *  le retirer en boucle quand la caméra vole au-dessus de MaxAltitudeM). */
+	double LastGroundM = 0.0;
+	bool bKnowGround = false;
 	bool bCesiumSuppressed = false;
 	int32 ActiveMesh = 0;
 	FVector PatchCenter = FVector::ZeroVector;

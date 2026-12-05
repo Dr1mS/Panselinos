@@ -14,7 +14,9 @@
 #include "Materials/MaterialParameterCollection.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "PanDem.h"
 #include "PanMoon.h"
+#include "Misc/Paths.h"
 #include "ProceduralMeshComponent.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogPanPatch, Log, All);
@@ -150,7 +152,12 @@ void APanGroundPatchActor::Tick(float DeltaSeconds)
 	}
 	const FVector Location = PC->PlayerCameraManager->GetCameraLocation();
 	const double Altitude = FPanMoon::UnrealToLlh(Georeference, Location).Z;
-	const double PatchGround = bHasPatch ? FPanMoon::UnrealToLlh(Georeference, PatchCenter).Z : Altitude;
+	if (bHasPatch)
+	{
+		LastGroundM = FPanMoon::UnrealToLlh(Georeference, PatchCenter).Z;
+		bKnowGround = true;
+	}
+	const double PatchGround = bKnowGround ? LastGroundM : Altitude;
 	const bool bWanted = Altitude - PatchGround < MaxAltitudeM;
 
 	if (!bWanted)
@@ -242,6 +249,40 @@ void APanGroundPatchActor::StartBuild(const FVector& PawnLocation)
 	}
 	const double SampleMs = (FPlatformTime::Seconds() - T0) * 1000.0;
 
+	// MNT NAC : même relief brut pour tous les joueurs. Il est décalé d'une constante pour rester au
+	// niveau du terrain Cesium (Cesium Moon est ~2,5 km plus haut que LOLA/NAC, cf. critère T1).
+	if (!bDemTried)
+	{
+		bDemTried = true;
+		Dem = FPanDem::Load(FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("../data/dem/apollo11/nac_apollo11")));
+	}
+	double DemOffset = 0.0;
+	bool bUseDem = false;
+	if (Dem && Dem->Covers(Llh.Y, Llh.X, 300.0))
+	{
+		TArray<double> Diffs;
+		for (int32 J = 0; J < Grid->N; J += 4)
+		{
+			for (int32 I = 0; I < Grid->N; I += 4)
+			{
+				const double E = (I - (Grid->N - 1) * 0.5) * Grid->StepM;
+				const double No = (J - (Grid->N - 1) * 0.5) * Grid->StepM;
+				const double D = Dem->HeightAt(Grid->Lat0 + No / DegToM, Grid->Lon0 + E / (DegToM * FMath::Cos(FMath::DegreesToRadians(Grid->Lat0))));
+				if (!FMath::IsNaN(D))
+				{
+					Diffs.Add(Grid->H[J * Grid->N + I] - D);
+				}
+			}
+		}
+		if (Diffs.Num() > 50)
+		{
+			Diffs.Sort();
+			DemOffset = FMath::RoundToDouble(Diffs[Diffs.Num() / 2] * 2.0) / 2.0;
+			bUseDem = true;
+		}
+	}
+	TSharedPtr<const FPanDem> DemForTask = bUseDem ? Dem : nullptr;
+
 	PanGround::PanPatchRequest Request;
 	Request.latDeg = Llh.Y;
 	Request.lonDeg = Llh.X;
@@ -249,14 +290,27 @@ void APanGroundPatchActor::StartBuild(const FVector& PawnLocation)
 	const FVector Center = PawnLocation;
 
 	bBuilding = true;
-	Task = UE::Tasks::Launch(UE_SOURCE_LOCATION, [Grid, Request, Center, SampleMs]() -> TSharedPtr<FPending>
+	Task = UE::Tasks::Launch(UE_SOURCE_LOCATION, [Grid, Request, Center, SampleMs, DemForTask, DemOffset]() -> TSharedPtr<FPending>
 	{
 		TSharedPtr<FPending> Pending = MakeShared<FPending>();
 		Pending->StartTime = FPlatformTime::Seconds();
 		Pending->CenterUnreal = Center;
 		Pending->SampleMs = SampleMs;
 		Pending->RawAtCenterM = Grid->Sample(Request.latDeg, Request.lonDeg);
-		PanGround::PanHeightSampler Sampler = [Grid](double LatDeg, double LonDeg) { return Grid->Sample(LatDeg, LonDeg); };
+		Pending->DemOffsetM = DemOffset;
+		Pending->bUsedDem = DemForTask.IsValid();
+		PanGround::PanHeightSampler Sampler = [Grid, DemForTask, DemOffset](double LatDeg, double LonDeg)
+		{
+			if (DemForTask)
+			{
+				const double H = DemForTask->HeightAt(LatDeg, LonDeg);
+				if (!FMath::IsNaN(H))
+				{
+					return H + DemOffset;
+				}
+			}
+			return Grid->Sample(LatDeg, LonDeg);
+		};
 		PanGround::PanParallelFor UEParallelFor = [](int Num, const std::function<void(int)>& Body)
 		{
 			ParallelFor(Num, [&Body](int32 Index) { Body(Index); });
@@ -385,7 +439,8 @@ void APanGroundPatchActor::ApplyResult(FPending& Pending)
 			E.Length(), N.Length(), U.Length(), R.n, V.Num(), T.Num() / 3, Material ? *Material->GetName() : TEXT("aucun"));
 	}
 	LastBuildMs = R.stats.totalMs;
-	UE_LOG(LogPanPatch, Display, TEXT("Patch : lecture Cesium %.1f ms, génération %.1f ms (fond), maillage %.1f ms, %d cratères, %d blocs, hash %016llx"),
+	UE_LOG(LogPanPatch, Display, TEXT("Patch (%s) : lecture Cesium %.1f ms, génération %.1f ms (fond), maillage %.1f ms, %d cratères, %d blocs, hash %016llx"),
+		Pending.bUsedDem ? *FString::Printf(TEXT("MNT NAC, décalage %.1f m"), Pending.DemOffsetM) : TEXT("tuiles Cesium"),
 		Pending.SampleMs, R.stats.totalMs, MeshMs, (int32)R.craters.size(), (int32)R.rocks.size(), (unsigned long long)R.hash);
 }
 
