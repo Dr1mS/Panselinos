@@ -1,6 +1,8 @@
-# Pansélinos — Game Design Document (v0.9, novembre 2026)
+# Pansélinos — Game Design Document (v0.10, décembre 2026)
 
 *Projet d'Adrien « Dr1mS » (Annecy). Jeu coopératif de nettoyage de la Lune à l'échelle 1:1, sous Unreal Engine 5, construit par une équipe d'agents Claude Code.*
+
+*v0.10 (5 décembre 2026) : intègre les décisions prises par Adrien pendant le POC « Lune 1:1 » : origine du monde commune et déplacement décidé par le client (§2.4, §4.1), fin du jeu au 100 % (§3.5), déplacements des joueurs (§3.4.4), station Albédo (§3.8), écarts de direction artistique (§6), crédits Cesium ion (§7.3) ; précise que les petits cratères de 1–60 m s'entendent en diamètre (§2.5). Ce qui n'est pas tranché est marqué **Proposition**.*
 
 Pansélinos est faisable si l'on accepte trois décisions structurantes : (1) « nettoyer » modifie une **couche de surface** (masque de poussière), pas la géométrie, ce qui permet d'utiliser un terrain lunaire réel statique et streamé ; (2) l'automatisation est **simulée en agrégé** (fronts de nettoyage et flux logistiques calculés par cellule de ~1 km²), jamais robot par robot au-delà de la bulle des joueurs ; (3) le réseau multi-hôtes par zones est un **système à construire soi-même** au-dessus des listen servers d'UE5, à dé-risquer dès le premier mois.
 
@@ -113,7 +115,7 @@ Point clé : la **résolution réelle s'arrête à ~59 m** sur l'essentiel de la
 
 **Le moteur (UE 5.8, sorti le 17 juin 2026, dernière version majeure prévue d'UE5 ; UE6 annoncé pour 2027).**\[27\]\[28\]\[29\]
 
-- **Large World Coordinates** : transformations en double précision, WORLD_MAX par défaut de 88 millions de km — la Lune tient largement.\[30\]\[31\] Mais des développeurs rapportent des vibrations de sommets en vue à la première personne loin de l'origine.\[32\] **Décision** : origine locale par zone (rebasing) ; à 1 737 km de l'origine, un float32 n'offre plus qu'une précision de l'ordre de 10–20 cm.
+- **Large World Coordinates** : transformations en double précision, WORLD_MAX par défaut de 88 millions de km — la Lune tient largement.\[30\]\[31\] Mais des développeurs rapportent des vibrations de sommets en vue à la première personne loin de l'origine.\[32\] **Décision (v0.10, 5 décembre 2026)** : une **origine fixe commune** à toute la Lune, à toutes les zones et à tous les hôtes, sans rebasage. Le POC mesure moins de 0,5 mm de tremblement à 1 m de la caméra, à l'origine comme aux antipodes, car UE 5.8 calcule en doubles et rend par rapport à la caméra (mesuré sur maillages statiques). Reste à confirmer sur les personnages animés, les effets et la physique aux antipodes (test R8 du document d'architecture réseau). **Repli** : origine locale par zone (rebasing), seulement si R8 échoue.
 - **World Partition** : streaming par grille pensé pour des mondes plats ; utile pour les acteurs, pas pour la sphère. Un fil du forum Epic documente des erreurs de packaging quand des objets sortent des limites LWC.\[33\]
 - **Landscape** : champ de hauteur plat, inadapté. **Mesh Terrain** (expérimental en 5.8, terrain 3D par maillage compatible PCG)\[34\]\[35\] : à surveiller, pas sur le chemin critique.
 - **Gravité radiale** : à gérer côté personnage et véhicules (direction de gravité personnalisée du Character Movement depuis 5.4, à valider en prototype).
@@ -130,14 +132,14 @@ Point clé : la **résolution réelle s'arrête à ~59 m** sur l'essentiel de la
 ### 2.5 Générer le détail au-delà des données réelles
 
 1. **59 m → 5 m** : bruit fractal contraint (le relief réel fixe la basse fréquence) et adoucissement des cratères selon l'âge.
-2. **Petits cratères (1–60 m)** : population procédurale en loi de puissance, modulée par l'âge géologique (mers = moins de cratères), semis déterministe identique sur tous les PC (indispensable au réseau).
+2. **Petits cratères (1–60 m de diamètre)** : population procédurale en loi de puissance, modulée par l'âge géologique (mers = moins de cratères), semis déterministe identique sur tous les PC (indispensable au réseau).
 3. **Blocs** : PCG + Nanite, plus denses autour des cratères frais ; assets photogrammétriques de l'auteur.
 4. **Régolithe** : matériau à couches (poussière / sol compacté / traces), effet d'opposition (plus brillant soleil dans le dos).
 5. **La poussière** est la *couche de jeu* : nettoyer révèle un sol plus sombre et net, lisible à 1 m comme depuis l'orbite.
 
 ### 2.6 Éclairage et cycle jour/nuit
 
-- **Soleil dur** : une lumière directionnelle intense, ciel noir, ombres adoucies uniquement par le sol et le « clair de Terre ». Lumen allégé (5.8, vise 60 fps) ; MegaLights (production en 5.8)\[28\]\[34\] pour les projecteurs de nuit.
+- **Soleil dur** : une lumière directionnelle intense, ciel noir, ombres adoucies par le sol et le « clair de Terre », plus un léger débouchage adopté pour la lisibilité (§6). Lumen allégé (5.8, vise 60 fps) ; MegaLights (production en 5.8)\[28\]\[34\] pour les projecteurs de nuit.
 - **La Terre** est fixe dans le ciel d'un lieu donné : repère de navigation ; absente sur la face cachée, ce qui crée un « ailleurs ».
 - **Terminateur** : ombres immenses, la Lune y est la plus belle ; le jeu pousse à y être souvent.
 - **Compression du temps** réglable par le créateur. **Défaut : ×60** → cycle complet en ~11,8 h réelles ; le terminateur avance alors à ~925 km/h à l'équateur : visible, rattrapable en véhicule rapide.
@@ -161,7 +163,7 @@ Point clé : la **résolution réelle s'arrête à ~59 m** sur l'essentiel de la
 | 12 terminaux de vente par avant-poste, pas de puits à poussière | Avis Steam\[1\] | Aucun plafond arbitraire, puits internes |
 | Pas de blueprints ni d'indicateurs d'entrée/sortie | Avis Steam\[1\] | Blueprints dès l'ère 2 |
 | « struggling to reach 10FPS » avec ~300 J.O.O.N.A.S. à 18,2 % ; ~30 FPS sur RTX 4090 en fin de partie | Avis Steam\[1\] | Simulation agrégée (§3.4.3) |
-| Véhicules qui décollent, pas de téléporteurs, une seule balise | Avis Steam\[1\] | Physique lunaire réglée, transport, carte riche |
+| Véhicules qui décollent, pas de téléporteurs, une seule balise | Avis Steam\[1\] | Physique lunaire réglée, transport (rover, navette entre dépôts, vol : §3.4.4), carte riche |
 | Monde hexagonal plat (~160 000 secteurs selon des joueurs, non officiel) | Site de fans\[54\] | Lune réelle 1:1 |
 
 ### 3.2 Boucle de base
@@ -206,7 +208,7 @@ Point clé : la **résolution réelle s'arrête à ~59 m** sur l'essentiel de la
 | 2 — Machines | Construire | Moissonneuse, racleuse, robots suiveurs | ~10³ m²/s | Convoyeurs, compacteurs, **blueprints** |
 | 3 — Flottes | Programmer | Robots autonomes spécialisés (éclaireur, balayeur, transporteur, réparateur), essaims de drones | ~10⁵ m²/s | **Ordres de zone**, priorités, recharge, réparations |
 | 4 — Réseau | Planifier | Avant-postes autoréplicants, trains de régolithe, catapultes électromagnétiques | ~10⁶ m²/s | Réseau d'énergie planétaire, relais, **logique conditionnelle** |
-| 5 — Planétaire | Gouverner | Fronts de nettoyage continentaux, essaims, cartographie orbitale | ~3 × 10⁷ m²/s | Directives globales, pôles |
+| 5 — Planétaire | Gouverner | Fronts de nettoyage continentaux, essaims, cartographie orbitale | ~3 × 10⁷ m²/s | Directives globales (depuis la station Albédo, §3.8), pôles |
 
 **Inspirations** : Factorio (ratios, blueprints, réseau logistique), Satisfactory (construction à la première personne sous UE5 ; plus de 5,5 millions d'exemplaires vendus au 24 décembre 2023 selon Coffee Stain Studios), Dyson Sphere Program (passage à l'échelle planétaire), jeux incrémentaux (paliers multiplicatifs), Shapez (lisibilité des flux).
 
@@ -216,6 +218,19 @@ Point clé : la **résolution réelle s'arrête à ~59 m** sur l'essentiel de la
 - **Hors bulle** : chaque cellule reçoit des **flux** (machines assignées × débit × facteurs de pente, énergie, nuit), mis à jour tous les 1–10 s. Coût proportionnel aux cellules *actives*, pas aux robots : 10 000 robots sur une cellule coûtent autant qu'un seul.
 - **Logistique** : graphe de nœuds (dépôts, usines) et d'arêtes (routes, convoyeurs, trains) résolu comme un problème de flux avec tampons.
 - **Cohérence** : en entrant dans une cellule, la bulle est matérialisée depuis l'état agrégé (positions déterministes), sans saut visible.
+
+#### 3.4.4 Déplacements des joueurs
+
+Les moyens de transport des joueurs sont distincts des outils et véhicules qui nettoient (§3.4.1) : ils servent à aller travailler, pas à nettoyer. Leur portée grandit avec les ères, comme celle du front.
+
+| Moyen | Quand | Rôle | Statut |
+|---|---|---|---|
+| À pied, première personne, bonds lunaires | Dès l'ère 0 | Travailler au contact du sol | Décidé |
+| **Rover de transport** | Ère 1 | Relier dépôts et front, transporter l'équipe ; il va vite mais ne nettoie pas | Décidé (distinct des véhicules qui nettoient) |
+| **Navette automatique entre dépôts** | Ère 1 | Voyage rapide entre dépôts reliés par route, justifié par la logistique | Décidé : **pas de téléporteur** |
+| **Jetpack** | Vers le milieu de l'ère 1 | Avant-goût du vol : poussées de quelques secondes (franchir un rebord, récupérer une capsule) | Décidé ; heure et autonomie à fixer |
+| **Sauteur à fusée** | Milieu de partie (**Proposition** : ère 3) | Premier vrai vol, balistique : ouvrir un front sans route, repérer d'en haut | Décidé (vol = récompense de milieu de partie) |
+| Navette orbitale | Ère 5 | Monter à la station Albédo (§3.8), redescendre sur n'importe quel front | **Proposition** |
 
 ### 3.5 Progression : ordres de grandeur et courbes
 
@@ -244,7 +259,7 @@ Point clé : la **résolution réelle s'arrête à ~59 m** sur l'essentiel de la
 4. **Coûts ×1,15–×1,5 par palier, gains ×2–×10 par technologie**, multiplicateurs composés (outil × énergie × logistique × logiciel).
 5. **Attendre n'est jamais la meilleure stratégie** : si le simulateur le montre, on ajoute un levier actif.
 6. **Hors ligne plafonné** : rattrapage de 8 h maximum à 50 % d'efficacité.
-7. **Pas de prestige qui efface la Lune** : on ouvre une nouvelle région avec un modificateur.
+7. **Le 100 % certifié est la fin du jeu** (~400 h) : ni prestige qui efface la Lune, ni contenu après (décision du 5 décembre 2026).
 
 ### 3.6 Économie
 
@@ -262,6 +277,15 @@ Point clé : la **résolution réelle s'arrête à ~59 m** sur l'essentiel de la
 | Poussière abrasive | Usure → maintenance, robots réparateurs (coût, jamais destruction) |
 | Températures | Malus d'efficacité léger |
 
+### 3.8 La station Albédo en orbite
+
+Décidé le 5 décembre 2026 : une **station du Groupe Albédo en orbite basse**, visible dans le ciel depuis le sol, avec laquelle les interactions grandissent d'ère en ère. En ère 5, on la **visite à pied** et elle devient le **poste de commandement des directives globales** (§3.4.2). Elle donne un objet à regarder dans le ciel noir, à côté de la Terre fixe (§2.6), et un fil rouge du début à la fin.
+
+- **Ce qu'on voit (calcul)** : à ~100 km d'altitude, un objet fait le tour de la Lune en ~2 h ; la station passe donc dans le ciel environ toutes les deux heures et reste éclairée par le Soleil pendant la nuit lunaire. **Proposition** : passages annoncés sur la visière, station qui grossit au fil de la partie.
+- **Interactions par ère (Proposition)** : ère 0, les achats de la Matrice descendent en capsule ; ère 1, un contrat (§3.6) à chaque passage ; ère 2, prime pour une livraison faite pendant le passage ; ère 3, le sauteur monte assez haut pour la voir de près ; ère 4, les catapultes électromagnétiques l'agrandissent module par module, visiblement depuis le sol ; ère 5, la navette s'y amarre.
+- **Directives globales (Proposition)** : données à pied dans la salle de commandement, devant le globe ; le détail de l'écran est dans le document de gameplay v0.2.
+- **Réseau (Proposition)** : la station est tenue par la Vérité (§4.1), elle n'appartient à aucune zone.
+
 ---
 
 ## 4. Multijoueur P2P multi-hôtes (~100 joueurs et plus)
@@ -270,7 +294,8 @@ Point clé : la **résolution réelle s'arrête à ~59 m** sur l'essentiel de la
 
 - **Hôte créateur = « Vérité »** : sauvegarde, économie globale, Matrice, carte globale de propreté, autorité de découpage.
 - **Hôtes de zone** : chacun simule un ensemble de cellules de la cube-sphère ; les joueurs se connectent à l'hôte de leur zone, plus, en lecture, aux hôtes voisins dans leur rayon d'intérêt. Les hôtes envoient à la Vérité des deltas (Δpropreté, Δressources, événements) toutes les 1–5 s ; en cas de conflit, la Vérité gagne.
-- **Origine locale par zone** (repère local, « haut » = normale à la sphère) ; échanges entre zones en coordonnées sphériques double précision.
+- **Origine fixe commune à toutes les zones** (§2.4) : un joueur qui change d'hôte garde les mêmes coordonnées, rien à traduire à la frontière. Le « haut » (normale à la sphère) et la gravité sont recalculés sur chaque machine à partir de la position. Échanges entre zones et vers la Vérité en coordonnées sphériques double précision. Repli sur une origine par zone seulement si le test R8 échoue.
+- **Déplacement décidé par le client** : chaque joueur fait autorité sur son propre déplacement ; l'hôte de zone accepte sa position et ne vérifie que la vraisemblance (vitesse, sauts de position). Raison : Cesium charge un terrain différent sur chaque machine, et un hôte n'a pas le sol sous ses joueurs éloignés. L'hôte de zone garde l'autorité sur la propreté, les machines et les objets. On part du principe que les joueurs invités ne trichent pas ; **l'anti-triche est reporté** à plus tard si besoin.
 
 | Niveau | Qui | Droits | Exemple |
 |---|---|---|---|
@@ -350,8 +375,10 @@ Les viewers deviennent des **« Intérimaires »** : ouvriers légers **simulés
 
 ## 6. Direction artistique et son
 
-- **Réalisme sobre** : gris réels (la Lune n'est pas blanche), contrastes violents, ciel noir, étoiles visibles seulement dans l'ombre profonde et la nuit.
+- **Réalisme sobre, fidèle aux photos Apollo** (décision du 5 décembre 2026) : gris réels (la Lune n'est pas blanche), contrastes violents, ciel noir, étoiles visibles seulement dans l'ombre profonde et la nuit. Les photos de surface Apollo servent de référence pour juger le rendu.
 - **Lisibilité propre/sale** = premier signal du jeu : sol nettoyé plus sombre, sillons d'outils, « marée » propre sur la carte orbitale.
+- **Écarts au réel adoptés** : (1) **ombres légèrement débouchées** (en vrai presque noires, on y perdrait outils et coéquipiers ; contraste conservé) ; (2) **propre/sale renforcé** (sol nettoyé nettement plus sombre que la physique ne le donnerait, via le masque de propreté).
+- **Autres écarts au réel = curseurs fixés par le créateur de la partie**, identiques pour tous les joueurs, 0 = réel. Liste (**Proposition**) : couleurs du sol accentuées (mers et hautes terres), poussière soulevée plus visible, plus de cratères frais et de blocs autour des points d'intérêt (touche les collisions, donc forcément commun à tous), Terre plus grande et étoiles plus visibles.
 - **Immersion sans contrainte** : interface diégétique légère (visière, montre), aucune gestion d'oxygène punitive.
 - **Sites historiques** : musées en plein air, lumière soignée, aucun gag dans un rayon de 50 m.
 - **Machines** : industrielles crédibles, logos Albédo, usure due à la poussière.
@@ -371,7 +398,7 @@ Les viewers deviennent des **« Intérimaires »** : ouvriers légers **simulés
 | Module | Rôle |
 |---|---|
 | `PanCore` | Coordonnées sphériques double précision, cube-sphère, sérialisation |
-| `PanTerrain` | Cesium (ou Voxel), rebasing, procédural, masque de propreté |
+| `PanTerrain` | Cesium (ou Voxel), repère commun (§2.4), procédural, masque de propreté |
 | `PanSim` | Simulation agrégée, flux logistiques, énergie, nuit (testable hors moteur) |
 | `PanGameplay` | Outils, véhicules, machines, construction, blueprints |
 | `PanEconomy` | Matrice, monnaies, contrats (testable hors moteur) |
@@ -384,6 +411,7 @@ Les viewers deviennent des **« Intérimaires »** : ouvriers légers **simulés
 ### 7.3 Pipeline et outils
 
 - **Terrain** : script Python/GDAL : PDS → reprojection → tuiles cube-sphère → 3D Tiles (ou heightmaps pour Voxel) → hébergement statique ou embarqué.
+- **Crédits Cesium ion** : tant que le terrain vient de Cesium ion, ses conditions imposent d'afficher le logo et les crédits. Décision : les rendre **discrets**, dans un **menu Crédits** si les conditions le permettent, sinon sous la forme la plus discrète autorisée à l'écran. Les tuiles auto-hébergées (§2.4, option A) lèvent l'obligation.
 - **Sites historiques** : modèles 3D publiés par la NASA (licence et crédit au cas par cas), positions issues des cartes de traverse.
 - **Assets de l'auteur** : audit de licences commerciales et compatibilité Nanite au J0.
 - **CI** : build packagé nocturne, tests unitaires, fonctionnels headless et de performance, captures de référence, rapports.
@@ -405,7 +433,7 @@ Les viewers deviennent des **« Intérimaires »** : ouvriers légers **simulés
 | Risque | Parade |
 |---|---|
 | Réseau UE (réplication, RPC, propriété) | Prototype N1 avant tout contenu ; tests multi-clients automatisés |
-| Précision des grands mondes | Rebasing par zone dès le premier jour |
+| Précision des grands mondes | Origine commune mesurée au POC (§2.4) ; test R8 sur l'animé, repli sur le rebasing par zone s'il échoue |
 | Plugins tiers dépendants des versions | Couche `PanTerrain`, plan B documenté |
 | Logique complexe en Blueprints | Systèmes en C++, Blueprints pour le contenu |
 | Compilation de shaders, packaging World Partition | Cache partagé, PSO precaching, build packagé dès J0 |
