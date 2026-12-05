@@ -1,5 +1,6 @@
 #include "PanGameMode.h"
 
+#include "Cesium3DTileset.h"
 #include "CesiumGeoreference.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Engine/Canvas.h"
@@ -64,6 +65,15 @@ void APanGameMode::StartPlay()
 	FParse::Value(Cmd, TEXT("PanFill="), FillFraction);
 	FParse::Value(Cmd, TEXT("PanExposure="), ExposureBias);
 	FParse::Value(Cmd, TEXT("PanSunLux="), SunIntensityLux);
+
+	// Finesse des tuiles Cesium (erreur d'écran max en pixels ; Cesium : 16 par défaut).
+	float CesiumSSE = CesiumMaxScreenSpaceError;
+	FParse::Value(Cmd, TEXT("PanCesiumSSE="), CesiumSSE);
+	for (TActorIterator<ACesium3DTileset> It(GetWorld()); It; ++It)
+	{
+		It->SetMaximumScreenSpaceError(CesiumSSE);
+		UE_LOG(LogTemp, Display, TEXT("Cesium : erreur d'écran max %.1f px"), CesiumSSE);
+	}
 	SetupLighting();
 	SetupPostProcess();
 	// Patch de sol local autour du joueur (désactivable par -PanNoPatch pour comparer).

@@ -1,4 +1,5 @@
 #include "PanCaptureSubsystem.h"
+#include "Engine/Engine.h"
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -262,6 +263,12 @@ void UPanCaptureSubsystem::Tick(float DeltaTime)
 	{
 		const FString File = OutputDir / (V.Name + TEXT(".png"));
 		FScreenshotRequest::RequestScreenshot(File, false, false);
+		// -PanCaptureProfileGPU : arbre des passes GPU de cette image dans le journal (coût du matériau).
+		if (FParse::Param(FCommandLine::Get(), TEXT("PanCaptureProfileGPU")))
+		{
+			UE_LOG(LogPanCapture, Display, TEXT("  ProfileGPU pour %s"), *V.Name);
+			GEngine->Exec(GetWorld(), TEXT("ProfileGPU"));
+		}
 		WriteCsvLine(FString::Printf(TEXT("%s,%.6f,%.6f,%.2f,%d,%d,%.2f,%.2f,%.2f\n"),
 			*V.Name, V.Latitude, V.Longitude, V.Height, V.bAboveGround ? 1 : 0, bGroundFound ? 1 : 0,
 			GroundHeight, ViewpointTime, Tileset->GetLoadProgress()));
