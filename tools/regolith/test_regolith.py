@@ -5,9 +5,10 @@
   2. Tuilage : la couture gauche/droite et haut/bas n'est pas plus marquée que l'intérieur.
   3. Convention de normale DirectX : bord haut d'une bosse -> vert < 0,5.
   4. Loi des cratères : N(>D) suit D^-2 (pente log-log proche de -2).
-  5. Photométrie (réplique Python de Regolith.ush) : opposition ~+40 % entre 4° et 0°,
+  5. Dérivées des couches au loin (pas de repli de mip au-delà d'une demi-période par pixel).
+  6. Photométrie (réplique Python de Regolith.ush) : opposition ~+40 % entre 4° et 0°,
      pas d'assombrissement au bord à phase nulle.
-  6. Compilation du shader (check_shader.py), si un compilateur HLSL est présent.
+  7. Compilation du shader (check_shader.py), si un compilateur HLSL est présent.
 
 Usage : python tools/regolith/test_regolith.py
 """
@@ -140,6 +141,29 @@ def test_photometry():
     check(f <= 3.0 * 1.86, "facteur borné au terminateur", "(%.2f)" % f)
 
 
+def unwrap(d):
+    return d - round(d)
+
+
+def layer_deriv(uvw_a, uvw_b, tile_a, tile_b, period):
+    """Réplique de RegolithLayerDerivs sur une composante : dérivée entre deux pixels voisins."""
+    far = unwrap(tile_b - tile_a) * (16384.0 / period)
+    return far if abs(far) >= 0.25 else unwrap(uvw_b - uvw_a)
+
+
+def test_far_derivatives():
+    frac = lambda x: x - math.floor(x)
+    period = 8.0
+    for true_cycles in (0.01, 0.2, 1.3, 40.0):
+        x0 = 123456.789  # m, loin de l'origine
+        x1 = x0 + true_cycles * period
+        old = unwrap(frac(x1 / period) - frac(x0 / period))
+        new = layer_deriv(frac(x0 / period), frac(x1 / period), frac(x0 / 16384.0), frac(x1 / 16384.0), period)
+        ok = abs(new - true_cycles) < 0.01 * max(true_cycles, 1.0)
+        check(ok, "dérivée de couche à %.2f période/pixel" % true_cycles,
+              "(ancienne %.3f, nouvelle %.3f)" % (old, new))
+
+
 def test_shader():
     p = subprocess.run([sys.executable, os.path.join(HERE, "check_shader.py")], capture_output=True,
                        text=True, encoding="utf-8", errors="replace")
@@ -156,6 +180,7 @@ def main():
     test_normal_convention()
     test_crater_law()
     test_photometry()
+    test_far_derivatives()
     test_shader()
     print()
     if FAILURES:

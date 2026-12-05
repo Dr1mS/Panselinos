@@ -185,7 +185,10 @@ largeur d'opposition, éclaircissement des éjectas frais) ont leurs valeurs par
   ±8 % par défaut, pour casser l'uniformité entre 300 m et plusieurs km.
 - **Projection biplanaire** sur les axes du monde (les deux plus proches de la normale) :
   fonctionne aux antipodes et au pôle, où la verticale n'est plus Z. Dérivées calculées
-  hors des branches, coutures de `Frac` retirées : pas de ligne de mip.
+  hors des branches, coutures de `Frac` retirées : pas de ligne de mip. Au loin, quand un
+  pixel couvre plus d'un quart de période, les dérivées viennent du domaine de 16 km
+  (`UvwTile`) : sans cela, le mip choisi serait trop fin (moiré, motifs) au-delà de ~80 m
+  pour le relief (v2).
 - **Albédo** : régional (mers / hautes terres) × imagerie Cesium relative (v2, multiplication) ×
   variations basse fréquence × détail relatif × éjectas frais (+25 %) × sol nettoyé (−35 %).
   Curseur `ColorAccent` : 0 = réel (il renforce aussi le contraste de l'imagerie Cesium).
