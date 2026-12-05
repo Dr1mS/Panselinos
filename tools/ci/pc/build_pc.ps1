@@ -21,7 +21,7 @@ param(
     [string]$UERoot = "C:\Users\adri7\Epic Games\UE_5.8",
     [string]$Jonction = "C:\Dev\Panselinos",
     [string]$Sortie = "C:\Dev\PanselinosCI",
-    [string]$FiltreTests = "Pan",
+    [string]$FiltreTests = "Panselinos.",  # « Pan » attrapait aussi des tests du moteur (« Panel »…)
     [int]$MinutesMaxPackage = 60
 )
 $ErrorActionPreference = "Stop"
