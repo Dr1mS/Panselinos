@@ -2,12 +2,14 @@
 #
 #   powershell -ExecutionPolicy Bypass -File tools\ci\pc\build_pc.ps1                 # tout
 #   powershell -ExecutionPolicy Bypass -File tools\ci\pc\build_pc.ps1 -Etapes msvc    # une étape
+#   powershell -ExecutionPolicy Bypass -File tools\ci\pc\build_pc.ps1 -Etapes package,tests
+#   (avec -File, « package,tests » arrive en une seule chaîne : le script la découpe lui-même)
 #
 # Étapes (dans l'ordre) :
 #   msvc      tests C++ hors moteur avec MSVC, en /fp:precise puis en /fp:fast /arch:AVX2 comme
 #             Unreal, et comparaison des empreintes avec les références Linux (déterminisme MSVC) ;
 #   package   build Windows packagé (BuildCookRun), chronométré : gate J0 du GDD, moins de 60 min ;
-#   tests     tests d'automatisation Unreal sans rendu (-nullrhi), filtre « Pan » par défaut.
+#   tests     tests d'automatisation Unreal sans rendu (-nullrhi), filtre « Panselinos. » par défaut.
 #
 # Tout ce qui est produit va hors du dépôt, dans -Sortie (C:\Dev\PanselinosCI par défaut) :
 # le build packagé contient l'asset du jeton Cesium ion, il ne se distribue pas, et les journaux
@@ -25,6 +27,18 @@ param(
     [int]$MinutesMaxPackage = 60
 )
 $ErrorActionPreference = "Stop"
+
+# Avec « powershell -File », « -Etapes package,tests » n'est pas un tableau mais la chaîne « package,tests » :
+# on découpe sur les virgules, points-virgules et espaces, et on refuse une étape inconnue.
+$EtapesConnues = @("msvc", "package", "tests")
+$Etapes = @($Etapes | ForEach-Object { $_ -split '[,;\s]+' } | Where-Object { $_ } | ForEach-Object { $_.Trim().ToLowerInvariant() })
+$Inconnues = @($Etapes | Where-Object { $EtapesConnues -notcontains $_ })
+if ($Inconnues.Count -gt 0 -or $Etapes.Count -eq 0) {
+    Write-Host "ÉCHEC : étape(s) inconnue(s) ou aucune étape : « $($Inconnues -join ', ') ». Étapes possibles : $($EtapesConnues -join ', ')."
+    exit 2
+}
+$EtapesLancees = 0
+
 $Depot = Resolve-Path (Join-Path $PSScriptRoot "..\..\..")
 $Horodatage = Get-Date -Format "yyyyMMdd-HHmmss"
 $Dossier = Join-Path $Sortie $Horodatage
@@ -60,6 +74,7 @@ if (-not (Get-Command cmake -ErrorAction SilentlyContinue)) {
 }
 
 if ($Etapes -contains "msvc") {
+    $EtapesLancees++
     $Empreintes = @()
     foreach ($Fast in @("OFF", "ON")) {
         $Build = Join-Path $Dossier "cmake-msvc-fast$Fast"
@@ -86,6 +101,7 @@ if ($Etapes -contains "msvc") {
 }
 
 if ($Etapes -contains "package") {
+    $EtapesLancees++
     $UAT = Join-Path $UERoot "Engine\Build\BatchFiles\RunUAT.bat"
     $Archive = Join-Path $Dossier "package"
     $Journal = Join-Path $Dossier "package.log"
@@ -101,6 +117,7 @@ if ($Etapes -contains "package") {
 }
 
 if ($Etapes -contains "tests") {
+    $EtapesLancees++
     $Editeur = Join-Path $UERoot "Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
     $Export = Join-Path $Dossier "automation"
     $Journal = Join-Path $Dossier "automation.log"
@@ -125,6 +142,8 @@ if ($Python -and $Journaux.Count -gt 0) {
     if ($LASTEXITCODE -ne 0) { Ligne "- ATTENTION : un journal contient un secret possible : ne partager aucun journal de $Dossier" }
     else { Ligne "- OK : aucun secret dans les $($Journaux.Count) journaux" }
 }
+
+if ($EtapesLancees -eq 0) { Ligne "- ÉCHEC : aucune étape n'a tourné (paramètre -Etapes : $($Etapes -join ', '))"; $Echecs++ }
 
 Ligne ""
 Ligne $(if ($Echecs -eq 0) { "**Tout est vert.**" } else { "**$Echecs échec(s).**" })
