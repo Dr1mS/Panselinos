@@ -7,6 +7,8 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformTime.h"
@@ -522,6 +524,11 @@ void APanGroundPatchActor::FinishSwap()
 			const double Below = FVector::DotProduct(Hit.ImpactPoint - Feet, Up);
 			if (Below > 2.0)
 			{
+				if (ACharacter* Character = Cast<ACharacter>(Pawn))
+				{
+					// Mouvement en attente envoyé d'abord, sinon sa fusion annule le déplacement.
+					Character->GetCharacterMovement()->FlushServerMoves();
+				}
 				Pawn->SetActorLocation(Hit.ImpactPoint + Up * (HalfHeight + 2.0), false, nullptr, ETeleportType::TeleportPhysics);
 				UE_LOG(LogPanPatch, Display, TEXT("%s remonté de %.2f m sur le patch"), *Pawn->GetName(), Below / 100.0);
 			}

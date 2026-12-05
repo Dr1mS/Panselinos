@@ -32,6 +32,10 @@ public:
 	 */
 	virtual bool ForcePositionUpdate(float DeltaTime) override { return false; }
 
+	// Diagnostic (R6) : corrections de position reçues de l'hôte, journalisées.
+	virtual void ClientAdjustPosition_Implementation(float TimeStamp, FVector NewLoc, FVector NewVel, FMovementBaseInterfaceData* NewMovementBaseInterfaceData, FName NewBaseBoneName, bool bHasBase, bool bBaseRelativePosition, uint8 ServerMovementMode, TOptional<FRotator> OptionalRotation = TOptional<FRotator>()) override;
+	virtual void ClientVeryShortAdjustPosition_Implementation(float TimeStamp, FVector NewLoc, FMovementBaseInterfaceData* NewMovementBaseInterfaceData, FName NewBaseBoneName, bool bHasBase, bool bBaseRelativePosition, uint8 ServerMovementMode) override;
+
 protected:
 	virtual void SimulateMovement(float DeltaTime) override;
 };
@@ -113,5 +117,9 @@ private:
 	double LastGroundWait = 0.0;
 	/** Diagnostic : position au tick précédent (saut de plus de 1 km journalisé). */
 	FVector LastTickLocation = FVector::ZeroVector;
+public:
+	/** Diagnostic : cible de la dernière téléportation, vérifiée au tick suivant. */
+	FVector TeleportProbe = FVector::ZeroVector;
+private:
 	double StableLoad = 0.0;
 };

@@ -137,10 +137,13 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 		if (bIsA)
 		{
 			if (Scenario == TEXT("R5")) { Lat = AntiLat; Lon = AntiLon; }
+			// C : hors de la zone patrimoniale (75 m autour du module), où les outils se coupent.
+			if (Scenario == TEXT("C")) { Lon = SiteLon + LonOffsetDeg(100.0, SiteLat); }
 		}
 		else
 		{
-			if (Scenario == TEXT("R1") || Scenario == TEXT("C")) { Lon = SiteLon + LonOffsetDeg(3.0, SiteLat); }
+			if (Scenario == TEXT("R1")) { Lon = SiteLon + LonOffsetDeg(3.0, SiteLat); }
+			else if (Scenario == TEXT("C")) { Lon = SiteLon + LonOffsetDeg(103.0, SiteLat); }
 			else if (Scenario == TEXT("R2") || Scenario == TEXT("R4") || Scenario == TEXT("R6") || Scenario == TEXT("R9")) { Lat = AntiLat; Lon = AntiLon; }
 		}
 		PC->TeleportOnFoot(Lat, Lon);

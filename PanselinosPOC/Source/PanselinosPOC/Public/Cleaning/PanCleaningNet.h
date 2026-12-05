@@ -2,14 +2,15 @@
 // Chemin d'un passage (contrats E0-0, PanCleaning.h) : le client découpe le geste en CleanStroke,
 // l'envoie à l'hôte (APanPlayerController::ServerCleanStroke) ; l'hôte l'applique avec les limites
 // du joueur, puis diffuse le passage accepté (ReplicatedStroke) que chaque client rejoue dans le
-// même ordre. Les lots E0-1 / E0-3 / E0-10 remplaceront cette colle.
+// même ordre. L'état est celui du lot E0-1 (Pan::Cleanliness::CleanlinessAuthority) ; les lots
+// E0-3 / E0-10 remplaceront le reste de cette colle (réserve, contrôles, arrivée d'un joueur).
 #pragma once
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "PanCleaningNet.generated.h"
 
-namespace Pan::Provisional { class FCleaning; }
+namespace Pan::Cleanliness { class CleanlinessAuthority; }
 class UTexture2D;
 
 /** Passage d'outil sur le réseau (CleanStroke + limites + ordre de l'hôte). */
@@ -74,7 +75,10 @@ private:
 	void Apply(const FPanNetStroke& Stroke, int64& OutCleanedCm2, int64& OutDustG, int32& OutRefusal);
 	void UpdateDisplay(bool bForce);
 
-	TSharedPtr<Pan::Provisional::FCleaning> State; // partagé : le type est incomplet ici (en-tête C++ pur)
+	void UpdateResidency();
+
+	TSharedPtr<Pan::Cleanliness::CleanlinessAuthority> State; // partagé : le type est incomplet ici (en-tête C++ pur)
+	double ResidencyTimer = 1.0;
 	int64 NextHostOrder = 1;
 	// Client : passages reçus avant la fin de l'instantané, rejoués ensuite dans l'ordre de l'hôte.
 	bool bSnapshotReady = false;

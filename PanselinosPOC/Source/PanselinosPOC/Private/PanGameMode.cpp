@@ -127,7 +127,7 @@ void APanHUD::DrawHUD()
 		const APanCleaningNet* Net = APanCleaningNet::Get(GetWorld());
 		Line(FString::Printf(TEXT("Outil : %s (%d cm, %.1f m/s)%s    Réserve : %.1f / %.0f kg%s    Nettoyé : %.2f m² (partie : %.2f m²)"),
 			ToolNames[PanPC->GetToolIndex()], Tool.WidthMm / 10, Tool.HeadSpeedMmPerS / 1000.0, PanPC->IsCleaning() ? TEXT(" en action") : TEXT(""),
-			PanPC->GetDustG() / 1000.0, Pan::Provisional::kProvisionalReserveG / 1000.0, PanPC->GetLastRefusal() == 6 ? TEXT(" PLEINE (E pour vider)") : TEXT(""),
+			PanPC->GetDustG() / 1000.0, Pan::Provisional::kProvisionalReserveG / 1000.0, PanPC->GetLastRefusal() == 6 ? TEXT(" PLEINE (E pour vider)") : PanPC->GetLastRefusal() == 7 ? TEXT("    Zone patrimoniale : outil coupé (75 m autour du module)") : TEXT(""),
 			PanPC->GetMyCleanedCm2() / 10000.0, Net ? Net->GetTotalCleanedCm2() / 10000.0 : 0.0), Text);
 	}
 	Y = Canvas->ClipY - 40.f;

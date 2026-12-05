@@ -401,10 +401,14 @@ void APanPlayerController::TeleportOnFoot(double LatDeg, double LonDeg)
 	PendingHeading = Heading;
 	if (AMoonCharacter* Walker = Cast<AMoonCharacter>(GetPawn()))
 	{
+		// Envoie d'abord le mouvement en attente : sinon le Character Movement le fusionne avec le
+		// suivant et remet le personnage à son point de départ (téléportation annulée en silence).
+		Walker->GetCharacterMovement()->FlushServerMoves();
 		Walker->SetActorLocationAndRotation(At, FRotationMatrix::MakeFromXZ(Heading, FPanMoon::UpAt(Georeference, At)).Rotator(),
 			false, nullptr, ETeleportType::TeleportPhysics);
 		Walker->PanSetHeading(Heading);
 		Walker->HoldUntilGround();
+		Walker->TeleportProbe = At;
 		UE_LOG(LogTemp, Display, TEXT("Téléportation à pied vers %.5f, %.5f : écart restant %.1f m"), LatDeg, LonDeg,
 			(Walker->GetActorLocation() - At).Length() / 100.0);
 		return;

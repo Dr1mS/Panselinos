@@ -33,6 +33,18 @@ void UPanCharacterMovement::SimulateMovement(float DeltaTime)
 	Super::SimulateMovement(DeltaTime);
 }
 
+void UPanCharacterMovement::ClientAdjustPosition_Implementation(float TimeStamp, FVector NewLoc, FVector NewVel, FMovementBaseInterfaceData* NewMovementBaseInterfaceData, FName NewBaseBoneName, bool bHasBase, bool bBaseRelativePosition, uint8 ServerMovementMode, TOptional<FRotator> OptionalRotation)
+{
+	UE_LOG(LogTemp, Display, TEXT("Correction de l'hôte : %.1f m (base %d, relative %d)"), UpdatedComponent ? (UpdatedComponent->GetComponentLocation() - NewLoc).Length() / 100.0 : -1.0, bHasBase ? 1 : 0, bBaseRelativePosition ? 1 : 0);
+	Super::ClientAdjustPosition_Implementation(TimeStamp, NewLoc, NewVel, NewMovementBaseInterfaceData, NewBaseBoneName, bHasBase, bBaseRelativePosition, ServerMovementMode, OptionalRotation);
+}
+
+void UPanCharacterMovement::ClientVeryShortAdjustPosition_Implementation(float TimeStamp, FVector NewLoc, FMovementBaseInterfaceData* NewMovementBaseInterfaceData, FName NewBaseBoneName, bool bHasBase, bool bBaseRelativePosition, uint8 ServerMovementMode)
+{
+	UE_LOG(LogTemp, Display, TEXT("Correction courte de l'hôte : %.1f m"), UpdatedComponent ? (UpdatedComponent->GetComponentLocation() - NewLoc).Length() / 100.0 : -1.0);
+	Super::ClientVeryShortAdjustPosition_Implementation(TimeStamp, NewLoc, NewMovementBaseInterfaceData, NewBaseBoneName, bHasBase, bBaseRelativePosition, ServerMovementMode);
+}
+
 AMoonCharacter::AMoonCharacter(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer.SetDefaultSubobjectClass<UPanCharacterMovement>(ACharacter::CharacterMovementComponentName))
 {
@@ -120,6 +132,11 @@ void AMoonCharacter::HoldUntilGround()
 
 void AMoonCharacter::Tick(float DeltaSeconds)
 {
+	if (!TeleportProbe.IsZero())
+	{
+		UE_LOG(LogTemp, Display, TEXT("%s : tick après téléportation, à %.1f m de la cible"), *GetName(), (GetActorLocation() - TeleportProbe).Length() / 100.0);
+		TeleportProbe = FVector::ZeroVector;
+	}
 	Super::Tick(DeltaSeconds);
 	const ACesiumGeoreference* Geo = FPanMoon::Find(GetWorld());
 	if (!Geo)
@@ -147,6 +164,7 @@ void AMoonCharacter::Tick(float DeltaSeconds)
 			{
 				// Sol fin chargé : on repose le personnage juste au-dessus et on le libère.
 				const FVector Up = FPanMoon::UpAt(Geo, Ground);
+				GetCharacterMovement()->FlushServerMoves(); // voir APanPlayerController::TeleportOnFoot
 				SetActorLocation(Ground + Up * (GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 5.0), false, nullptr, ETeleportType::TeleportPhysics);
 				GetCharacterMovement()->SetMovementMode(MOVE_Falling);
 				LastTickLocation = GetActorLocation();

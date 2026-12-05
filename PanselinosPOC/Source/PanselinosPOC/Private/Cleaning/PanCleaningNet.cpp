@@ -1,7 +1,8 @@
 // Pansélinos - PROVISOIRE (fil POC) : voir PanCleaningNet.h.
 #include "Cleaning/PanCleaningNet.h"
 
-#include "Cleaning/PanProvisionalCleaning.h"
+#include "Cleanliness/PanCleanliness.h"
+#include "Heritage/PanHeritageCatalog.h"
 #include "CesiumGeoreference.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
@@ -13,6 +14,8 @@
 #include "PanMoon.h"
 #include "PanPlayerController.h"
 #include "RenderingThread.h"
+
+#include <algorithm>
 
 DEFINE_LOG_CATEGORY_STATIC(LogPanClean, Log, All);
 
@@ -32,7 +35,6 @@ APanCleaningNet::APanCleaningNet()
 	bReplicates = true;
 	bAlwaysRelevant = true;
 	SetNetUpdateFrequency(10.f);
-	State = MakeShared<Pan::Provisional::FCleaning>();
 }
 
 APanCleaningNet::~APanCleaningNet() = default;
@@ -53,6 +55,14 @@ APanCleaningNet* APanCleaningNet::Get(const UWorld* World)
 void APanCleaningNet::BeginPlay()
 {
 	Super::BeginPlay();
+	// Autorité de propreté du lot E0-1 : l'hôte fait autorité, un client rejoue les passages diffusés
+	// sur les tuiles qu'il a autour de lui. Densité de poussière : valeur par défaut du lot, égale à
+	// dust.surface_density_g_per_m2 de Data/Balance/ere0.json (100 g/m² au 5 décembre 2026).
+	Pan::Cleanliness::CleanlinessConfig Cfg;
+	Cfg.bAuthority = HasAuthority();
+	State = MakeShared<Pan::Cleanliness::CleanlinessAuthority>(Cfg);
+	// Zones patrimoniales (lot E0-8) : les outils s'y coupent (75 m autour de l'étage de descente).
+	State->SetForbiddenZones(Pan::Heritage::HeritageCatalog::LoadBuiltIn().Zones());
 	MaskTexture = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Regolith/T_CleanMask.T_CleanMask"));
 	MoonParameters = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Regolith/MPC_Lune.MPC_Lune"));
 	if (!MaskTexture)
@@ -65,6 +75,12 @@ void APanCleaningNet::BeginPlay()
 bool APanCleaningNet::HostApply(FPanNetStroke Stroke, int64& OutCleanedCm2, int64& OutDustG, int32& OutRefusal)
 {
 	check(HasAuthority());
+	if (!State)
+	{
+		OutCleanedCm2 = OutDustG = 0;
+		OutRefusal = int32(Pan::Contracts::CleanRefusal::NotLoaded);
+		return false;
+	}
 	Stroke.HostOrder = NextHostOrder;
 	Apply(Stroke, OutCleanedCm2, OutDustG, OutRefusal);
 	if (OutRefusal != 0)
@@ -82,7 +98,7 @@ void APanCleaningNet::MulticastStroke_Implementation(const FPanNetStroke& Stroke
 	{
 		return; // déjà appliqué par l'hôte
 	}
-	if (!bSnapshotReady)
+	if (!bSnapshotReady || !State)
 	{
 		Queued.Add(Stroke);
 		return;
@@ -94,7 +110,12 @@ void APanCleaningNet::MulticastStroke_Implementation(const FPanNetStroke& Stroke
 	int64 Cleaned, Dust;
 	int32 Refusal;
 	Apply(Stroke, Cleaned, Dust, Refusal);
-	if (Refusal != 0)
+	if (Refusal == int32(Pan::Contracts::CleanRefusal::NotLoaded))
+	{
+		// Normal loin du joueur local : la tuile lui arrivera par un instantané (E0-10).
+		UE_LOG(LogPanClean, Verbose, TEXT("Passage %lld hors des tuiles locales."), Stroke.HostOrder);
+	}
+	else if (Refusal != 0)
 	{
 		UE_LOG(LogPanClean, Warning, TEXT("Passage %lld refusé en rejouant (raison %d) : copie désynchronisée."), Stroke.HostOrder, Refusal);
 	}
@@ -169,8 +190,13 @@ namespace
 void APanCleaningNet::HostSendSnapshot(APanPlayerController* To)
 {
 	check(HasAuthority());
+	if (!State)
+	{
+		return;
+	}
+	// Toutes les tuiles chargées chez l'hôte (rayon plus grand que la Lune).
 	std::vector<Pan::Contracts::MaskTileId> Tiles;
-	State->TilesNear(Pan::Contracts::Vec3d{ 0, 0, 0 }, 1e12, Tiles);
+	State->TilesNear(Pan::Contracts::Vec3d{ Pan::Contracts::kMoonRadiusM, 0, 0 }, 1e7, Tiles);
 	std::vector<uint8_t> Raw;
 	TArray<uint8> Rle;
 	int64 Bytes = 0;
@@ -190,7 +216,7 @@ void APanCleaningNet::HostSendSnapshot(APanPlayerController* To)
 void APanCleaningNet::ClientReceiveTile(const TArray<uint8>& Rle)
 {
 	std::vector<uint8_t> Raw;
-	if (DecodeRle(Rle, Raw))
+	if (State && DecodeRle(Rle, Raw))
 	{
 		State->ImportTile(Raw);
 		++Revision;
@@ -199,6 +225,10 @@ void APanCleaningNet::ClientReceiveTile(const TArray<uint8>& Rle)
 
 void APanCleaningNet::ClientSnapshotDone(int64 InSnapshotOrder, int64 InTotalCleanedCm2)
 {
+	if (!State)
+	{
+		return;
+	}
 	SnapshotOrder = InSnapshotOrder;
 	TotalCleanedCm2 = InTotalCleanedCm2;
 	bSnapshotReady = true;
@@ -213,12 +243,71 @@ void APanCleaningNet::ClientSnapshotDone(int64 InSnapshotOrder, int64 InTotalCle
 
 uint64 APanCleaningNet::GetStateHash() const
 {
-	return State->StateHash();
+	// Empreinte des tuiles chargées qui portent des traces : elle se compare entre l'hôte et un client
+	// tant qu'ils ont ces tuiles (les tuiles vierges et l'état propre à l'hôte n'y entrent pas).
+	if (!State)
+	{
+		return 0;
+	}
+	std::vector<Pan::Contracts::MaskTileId> Tiles;
+	State->TilesNear(Pan::Contracts::Vec3d{ Pan::Contracts::kMoonRadiusM, 0, 0 }, 1e7, Tiles);
+	std::sort(Tiles.begin(), Tiles.end());
+	TArray<uint8> Texels;
+	Texels.SetNumUninitialized(int32(Pan::Cleanliness::kTileBytes));
+	uint64 Hash = 1469598103934665603ull;
+	for (const Pan::Contracts::MaskTileId Tile : Tiles)
+	{
+		State->CopyTexels(Tile, 0, 0, Pan::Cleanliness::kTexelsPerSide, Pan::Cleanliness::kTexelsPerSide, Texels.GetData());
+		bool bAny = false;
+		for (const uint8 V : Texels) { if (V) { bAny = true; break; } }
+		if (!bAny)
+		{
+			continue;
+		}
+		const uint64 Parts[2] = { uint64(Tile), State->TileHash(Tile) };
+		for (const uint64 Part : Parts)
+		{
+			for (int32 B = 0; B < 8; ++B)
+			{
+				Hash = (Hash ^ ((Part >> (8 * B)) & 0xFF)) * 1099511628211ull;
+			}
+		}
+	}
+	return Hash;
+}
+
+void APanCleaningNet::UpdateResidency()
+{
+	// Tuiles du masque autour des joueurs : tous sur l'hôte, le joueur local sur un client.
+	UWorld* World = GetWorld();
+	if (!Georeference)
+	{
+		Georeference = FPanMoon::Find(World);
+	}
+	if (!State || !Georeference)
+	{
+		return;
+	}
+	std::vector<Pan::Contracts::Vec3d> Focus;
+	for (TActorIterator<APawn> It(World); It; ++It)
+	{
+		if (HasAuthority() || It->IsLocallyControlled())
+		{
+			Focus.push_back(ToVec(Georeference->TransformUnrealPositionToEarthCenteredEarthFixed(It->GetActorLocation())));
+		}
+	}
+	State->UpdateResidency(Focus);
 }
 
 void APanCleaningNet::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	ResidencyTimer += DeltaSeconds;
+	if (ResidencyTimer >= 0.25)
+	{
+		ResidencyTimer = 0.0;
+		UpdateResidency();
+	}
 	DisplayTimer += DeltaSeconds;
 	if (DisplayTimer >= 0.1)
 	{
@@ -236,7 +325,7 @@ void APanCleaningNet::UpdateDisplay(bool bForce)
 	}
 	const APlayerController* PC = World->GetFirstPlayerController();
 	const APawn* Pawn = PC ? PC->GetPawn() : nullptr;
-	if (!Georeference || !Pawn || !MaskTexture || !MoonParameters)
+	if (!State || !Georeference || !Pawn || !MaskTexture || !MoonParameters)
 	{
 		return;
 	}
@@ -269,11 +358,14 @@ void APanCleaningNet::UpdateDisplay(bool bForce)
 	std::vector<MaskTileId> Tiles;
 	State->TilesNear(ToVec(WindowCenter), kWindowSizeM, Tiles);
 	TArray<uint8> Buffer;
-	Buffer.SetNumUninitialized(Pan::Provisional::kTexelsPerSide * Pan::Provisional::kTexelsPerSide);
+	Buffer.SetNumUninitialized(int32(Pan::Cleanliness::kTileBytes));
 	for (MaskTileId Tile : Tiles)
 	{
 		MaskTileFrame F;
-		State->GetTileFrame(Tile, F);
+		if (!State->GetTileFrame(Tile, F))
+		{
+			continue;
+		}
 		const uint32 S = F.TexelsPerSide;
 		State->CopyTexels(Tile, 0, 0, S, S, Buffer.GetData());
 		const FVector TOrigin = FromVec(F.Origin), TEast = FromVec(F.East), TNorth = FromVec(F.North);
