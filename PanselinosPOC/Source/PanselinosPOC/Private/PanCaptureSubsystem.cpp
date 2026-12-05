@@ -123,6 +123,11 @@ void UPanCaptureSubsystem::BuildViewpoints()
 		    Apollo11Lat + 0.00001, Apollo11Lon, 3000.0, false, 100.f);
 		Add(TEXT("10_ciel_sol_vers_terre"), Apollo11Lat, Apollo11Lon, 1.8, true,
 		    Apollo11Lat, Apollo11Lon - 0.01, 110.0, false, 90.f);
+		// Soleil levé à l'est (12°) : trois prises pour juger un éventuel scintillement du disque.
+		for (const TCHAR* Name : { TEXT("11_soleil_a"), TEXT("11_soleil_b"), TEXT("11_soleil_c") })
+		{
+			Add(Name, Apollo11Lat, Apollo11Lon, 1.8, true, Apollo11Lat, Apollo11Lon + 0.01, 66.0, false, 60.f);
+		}
 		return;
 	}
 

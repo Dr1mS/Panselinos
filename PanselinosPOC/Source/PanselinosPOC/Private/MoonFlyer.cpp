@@ -7,12 +7,18 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/SpringArmComponent.h"
+#include "PanClientAuthority.h"
 #include "PanMoon.h"
 #include "UObject/ConstructorHelpers.h"
 
 AMoonFlyer::AMoonFlyer()
 {
 	PrimaryActorTick.bCanEverTick = true;
+	// Réseau : déplacement décidé par la machine qui pilote (UPanClientAuthorityComponent).
+	bReplicates = true;
+	SetReplicatingMovement(true);
+	SetNetCullDistanceSquared(4.0e10); // bulle de détail de 2 km (architecture réseau)
+	Authority = CreateDefaultSubobject<UPanClientAuthorityComponent>(TEXT("ClientAuthority"));
 
 	Collision = CreateDefaultSubobject<USphereComponent>(TEXT("Collision"));
 	Collision->SetSphereRadius(200.f);
@@ -93,6 +99,12 @@ void AMoonFlyer::Tick(float DeltaTime)
 		{
 			return;
 		}
+	}
+
+	// Sur les machines qui ne pilotent pas, la position vient du réseau.
+	if (!IsLocallyControlled())
+	{
+		return;
 	}
 
 	// Altitude au-dessus du sol (ou de l'ellipsoïde si le sol n'est pas chargé).

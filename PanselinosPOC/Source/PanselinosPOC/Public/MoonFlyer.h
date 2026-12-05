@@ -48,6 +48,7 @@ protected:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Wing;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<USpringArmComponent> Arm;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UCameraComponent> Camera;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<class UPanClientAuthorityComponent> Authority;
 
 private:
 	UPROPERTY(Transient) TObjectPtr<ACesiumGeoreference> Georeference;

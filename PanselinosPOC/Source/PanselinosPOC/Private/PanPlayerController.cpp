@@ -14,6 +14,11 @@
 #include "MoonRover.h"
 #include "PanDrivable.h"
 #include "PanMoon.h"
+#include "PanWorldSetup.h"
+#include "Contracts/PanContracts.h"
+#include "Cleaning/PanProvisionalCleaning.h"
+#include "DrawDebugHelpers.h"
+#include "GameFramework/PlayerState.h"
 
 APanPlayerController::APanPlayerController()
 {
@@ -24,6 +29,11 @@ void APanPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
 	Georeference = FPanMoon::Find(GetWorld());
+	// Mise en scène locale (lumière, ciel, patch de sol) sur chaque machine qui a un joueur à l'écran.
+	if (IsLocalController())
+	{
+		APanWorldSetup::EnsureFor(GetWorld());
+	}
 	SetInputMode(FInputModeGameOnly());
 	FParse::Value(FCommandLine::Get(), TEXT("PanMouse="), MouseScale);
 }
@@ -67,7 +77,7 @@ void APanPlayerController::PlayerTick(float DeltaTime)
 	// Au démarrage : en vol au-dessus du site ; dès que le terrain est chargé, on pose le joueur à pied.
 	// Les bancs automatiques (-PanCapture, -PanWalk…) pilotent eux-mêmes la caméra et le pion.
 	static const bool bBench = FParse::Param(FCommandLine::Get(), TEXT("PanCapture")) || FParse::Param(FCommandLine::Get(), TEXT("PanWalk"))
-		|| FParse::Param(FCommandLine::Get(), TEXT("PanPrecision"));
+		|| FParse::Param(FCommandLine::Get(), TEXT("PanPrecision")) || FParse::Param(FCommandLine::Get(), TEXT("PanNet"));
 	if (bBench)
 	{
 		return;
@@ -107,45 +117,205 @@ void APanPlayerController::PlayerTick(float DeltaTime)
 	{
 		Drivable->PanApplyInput(Input, DeltaTime);
 	}
+
+	if (AnyJustPressed({ EKeys::T })) { ToolIndex = (ToolIndex + 1) % Pan::Contracts::kNumEra0Tools; }
+	if (AnyJustPressed({ EKeys::E })) { ServerEmptyReserve(); }
+	TickCleaning(DeltaTime);
 }
 
-APawn* APanPlayerController::SpawnFor(EPanMode NewMode, const FVector& Near, const FVector& Heading)
+void APanPlayerController::TickCleaning(float DeltaTime)
+{
+	using namespace Pan::Contracts;
+	AMoonCharacter* Walker = Cast<AMoonCharacter>(GetPawn());
+	bCleaning = Walker && IsInputKeyDown(EKeys::LeftMouseButton) && !Walker->IsWaitingForGround();
+	if (!bCleaning || !PlayerCameraManager)
+	{
+		bHasHead = false;
+		return;
+	}
+	const GddToolReference& Tool = kGddEra0Tools[ToolIndex];
+
+	// Tête d'outil : là où le regard touche le sol, à 3 m au plus.
+	const FVector Eye = PlayerCameraManager->GetCameraLocation();
+	const FVector Look = PlayerCameraManager->GetCameraRotation().Vector();
+	FHitResult Hit;
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(PanToolHead), false, Walker);
+	if (!GetWorld()->LineTraceSingleByChannel(Hit, Eye, Eye + Look * 300.0, ECC_Visibility, Query))
+	{
+		bHasHead = false;
+		return;
+	}
+	const FVector Head = Hit.ImpactPoint;
+	const FVector Up = FPanMoon::UpAt(Georeference, Head);
+	DrawDebugCircle(GetWorld(), Head + Up * 2.0, Tool.WidthMm / 20.0, 32, FColor(255, 210, 120), false, -1.f, 0, 1.5f,
+		FVector::CrossProduct(Up, FPanMoon::EastAt(Georeference, Head)), FPanMoon::EastAt(Georeference, Head), false);
+
+	const FVector HeadEcef = Georeference->TransformUnrealPositionToEarthCenteredEarthFixed(Head);
+	if (!bHasHead)
+	{
+		bHasHead = true;
+		LastHeadEcef = HeadEcef;
+		StrokeTimer = 0.0;
+		return;
+	}
+	StrokeTimer += DeltaTime;
+	if (StrokeTimer < 0.1)
+	{
+		return;
+	}
+	// Vitesse de tête plafonnée par l'outil : la tête suit le regard avec du retard si on va trop vite.
+	const double MaxLenM = Tool.HeadSpeedMmPerS / 1000.0 * StrokeTimer;
+	FVector To = HeadEcef;
+	if (FVector::Dist(LastHeadEcef, To) > MaxLenM)
+	{
+		To = LastHeadEcef + (To - LastHeadEcef).GetSafeNormal() * MaxLenM;
+	}
+	FPanNetStroke S;
+	S.From = LastHeadEcef;
+	S.To = To;
+	S.Up = Georeference->TransformUnrealDirectionToEarthCenteredEarthFixed(Up);
+	S.WidthMm = Tool.WidthMm;
+	S.Tool = int32(Tool.Tool);
+	S.Seq = ++StrokeSeq;
+	S.TimeMs = int64(GetWorld()->GetTimeSeconds() * 1000.0);
+	S.DurationMs = FMath::Max(1, int32(StrokeTimer * 1000.0));
+	ServerCleanStroke(S);
+	LastHeadEcef = To;
+	StrokeTimer = 0.0;
+}
+
+void APanPlayerController::ServerCleanStroke_Implementation(FPanNetStroke Stroke)
+{
+	using namespace Pan::Contracts;
+	APanCleaningNet* Net = APanCleaningNet::Get(GetWorld());
+	if (!Net)
+	{
+		return;
+	}
+	// Limites fixées par l'hôte : outil (valeurs GDD de kGddEra0Tools, provisoire) et place dans la réserve.
+	const GddToolReference* Tool = nullptr;
+	for (const GddToolReference& T : kGddEra0Tools) { if (int32(T.Tool) == Stroke.Tool) { Tool = &T; } }
+	if (!Tool)
+	{
+		ClientCleanResult(MyCleanedCm2, DustG, int32(CleanRefusal::UnknownTool));
+		return;
+	}
+	Stroke.Player = PlayerState ? PlayerState->GetPlayerId() : 0;
+	Stroke.LimitWidthMm = Tool->WidthMm;
+	Stroke.LimitHeadSpeedMmPerS = Tool->HeadSpeedMmPerS;
+	Stroke.LimitDustG = FMath::Max<int64>(0, Pan::Provisional::kProvisionalReserveG - DustG);
+	int64 Cleaned = 0, Dust = 0;
+	int32 Refusal = 0;
+	Net->HostApply(Stroke, Cleaned, Dust, Refusal);
+	MyCleanedCm2 += Cleaned;
+	DustG += Dust;
+	ClientCleanResult(MyCleanedCm2, DustG, Refusal);
+}
+
+void APanPlayerController::ServerEmptyReserve_Implementation()
+{
+	// Provisoire : la réserve se vide d'un geste (le dépôt et la vente viendront de E0-3 / E0-4).
+	DustG = 0;
+	ClientCleanResult(MyCleanedCm2, DustG, 0);
+}
+
+void APanPlayerController::ClientCleanResult_Implementation(int64 CleanedTotalCm2, int64 InDustG, int32 Refusal)
+{
+	MyCleanedCm2 = CleanedTotalCm2;
+	DustG = InDustG;
+	LastRefusal = Refusal;
+}
+
+bool APanPlayerController::ComputeSpawn(EPanMode NewMode, const FVector& Near, const FVector& Heading, FVector& OutLocation, FRotator& OutRotation) const
 {
 	UWorld* World = GetWorld();
 	const FVector Up = FPanMoon::UpAt(Georeference, Near);
 	FVector Ground, Normal;
 	const bool bGround = FPanMoon::TraceGround(World, Georeference, Near, Ground, Normal, GetPawn());
-	FActorSpawnParameters Params;
-	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	const FRotator Rotation = FRotationMatrix::MakeFromXZ(Heading, Up).Rotator();
-
+	OutRotation = FRotationMatrix::MakeFromXZ(Heading, Up).Rotator();
 	switch (NewMode)
 	{
 	case EPanMode::Foot:
-	{
-		const FVector At = bGround ? Ground + Up * 120.0 : Near;
-		AMoonCharacter* Walker = World->SpawnActor<AMoonCharacter>(AMoonCharacter::StaticClass(), At, Rotation, Params);
-		return Walker;
-	}
+		OutLocation = bGround ? Ground + Up * 120.0 : Near;
+		return true;
 	case EPanMode::Rover:
-	{
-		// On reprend le rover garé s'il est à moins de 100 m, sinon on en fait apparaître un.
-		if (ParkedRover && (ParkedRover->GetActorLocation() - Near).Length() < 10000.0)
-		{
-			return ParkedRover;
-		}
-		if (ParkedRover)
-		{
-			ParkedRover->Destroy();
-		}
-		const FVector At = (bGround ? Ground : Near) + Up * 150.0 + Heading * 400.0;
-		ParkedRover = World->SpawnActor<AMoonRover>(AMoonRover::StaticClass(), At, Rotation, Params);
-		return ParkedRover;
-	}
+		OutLocation = (bGround ? Ground : Near) + Up * 150.0 + Heading * 400.0;
+		return true;
 	case EPanMode::Flyer:
 	default:
-		return World->SpawnActor<AMoonFlyer>(AMoonFlyer::StaticClass(), Near + Up * 500.0, Rotation, Params);
+		OutLocation = Near + Up * 500.0;
+		return true;
 	}
+}
+
+void APanPlayerController::ServerSpawnAndPossess_Implementation(EPanMode NewMode, FVector Location, FRotator Rotation)
+{
+	SpawnAndPossess(NewMode, Location, Rotation);
+}
+
+void APanPlayerController::SpawnAndPossess(EPanMode NewMode, const FVector& Location, const FRotator& Rotation)
+{
+	// Sur l'hôte : le point d'apparition vient du client, qui seul a le sol fin sous lui.
+	UWorld* World = GetWorld();
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	Params.Owner = this;
+	APawn* Old = GetPawn();
+	APawn* New = nullptr;
+	switch (NewMode)
+	{
+	case EPanMode::Foot:
+		New = World->SpawnActor<AMoonCharacter>(AMoonCharacter::StaticClass(), Location, Rotation, Params);
+		break;
+	case EPanMode::Rover:
+		// On reprend le rover garé s'il est à moins de 100 m, sinon on en fait apparaître un.
+		if (ParkedRover && (ParkedRover->GetActorLocation() - Location).Length() < 10000.0)
+		{
+			New = ParkedRover;
+		}
+		else
+		{
+			if (ParkedRover)
+			{
+				ParkedRover->Destroy();
+			}
+			ParkedRover = World->SpawnActor<AMoonRover>(AMoonRover::StaticClass(), Location, Rotation, Params);
+			New = ParkedRover;
+		}
+		break;
+	case EPanMode::Flyer:
+	default:
+		New = World->SpawnActor<AMoonFlyer>(AMoonFlyer::StaticClass(), Location, Rotation, Params);
+		break;
+	}
+	if (!New || New == Old)
+	{
+		return;
+	}
+	UnPossess();
+	Possess(New);
+	// Le rover reste garé ; le personnage et le véhicule volant disparaissent.
+	if (Old && Old != ParkedRover)
+	{
+		Old->Destroy();
+	}
+	Mode = NewMode;
+}
+
+void APanPlayerController::AcknowledgePossession(APawn* P)
+{
+	Super::AcknowledgePossession(P);
+	if (IPanDrivable* Drivable = Cast<IPanDrivable>(P))
+	{
+		if (!PendingHeading.IsNearlyZero())
+		{
+			Drivable->PanSetHeading(PendingHeading);
+		}
+	}
+	if (Cast<AMoonCharacter>(P)) { Mode = EPanMode::Foot; }
+	else if (Cast<AMoonRover>(P)) { Mode = EPanMode::Rover; }
+	else if (Cast<AMoonFlyer>(P)) { Mode = EPanMode::Flyer; }
+	SetViewTarget(P);
 }
 
 void APanPlayerController::SwitchTo(EPanMode NewMode)
@@ -165,26 +335,36 @@ void APanPlayerController::SwitchTo(EPanMode NewMode)
 			Heading = H;
 		}
 	}
-
-	APawn* New = SpawnFor(NewMode, Near, Heading);
-	if (!New || New == Old)
+	FVector Location;
+	FRotator Rotation;
+	if (!ComputeSpawn(NewMode, Near, Heading, Location, Rotation))
 	{
 		return;
 	}
-	if (IPanDrivable* Drivable = Cast<IPanDrivable>(New))
-	{
-		Drivable->PanSetHeading(Heading);
-	}
-	UnPossess();
-	Possess(New);
-	SetViewTarget(New);
+	PendingHeading = Heading;
+	ServerSpawnAndPossess(NewMode, Location, Rotation);
+}
 
-	// Le rover reste garé ; le personnage et le véhicule volant disparaissent.
-	if (Old && Old != ParkedRover)
+void APanPlayerController::TeleportOnFoot(double LatDeg, double LonDeg)
+{
+	if (!Georeference)
 	{
-		Old->Destroy();
+		return;
 	}
-	Mode = NewMode;
+	// Apparition à 10 m au-dessus de l'ellipsoïde local inconnu : la porte d'apparition recale le
+	// personnage sur le sol dès qu'il est chargé.
+	const FVector At = FPanMoon::LlhToUnreal(Georeference, LatDeg, LonDeg, 3000.0);
+	const FVector Heading = FPanMoon::EastAt(Georeference, At);
+	PendingHeading = Heading;
+	if (AMoonCharacter* Walker = Cast<AMoonCharacter>(GetPawn()))
+	{
+		Walker->SetActorLocationAndRotation(At, FRotationMatrix::MakeFromXZ(Heading, FPanMoon::UpAt(Georeference, At)).Rotator(),
+			false, nullptr, ETeleportType::TeleportPhysics);
+		Walker->PanSetHeading(Heading);
+		Walker->HoldUntilGround();
+		return;
+	}
+	ServerSpawnAndPossess(EPanMode::Foot, At, FRotationMatrix::MakeFromXZ(Heading, FPanMoon::UpAt(Georeference, At)).Rotator());
 }
 
 void APanPlayerController::ResetToSite()
@@ -194,20 +374,9 @@ void APanPlayerController::ResetToSite()
 		return;
 	}
 	const FVector At = FPanMoon::LlhToUnreal(Georeference, FPanMoon::Apollo11Lat, FPanMoon::Apollo11Lon, 1500.0);
-	FActorSpawnParameters Params;
-	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	const FVector Heading = -FPanMoon::EastAt(Georeference, At); // soleil dans le dos
-	AMoonFlyer* Flyer = GetWorld()->SpawnActor<AMoonFlyer>(AMoonFlyer::StaticClass(), At,
-		FRotationMatrix::MakeFromXZ(Heading, FPanMoon::UpAt(Georeference, At)).Rotator(), Params);
-	Flyer->PanSetHeading(Heading);
-	APawn* Old = GetPawn();
-	UnPossess();
-	Possess(Flyer);
-	if (Old && Old != ParkedRover)
-	{
-		Old->Destroy();
-	}
-	Mode = EPanMode::Flyer;
+	PendingHeading = Heading;
+	ServerSpawnAndPossess(EPanMode::Flyer, At, FRotationMatrix::MakeFromXZ(Heading, FPanMoon::UpAt(Georeference, At)).Rotator());
 	bAutoLanded = false;
 	LoadStableTime = 0.0;
 }

@@ -86,6 +86,11 @@ private:
 	bool bKnowGround = false;
 	bool bCesiumSuppressed = false;
 	int32 ActiveMesh = 0;
+	/** Maillage construit dont la collision cuit encore (-1 : aucun). */
+	int32 PendingMesh = -1;
+	double PendingTime = 0.0;
+	FVector PendingCenter = FVector::ZeroVector;
+	void FinishSwap();
 	FVector PatchCenter = FVector::ZeroVector;
 	double LastBuildMs = 0.0;
 	double SuppressRefreshTimer = 0.0;

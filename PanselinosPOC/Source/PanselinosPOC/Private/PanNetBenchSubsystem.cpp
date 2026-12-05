@@ -1,0 +1,318 @@
+#include "PanNetBenchSubsystem.h"
+
+#include "Cesium3DTileset.h"
+#include "CesiumGeoreference.h"
+#include "Engine/NetConnection.h"
+#include "Engine/NetDriver.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerState.h"
+#include "HAL/FileManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+#include "MoonCharacter.h"
+#include "PanDrivable.h"
+#include "PanMoon.h"
+#include "PanPlayerController.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogPanNet, Log, All);
+
+namespace
+{
+	constexpr double SiteLat = 0.67416;
+	constexpr double SiteLon = 23.47314;
+	constexpr double AntiLat = -0.67416;
+	constexpr double AntiLon = 23.47314 - 180.0;
+	constexpr double RadiusM = 1737400.0;
+
+	double LonOffsetDeg(double Meters, double LatDeg)
+	{
+		return Meters / (RadiusM * FMath::Cos(FMath::DegreesToRadians(LatDeg))) * 180.0 / PI;
+	}
+}
+
+bool UPanNetBenchSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
+{
+	return WorldType == EWorldType::Game || WorldType == EWorldType::PIE;
+}
+
+TStatId UPanNetBenchSubsystem::GetStatId() const
+{
+	RETURN_QUICK_DECLARE_CYCLE_STAT(UPanNetBenchSubsystem, STATGROUP_Tickables);
+}
+
+void UPanNetBenchSubsystem::OnWorldBeginPlay(UWorld& InWorld)
+{
+	Super::OnWorldBeginPlay(InWorld);
+	const TCHAR* Cmd = FCommandLine::Get();
+	if (!FParse::Param(Cmd, TEXT("PanNet")))
+	{
+		return;
+	}
+	for (TActorIterator<ACesiumGeoreference> It(&InWorld); It; ++It)
+	{
+		if (It->ActorHasTag(TEXT("DEFAULT_GEOREFERENCE"))) { Georeference = *It; break; }
+	}
+	for (TActorIterator<ACesium3DTileset> It(&InWorld); It; ++It) { Tileset = *It; break; }
+	if (!Georeference || !Tileset)
+	{
+		// Carte d'entrée du client avant la connexion : rien à faire ici.
+		return;
+	}
+	FString Role = TEXT("A");
+	FParse::Value(Cmd, TEXT("PanNetRole="), Role);
+	bIsA = Role.Equals(TEXT("A"), ESearchCase::IgnoreCase);
+	FParse::Value(Cmd, TEXT("PanNetScenario="), Scenario);
+	FParse::Value(Cmd, TEXT("PanNetHold="), HoldSeconds);
+	FParse::Value(Cmd, TEXT("PanNetWalkKm="), WalkKm);
+	FParse::Value(Cmd, TEXT("PanNetSpeed="), SpeedMs);
+	FParse::Value(Cmd, TEXT("PanNetDuration="), DurationSeconds);
+
+	const FString Dir = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Measurements"));
+	IFileManager::Get().MakeDirectory(*Dir, true);
+	CsvPath = Dir / FString::Printf(TEXT("net_%s_%s.csv"), *Scenario, *Role);
+	GridPath = Dir / FString::Printf(TEXT("net_%s_%s_sol.csv"), *Scenario, *Role);
+	FFileHelper::SaveStringToFile(TEXT("utc_ms,role,phase,joueur,est_moi,lat,lon,h_m,x_m,y_m,z_m,sol_local_h_m,au_dessus_sol_m,mode,vitesse_ms,attente_sol,octets_recus_s,octets_envoyes_s,ping_ms,sol_objet\n"), *CsvPath);
+	FFileHelper::SaveStringToFile(TEXT("utc_ms,role,repere,i,j,lat,lon,sol_h_m,touche\n"), *GridPath);
+	bActive = true;
+	UE_LOG(LogPanNet, Display, TEXT("Banc réseau : rôle %s, scénario %s, %s"), *Role, *Scenario, *CsvPath);
+}
+
+void UPanNetBenchSubsystem::Enter(EPhase NewPhase)
+{
+	Phase = NewPhase;
+	PhaseTime = 0.0;
+}
+
+FVector UPanNetBenchSubsystem::GroundLlhOr(const FVector& Location, bool& bHit) const
+{
+	FVector Ground, Normal;
+	bHit = FPanMoon::TraceGround(GetWorld(), Georeference, Location, Ground, Normal);
+	return bHit ? FPanMoon::UnrealToLlh(Georeference, Ground) : FVector(0, 0, TNumericLimits<double>::Lowest());
+}
+
+void UPanNetBenchSubsystem::Tick(float DeltaTime)
+{
+	UWorld* World = GetWorld();
+	TotalTime += DeltaTime;
+	PhaseTime += DeltaTime;
+	APanPlayerController* PC = Cast<APanPlayerController>(World->GetFirstPlayerController());
+	AMoonCharacter* Me = PC ? Cast<AMoonCharacter>(PC->GetPawn()) : nullptr;
+
+	if (TotalTime > DurationSeconds && Phase != EPhase::Done)
+	{
+		Finish(TEXT("durée écoulée"));
+		return;
+	}
+
+	// Autres personnages (pour R6 : apparition et disparition chez soi).
+	int32 Others = 0;
+	for (TActorIterator<AMoonCharacter> It(World); It; ++It)
+	{
+		if (*It != Me) { ++Others; }
+	}
+	if (Others > 0 && OtherSeenAt < 0.0 && VisitStartedAt >= 0.0) { OtherSeenAt = TotalTime; }
+	if (Others == 0 && OtherSeenAt >= 0.0 && LeaveStartedAt >= 0.0 && OtherLostAt < 0.0) { OtherLostAt = TotalTime; }
+
+	switch (Phase)
+	{
+	case EPhase::Connect:
+	{
+		StableTime = Tileset->GetLoadProgress() >= 99.99f ? StableTime + DeltaTime : 0.0;
+		const bool bConnected = bIsA || (PC && PC->PlayerState && World->GetNetMode() == NM_Client);
+		if (PC && PC->GetPawn() && bConnected && StableTime > 2.0)
+		{
+			Enter(EPhase::Place);
+		}
+		break;
+	}
+	case EPhase::Place:
+	{
+		double Lat = SiteLat, Lon = SiteLon;
+		if (bIsA)
+		{
+			if (Scenario == TEXT("R5")) { Lat = AntiLat; Lon = AntiLon; }
+		}
+		else
+		{
+			if (Scenario == TEXT("R1")) { Lon = SiteLon + LonOffsetDeg(3.0, SiteLat); }
+			else if (Scenario == TEXT("R2") || Scenario == TEXT("R4") || Scenario == TEXT("R6") || Scenario == TEXT("R9")) { Lat = AntiLat; Lon = AntiLon; }
+		}
+		PC->TeleportOnFoot(Lat, Lon);
+		UE_LOG(LogPanNet, Display, TEXT("Placement en %.5f, %.5f"), Lat, Lon);
+		Enter(EPhase::Ground);
+		break;
+	}
+	case EPhase::Ground:
+		if (Me && !Me->IsWaitingForGround() && PhaseTime > 0.5)
+		{
+			UE_LOG(LogPanNet, Display, TEXT("Au sol après %.1f s d'attente"), Me->GetLastGroundWaitSeconds());
+			Append(CsvPath, FString::Printf(TEXT("%lld,%s,evenement,sol_pret,%.2f,,,,,,,,,,,,,,\n"),
+				FDateTime::UtcNow().ToUnixTimestamp() * 1000 + FDateTime::UtcNow().GetMillisecond(), bIsA ? TEXT("A") : TEXT("B"), Me->GetLastGroundWaitSeconds()));
+			Enter(EPhase::Hold);
+		}
+		break;
+	case EPhase::Hold:
+		if (Me && !bGridDone && PhaseTime > 10.0)
+		{
+			// R3 : hauteur du sol sous B, vue par chaque machine, aux mêmes 100 points.
+			for (TActorIterator<AMoonCharacter> It(World); It; ++It)
+			{
+				const bool bIsMine = (*It == Me);
+				const bool bIsB = bIsA ? !bIsMine : bIsMine;
+				if (bIsB && !bGridDone)
+				{
+					SampleGrid(It->GetActorLocation(), TEXT("B"));
+					bGridDone = true;
+				}
+			}
+		}
+		if ((!bIsA || Scenario == TEXT("W")) && PhaseTime > HoldSeconds)
+		{
+			// W : marche en solo de l'hôte au site (franchissement des échanges de patch).
+			if (Scenario == TEXT("R2") || Scenario == TEXT("R4") || Scenario == TEXT("R9") || Scenario == TEXT("W"))
+			{
+				WalkStart = Me ? Me->GetActorLocation() : FVector::ZeroVector;
+				Enter(EPhase::Walk);
+			}
+			else if (Scenario == TEXT("R6"))
+			{
+				PC->TeleportOnFoot(SiteLat, SiteLon + LonOffsetDeg(5.0, SiteLat));
+				VisitStartedAt = TotalTime;
+				Enter(EPhase::Visit);
+			}
+		}
+		break;
+	case EPhase::Walk:
+		if (Me)
+		{
+			Me->BenchSpeedOverride = SpeedMs * 100.0;
+			FPanInput Input;
+			Input.Move.Y = 1.0;
+			Me->PanApplyInput(Input, DeltaTime);
+			if ((Me->GetActorLocation() - WalkStart).Length() / 100000.0 >= WalkKm)
+			{
+				Me->BenchSpeedOverride = 0.f;
+				Enter(EPhase::Done);
+				Finish(TEXT("marche terminée"));
+			}
+		}
+		break;
+	case EPhase::Visit:
+		if (PhaseTime > 30.0)
+		{
+			PC->TeleportOnFoot(AntiLat, AntiLon);
+			LeaveStartedAt = TotalTime;
+			Enter(EPhase::Leave);
+		}
+		break;
+	case EPhase::Leave:
+		if (PhaseTime > 30.0)
+		{
+			Finish(TEXT("visite terminée"));
+		}
+		break;
+	default:
+		break;
+	}
+
+	LogTimer += DeltaTime;
+	if (LogTimer >= 0.2)
+	{
+		Log(LogTimer);
+		LogTimer = 0.0;
+	}
+}
+
+void UPanNetBenchSubsystem::Log(float /*DeltaTime*/)
+{
+	UWorld* World = GetWorld();
+	const FDateTime Now = FDateTime::UtcNow();
+	const int64 Ms = Now.ToUnixTimestamp() * 1000 + Now.GetMillisecond();
+	APlayerController* PC = World->GetFirstPlayerController();
+	const APawn* Mine = PC ? PC->GetPawn() : nullptr;
+
+	int64 InBps = 0, OutBps = 0;
+	float PingMs = 0.f;
+	if (UNetDriver* Driver = World->GetNetDriver())
+	{
+		if (Driver->ServerConnection)
+		{
+			InBps += Driver->ServerConnection->InBytesPerSecond;
+			OutBps += Driver->ServerConnection->OutBytesPerSecond;
+		}
+		for (UNetConnection* Conn : Driver->ClientConnections)
+		{
+			if (Conn) { InBps += Conn->InBytesPerSecond; OutBps += Conn->OutBytesPerSecond; }
+		}
+	}
+	if (PC && PC->PlayerState) { PingMs = PC->PlayerState->GetPingInMilliseconds(); }
+
+	static const TCHAR* PhaseNames[] = { TEXT("connexion"), TEXT("placement"), TEXT("sol"), TEXT("repos"), TEXT("marche"), TEXT("visite"), TEXT("depart"), TEXT("fin") };
+	for (TActorIterator<AMoonCharacter> It(World); It; ++It)
+	{
+		const AMoonCharacter* C = *It;
+		const int32 Id = C->GetPlayerState() ? C->GetPlayerState()->GetPlayerId() : -1;
+		const FVector L = C->GetActorLocation();
+		const FVector Llh = FPanMoon::UnrealToLlh(Georeference, L);
+		const FVector E = Georeference->TransformUnrealPositionToEarthCenteredEarthFixed(L);
+		bool bHit = false;
+		const FVector G = GroundLlhOr(L, bHit);
+		const double FeetH = Llh.Z - C->GetSimpleCollisionHalfHeight() / 100.0;
+		Append(CsvPath, FString::Printf(TEXT("%lld,%s,%s,%d,%d,%.9f,%.9f,%.4f,%.4f,%.4f,%.4f,%s,%s,%d,%.3f,%d,%lld,%lld,%.0f,%s\n"),
+			Ms, bIsA ? TEXT("A") : TEXT("B"), PhaseNames[(int32)Phase], Id, C == Mine ? 1 : 0,
+			Llh.Y, Llh.X, Llh.Z, E.X, E.Y, E.Z,
+			bHit ? *FString::Printf(TEXT("%.4f"), G.Z) : TEXT(""),
+			bHit ? *FString::Printf(TEXT("%.4f"), FeetH - G.Z) : TEXT(""),
+			(int32)C->GetCharacterMovement()->MovementMode.GetValue(), C->GetVelocity().Length() / 100.0,
+			C->IsWaitingForGround() ? 1 : 0, InBps, OutBps, PingMs,
+			*FString::Printf(TEXT("%s/%s/%d"), *GetNameSafe(C->GetCharacterMovement()->CurrentFloor.HitResult.GetComponent()),
+				*GetNameSafe(C->GetCharacterMovement()->CurrentFloor.HitResult.GetActor()),
+				C->GetCharacterMovement()->CurrentFloor.HitResult.GetComponent() ? (int32)C->GetCharacterMovement()->CurrentFloor.HitResult.GetComponent()->GetCollisionResponseToChannel(ECC_Pawn) : -1)));
+	}
+}
+
+void UPanNetBenchSubsystem::SampleGrid(const FVector& Around, const FString& Tag)
+{
+	const FDateTime Now = FDateTime::UtcNow();
+	const int64 Ms = Now.ToUnixTimestamp() * 1000 + Now.GetMillisecond();
+	const FVector Center = FPanMoon::UnrealToLlh(Georeference, Around);
+	// Points fixes : grille de 10 × 10 au pas de 20 m, arrondie au 1e-5° pour être identique partout.
+	const double Lat0 = FMath::RoundToDouble(Center.Y * 1e5) / 1e5;
+	const double Lon0 = FMath::RoundToDouble(Center.X * 1e5) / 1e5;
+	for (int32 J = 0; J < 10; ++J)
+	{
+		for (int32 I = 0; I < 10; ++I)
+		{
+			const double Lat = Lat0 + ((J - 4.5) * 20.0) / RadiusM * 180.0 / PI;
+			const double Lon = Lon0 + LonOffsetDeg((I - 4.5) * 20.0, Lat0);
+			bool bHit = false;
+			const FVector G = GroundLlhOr(FPanMoon::LlhToUnreal(Georeference, Lat, Lon, Center.Z), bHit);
+			Append(GridPath, FString::Printf(TEXT("%lld,%s,%s,%d,%d,%.9f,%.9f,%s,%d\n"), Ms, bIsA ? TEXT("A") : TEXT("B"), *Tag, I, J, Lat, Lon,
+				bHit ? *FString::Printf(TEXT("%.4f"), G.Z) : TEXT(""), bHit ? 1 : 0));
+		}
+	}
+	UE_LOG(LogPanNet, Display, TEXT("Grille de sol enregistrée autour de %.5f, %.5f"), Lat0, Lon0);
+}
+
+void UPanNetBenchSubsystem::Append(const FString& File, const FString& Line) const
+{
+	FFileHelper::SaveStringToFile(Line, *File, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM, &IFileManager::Get(), FILEWRITE_Append);
+}
+
+void UPanNetBenchSubsystem::Finish(const FString& Reason)
+{
+	Phase = EPhase::Done;
+	bActive = false;
+	Append(CsvPath, FString::Printf(TEXT("%lld,%s,evenement,fin,%.1f,autre_vu_s=%.2f,autre_perdu_s=%.2f,visite=%.2f,depart=%.2f,%s,,,,,,,,,\n"),
+		FDateTime::UtcNow().ToUnixTimestamp() * 1000 + FDateTime::UtcNow().GetMillisecond(), bIsA ? TEXT("A") : TEXT("B"), TotalTime,
+		OtherSeenAt, OtherLostAt, VisitStartedAt, LeaveStartedAt, *Reason));
+	UE_LOG(LogPanNet, Display, TEXT("Banc réseau terminé : %s"), *Reason);
+	if (APlayerController* PC = GetWorld()->GetFirstPlayerController())
+	{
+		PC->ConsoleCommand(TEXT("quit"));
+	}
+}

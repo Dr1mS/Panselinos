@@ -10,7 +10,10 @@ que Cesium remplit sur toute instance du matériau), pour garder les mers et hau
 """
 
 import os
+import struct
 import sys
+import tempfile
+import zlib
 
 import unreal
 
@@ -54,6 +57,40 @@ def import_texture(name, normal):
     return tex
 
 
+def make_clean_mask_texture():
+    """Texture du masque de propreté autour du joueur (PROVISOIRE, premier geste de nettoyage) :
+    1600 × 1600 en niveaux de gris 8 bits non compressés, sans mips, écrite à l'exécution par
+    APanCleaningNet (64 × 64 m à 4 cm)."""
+    size = 1600
+    path = os.path.join(tempfile.gettempdir(), "T_CleanMask.png")
+    raw = b"".join(b"\x00" + bytes(size) for _ in range(size))
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+    with open(path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 0, 0, 0, 0))
+                + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
+    task = unreal.AssetImportTask()
+    task.filename = path
+    task.destination_path = DEST
+    task.destination_name = "T_CleanMask"
+    task.automated = True
+    task.replace_existing = True
+    task.save = False
+    assets.import_asset_tasks([task])
+    tex = unreal.load_asset(DEST + "/T_CleanMask")
+    if tex is None:
+        raise RuntimeError("Import raté : T_CleanMask")
+    tex.set_editor_property("srgb", False)
+    tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_GRAYSCALE)
+    tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS)
+    tex.set_editor_property("never_stream", True)
+    tex.set_editor_property("filter", unreal.TextureFilter.TF_NEAREST)
+    tex.set_editor_property("address_x", unreal.TextureAddress.TA_CLAMP)
+    tex.set_editor_property("address_y", unreal.TextureAddress.TA_CLAMP)
+    unreal.EditorAssetLibrary.save_loaded_asset(tex)
+    return tex
+
+
 def make_mpc():
     path = DEST + "/MPC_Lune"
     # Réutilisé s'il existe : il est référencé par le matériau et la carte, on ne peut pas le supprimer.
@@ -76,7 +113,10 @@ def make_mpc():
         return v
 
     # PatchCenter / MoonCenter / PatchActive : enfoncement du terrain Cesium sous le patch local.
-    mpc.set_editor_property("vector_parameters", [vector("SunDirection"), vector("PatchCenter"), vector("MoonCenter")])
+    mpc.set_editor_property("vector_parameters", [vector("SunDirection"), vector("PatchCenter"), vector("MoonCenter"),
+                                                   # Masque de propreté (PROVISOIRE) : repère de la fenêtre, voir APanCleaningNet.
+                                                   vector("CleanMaskHi"), vector("CleanMaskLo"),
+                                                   vector("CleanMaskEast"), vector("CleanMaskNorth")])
     mpc.set_editor_property("scalar_parameters", [
         scalar("SunIlluminance", 30.0),
         scalar("Regolith_ColorAccent", 0.0),
@@ -90,12 +130,13 @@ def make_mpc():
         scalar("Regolith_LowFreqAlbedo", 0.08),
         scalar("Regolith_MesoStrength", 1.0),
         scalar("Regolith_DistanceScale", 1.0),
+        scalar("CleanMaskSizeCm", 6400.0),
     ])
     unreal.EditorAssetLibrary.save_loaded_asset(mpc)
     return mpc
 
 
-def make_material(textures, mpc):
+def make_material(textures, mpc, clean_mask):
     path = DEST + "/M_Regolith"
     if unreal.EditorAssetLibrary.does_asset_exist(path):
         mat = unreal.load_asset(path)
@@ -239,9 +280,44 @@ def make_material(textures, mpc):
     param("NormalStrength", 1.0)
     param("OppositionAmplitude", 0.6)
     param("LunarLambertWeight", 1.0)
-    clean = node(unreal.MaterialExpressionConstant, -800)
-    clean.set_editor_property("r", 0.0)
-    connect(clean, "", custom, "CleanMask")
+    # Masque de propreté (PROVISOIRE, premier geste) : UV = ((P - Hi - Lo)·East, (P - Hi - Lo)·North) / taille,
+    # nul hors de la fenêtre. Hi est un multiple de 4 096 cm (exact en flottant) : précision gardée loin de l'origine.
+    wp_m = node(unreal.MaterialExpressionWorldPosition, -1400)
+    d1 = node(unreal.MaterialExpressionSubtract, -1250)
+    connect(wp_m, "", d1, "A")
+    connect(collection("CleanMaskHi", rgb=True), "", d1, "B")
+    d2 = node(unreal.MaterialExpressionSubtract, -1100)
+    connect(d1, "", d2, "A")
+    connect(collection("CleanMaskLo", rgb=True), "", d2, "B")
+    du = node(unreal.MaterialExpressionDotProduct, -950)
+    connect(d2, "", du, "A")
+    connect(collection("CleanMaskEast", rgb=True), "", du, "B")
+    dv = node(unreal.MaterialExpressionDotProduct, -950)
+    connect(d2, "", dv, "A")
+    connect(collection("CleanMaskNorth", rgb=True), "", dv, "B")
+    uv = node(unreal.MaterialExpressionAppendVector, -850)
+    connect(du, "", uv, "A")
+    connect(dv, "", uv, "B")
+    uvn = node(unreal.MaterialExpressionDivide, -750)
+    connect(uv, "", uvn, "A")
+    connect(collection("CleanMaskSizeCm"), "", uvn, "B")
+    sample = node(unreal.MaterialExpressionTextureSample, -650)
+    sample.set_editor_property("texture", clean_mask)
+    sample.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_GRAYSCALE)
+    connect(uvn, "", sample, "UVs")
+    # Dedans = 1 si 0 < u, v < 1 : saturate(u)==u et saturate(v)==v, via min(step(0,u),step(u,1),…).
+    inside = node(unreal.MaterialExpressionCustom, -550)
+    inside.set_editor_property("code", "return all(UV > 0.0) && all(UV < 1.0) ? M : 0.0;")
+    inside.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT1)
+    ins = []
+    for n in ["UV", "M"]:
+        ci = unreal.CustomInput()
+        ci.set_editor_property("input_name", n)
+        ins.append(ci)
+    inside.set_editor_property("inputs", ins)
+    connect(uvn, "", inside, "UV")
+    connect(sample, "R", inside, "M")
+    connect(inside, "", custom, "CleanMask")
 
     mel.connect_material_property(custom, "", unreal.MaterialProperty.MP_BASE_COLOR)
     mel.connect_material_property(custom, "RegNormal", unreal.MaterialProperty.MP_NORMAL)
@@ -326,9 +402,11 @@ def main():
                          ("regolith_relief_normal", True), ("regolith_relief_pack", False)]:
         textures[name] = import_texture(name, normal)
     log("textures importées")
+    clean_mask = make_clean_mask_texture()
+    log("T_CleanMask créée")
     mpc = make_mpc()
     log("MPC_Lune créé")
-    mat = make_material(textures, mpc)
+    mat = make_material(textures, mpc, clean_mask)
     log("M_Regolith créé")
     assign(mat)
 

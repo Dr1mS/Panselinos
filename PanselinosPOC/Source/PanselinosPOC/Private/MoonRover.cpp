@@ -7,6 +7,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/SpringArmComponent.h"
+#include "PanClientAuthority.h"
 #include "PanMoon.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -14,6 +15,11 @@ AMoonRover::AMoonRover()
 {
 	PrimaryActorTick.bCanEverTick = true;
 	PrimaryActorTick.TickGroup = TG_PrePhysics;
+	// Réseau : déplacement décidé par la machine qui pilote (UPanClientAuthorityComponent).
+	bReplicates = true;
+	SetReplicatingMovement(true);
+	SetNetCullDistanceSquared(4.0e10); // bulle de détail de 2 km (architecture réseau)
+	Authority = CreateDefaultSubobject<UPanClientAuthorityComponent>(TEXT("ClientAuthority"));
 
 	Body = CreateDefaultSubobject<UBoxComponent>(TEXT("Body"));
 	Body->SetBoxExtent(FVector(150.0, 90.0, 30.0));
@@ -110,7 +116,11 @@ void AMoonRover::Tick(float DeltaTime)
 			return;
 		}
 	}
-	SimulateSuspension(DeltaTime);
+	// Suspension et gravité seulement là où le rover simule sa physique (pilote, ou hôte s'il est garé).
+	if (Body->IsSimulatingPhysics())
+	{
+		SimulateSuspension(DeltaTime);
+	}
 
 	// Caméra : derrière le rover, horizon local de niveau.
 	const FVector Up = FPanMoon::UpAt(Georeference, GetActorLocation());
