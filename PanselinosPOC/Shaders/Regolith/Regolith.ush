@@ -201,6 +201,8 @@ struct FRegolithLayerDesc
 	float3 Ddx;     // dérivées de Uvw, coutures retirées
 	float3 Ddy;
 	float3 UvwTile; // Frac(position / 16 384 m)
+	float3 UvwParent;   // Frac(position / période parente) : coordonnée continue sur ParentRatio périodes
+	float ParentRatio;  // période parente / période (8, ou 32 pour la méso), multiple de 8
 	bool bSwap;     // axes u/v permutés (décorrèle des couches qui partagent une texture)
 	float2 Offset;  // décalage fixe
 	float Cells;    // cellules de bruit d'anti-tuilage par domaine (0 = pas d'anti-tuilage)
@@ -247,9 +249,13 @@ void RegolithPlaneAxes(int Axis, bool bSwap, out float3 AxisU, out float3 AxisV)
 }
 
 // Variante d'une zone d'anti-tuilage : une des 8 symétries du carré (rotations de 90° et
-// miroirs) et une échelle parmi 0,71 / 1 / 1,41. Les cratères changent ainsi d'orientation et
-// de taille d'une zone à l'autre. Les pentes ne changent pas avec l'échelle (cratères
-// auto-similaires : plus petits et moins profonds dans la même proportion).
+// miroirs) et une échelle parmi 5/8, 6/8, 1, 10/8, 12/8. Les cratères changent ainsi
+// d'orientation et de taille d'une zone à l'autre. Les pentes ne changent pas avec l'échelle
+// (cratères auto-similaires : plus petits et moins profonds dans la même proportion).
+// Les échelles sont des multiples de 1/8 et s'appliquent à une coordonnée continue sur la
+// couche parente (8 périodes, ou 32 pour la méso) : aux coutures de Frac, le saut de
+// coordonnée reste un entier et la texture se raccorde (v3.1 : la v3 multipliait une
+// coordonnée déjà repliée par 0,71 ou 1,41, d'où des joints droits à chaque période).
 struct FRegolithVariant
 {
 	float2x2 M;   // matrice de permutation signée (orthogonale : inverse = transposée)
@@ -264,8 +270,8 @@ FRegolithVariant RegolithMakeVariant(float Ki)
 	const float Su = (Sym & 2u) ? -1.0 : 1.0;
 	const float Sv = (Sym & 4u) ? -1.0 : 1.0;
 	V.M = (Sym & 1u) ? float2x2(0.0, Su, Sv, 0.0) : float2x2(Su, 0.0, 0.0, Sv);
-	const float Pick = RegolithHash(float2(Ki, 211.0));
-	V.Scale = (Pick < 0.3333) ? 0.7071 : ((Pick < 0.6667) ? 1.0 : 1.4142);
+	const float Pick = floor(RegolithHash(float2(Ki, 211.0)) * 5.0);
+	V.Scale = (Pick < 0.5) ? 0.625 : ((Pick < 1.5) ? 0.75 : ((Pick < 2.5) ? 1.0 : ((Pick < 3.5) ? 1.25 : 1.5)));
 	V.Offset = float2(RegolithHash(float2(Ki, 17.0)), RegolithHash(float2(Ki, 59.0)));
 	return V;
 }
@@ -307,6 +313,9 @@ void RegolithSamplePlane(
 	[branch]
 	if (Desc.Cells > 0.5)
 	{
+		// Coordonnée continue sur ParentRatio périodes : ses sauts aux coutures sont des multiples
+		// de 8, que l'échelle (multiple de 1/8) laisse entiers.
+		const float2 UvCont = RegolithPlaneUv(Desc.UvwParent, Axis, Desc.bSwap) * Desc.ParentRatio + Desc.Offset;
 		// Anti-tuilage (Quílez, « texture repetition », variante à bruit) : un bruit lent choisit
 		// parmi 8 variantes (décalage, symétrie, échelle) de la texture ; on mélange deux variantes
 		// voisines dans une bande étroite. Hors de la bande, une seule lecture.
@@ -319,18 +328,18 @@ void RegolithSamplePlane(
 		[branch]
 		if (T <= 0.0)
 		{
-			RegolithFetchVariant(NormalTex, NormalSampler, PackTex, PackSampler, Uv, UvDdx, UvDdy, VA, Slope, Pack);
+			RegolithFetchVariant(NormalTex, NormalSampler, PackTex, PackSampler, UvCont, UvDdx, UvDdy, VA, Slope, Pack);
 		}
 		else if (T >= 1.0)
 		{
-			RegolithFetchVariant(NormalTex, NormalSampler, PackTex, PackSampler, Uv, UvDdx, UvDdy, VB, Slope, Pack);
+			RegolithFetchVariant(NormalTex, NormalSampler, PackTex, PackSampler, UvCont, UvDdx, UvDdy, VB, Slope, Pack);
 		}
 		else
 		{
 			float2 SlopeA, SlopeB;
 			float3 PackA, PackB;
-			RegolithFetchVariant(NormalTex, NormalSampler, PackTex, PackSampler, Uv, UvDdx, UvDdy, VA, SlopeA, PackA);
-			RegolithFetchVariant(NormalTex, NormalSampler, PackTex, PackSampler, Uv, UvDdx, UvDdy, VB, SlopeB, PackB);
+			RegolithFetchVariant(NormalTex, NormalSampler, PackTex, PackSampler, UvCont, UvDdx, UvDdy, VA, SlopeA, PackA);
+			RegolithFetchVariant(NormalTex, NormalSampler, PackTex, PackSampler, UvCont, UvDdx, UvDdy, VB, SlopeB, PackB);
 			// La hauteur guide la transition : les creux de l'une cèdent aux bosses de l'autre.
 			// Le terme s'annule en T = 0 et T = 1 : pas de saut aux bords de la bande.
 			const float Tb = saturate(T + (PackB.b - PackA.b) * 2.0 * T * (1.0 - T));
@@ -505,6 +514,8 @@ void RegolithEvaluate(
 	Grain.Uvw = UvwGrain;
 	RegolithLayerDerivs(UvwGrain, TileDdx, TileDdy, 0.5, Grain.Ddx, Grain.Ddy);
 	Grain.UvwTile = UvwTile;
+	Grain.UvwParent = UvwRelief;
+	Grain.ParentRatio = 16.0;
 	Grain.bSwap = false;
 	Grain.Offset = float2(0, 0);
 	Grain.Cells = 0.0; // grain : pas d'anti-tuilage (caché par le relief, coût)
@@ -513,6 +524,8 @@ void RegolithEvaluate(
 	Relief.Uvw = UvwRelief;
 	RegolithLayerDerivs(UvwRelief, TileDdx, TileDdy, 8.0, Relief.Ddx, Relief.Ddy);
 	Relief.UvwTile = UvwTile;
+	Relief.UvwParent = UvwMacro;
+	Relief.ParentRatio = 8.0;
 	Relief.bSwap = false;
 	Relief.Offset = float2(0, 0);
 	Relief.Cells = (P.AntiTiling > 0.5) ? RegolithCellsRelief : 0.0;
@@ -522,6 +535,8 @@ void RegolithEvaluate(
 	Macro.Uvw = UvwMacro;
 	RegolithLayerDerivs(UvwMacro, TileDdx, TileDdy, 64.0, Macro.Ddx, Macro.Ddy);
 	Macro.UvwTile = UvwTile;
+	Macro.UvwParent = UvwMeso;
+	Macro.ParentRatio = 8.0;
 	Macro.bSwap = true;
 	Macro.Offset = float2(0.37, 0.61);
 	Macro.Cells = (P.AntiTiling > 0.5) ? RegolithCellsMacro : 0.0;
@@ -530,6 +545,8 @@ void RegolithEvaluate(
 	Meso.Uvw = UvwMeso;
 	RegolithLayerDerivs(UvwMeso, TileDdx, TileDdy, 512.0, Meso.Ddx, Meso.Ddy);
 	Meso.UvwTile = UvwTile;
+	Meso.UvwParent = UvwTile;
+	Meso.ParentRatio = 32.0;
 	Meso.bSwap = false;
 	Meso.Offset = float2(0.13, 0.79);
 	Meso.Cells = (P.AntiTiling > 0.5) ? RegolithCellsMeso : 0.0;

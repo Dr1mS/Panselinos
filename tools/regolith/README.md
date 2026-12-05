@@ -183,9 +183,12 @@ largeur d'opposition, éclaircissement des éjectas frais) ont leurs valeurs par
 - **Anti-tuilage** (v2, v3) des couches relief, macro et méso, d'après la technique « texture
   repetition » d'Íñigo Quílez : un bruit lent, périodique sur 16,384 km, choisit parmi
   8 variantes de la texture par zones (v3 : décalage aléatoire, une des 8 symétries du carré
-  et une échelle parmi 0,71 / 1 / 1,41, donc des cratères d'orientation et de taille
+  et une échelle parmi 5/8, 6/8, 1, 10/8, 12/8, donc des cratères d'orientation et de taille
   différentes d'une zone à l'autre ; les pentes, ramenées dans le repère du monde, restent
-  justes) (~32 m pour le relief, ~256 m pour le macro,
+  justes). v3.1 : l'échelle s'applique à une coordonnée continue sur la couche parente
+  (8 périodes, 32 pour la méso) ; comme elle est multiple de 1/8, les sauts aux coutures de
+  Frac restent entiers et la texture se raccorde. La v3 appliquait 0,71 ou 1,41 à une
+  coordonnée déjà repliée : joints droits à chaque période (test `test_variant_seams`) (~32 m pour le relief, ~256 m pour le macro,
   ~2 km pour le méso). Deux lectures seulement dans les bandes de transition (~30 % de la
   surface), guidées par la hauteur pour suivre les bords des cratères ; une seule ailleurs.
   Le grain n'en a pas (caché par le relief). Aperçu : `art/regolith/antitiling_preview.png`

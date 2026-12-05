@@ -182,7 +182,7 @@ def test_variant_slopes():
     worst = 0.0
     for sym in range(8):
         m = variant_matrix(sym)
-        for s in (0.7071, 1.0, 1.4142):
+        for s in SCALES:
             u = (0.123, 0.456)
             t = (m[0][0] * u[0] + m[0][1] * u[1], m[1][0] * u[0] + m[1][1] * u[1])
             tt = (t[0] * s + 0.3, t[1] * s + 0.7)
@@ -195,7 +195,35 @@ def test_variant_slopes():
             ref = (-(world(u[0] + e, u[1]) - world(u[0] - e, u[1])) / (2 * e),
                    -(world(u[0], u[1] + e) - world(u[0], u[1] - e)) / (2 * e))
             worst = max(worst, abs(shader[0] - ref[0]), abs(shader[1] - ref[1]))
-    check(worst < 1e-4, "pentes à travers les 8 symétries et 3 échelles", "(écart max %.1e)" % worst)
+    check(worst < 1e-4, "pentes à travers les 8 symétries et 5 échelles", "(écart max %.1e)" % worst)
+
+
+SCALES = (0.625, 0.75, 1.0, 1.25, 1.5)
+
+
+def test_variant_seams():
+    """v3.1 : aux coutures de Frac (période de la couche et période parente), la coordonnée de
+    texture d'une variante ne doit sauter que d'un entier (texture répétée : pas de joint)."""
+    frac = lambda v: v - math.floor(v)
+    worst = 0.0
+    for period, ratio in ((8.0, 8.0), (64.0, 8.0), (512.0, 32.0)):
+        parent = period * ratio
+        # Coutures : une de la couche seule, une de la parente, loin de l'origine.
+        for seam in (parent * 37 + period * 3, parent * 38):
+            for sym in range(8):
+                m = variant_matrix(sym)
+                for s in SCALES:
+                    def tex(x, y):
+                        uc = frac(x / parent) * ratio + 0.37
+                        vc = frac(y / parent) * ratio + 0.61
+                        return (s * (m[0][0] * uc + m[0][1] * vc) + 0.3, s * (m[1][0] * uc + m[1][1] * vc) + 0.7)
+                    e = period * 1e-6
+                    for a, b in (((seam - e, 5.0), (seam + e, 5.0)), ((5.0, seam - e), (5.0, seam + e))):
+                        ta, tb = tex(*a), tex(*b)
+                        for k in range(2):
+                            d = tb[k] - ta[k]
+                            worst = max(worst, abs(d - round(d)))
+    check(worst < 1e-3, "pas de joint aux coutures pour les 8 symétries x 5 échelles", "(écart %.1e)" % worst)
 
 
 def test_shader():
@@ -216,6 +244,7 @@ def main():
     test_photometry()
     test_far_derivatives()
     test_variant_slopes()
+    test_variant_seams()
     test_shader()
     print()
     if FAILURES:
