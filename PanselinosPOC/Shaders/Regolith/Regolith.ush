@@ -104,7 +104,7 @@ FRegolithParams RegolithDefaultParams()
 
 	P.LunarLambertWeight = 1.0;
 	P.MaxPhotometricBoost = 3.0;
-	P.OppositionAmplitude = 0.85;
+	P.OppositionAmplitude = 0.6;  // avec Lommel-Seeliger : ~+44 % de 4° à 0° de phase
 	P.OppositionWidth = 0.02;
 
 	P.CleanMask = 0.0;

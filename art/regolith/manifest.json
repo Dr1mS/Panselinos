@@ -1,0 +1,60 @@
+{
+  "albedo_png": "albedo absolu encode sRGB (importer avec sRGB coche)",
+  "crater_law": "N(>D) = k * 1.54 * D^-2 par m2 (equilibre, Minton et al. 2019)",
+  "generator": "tools/regolith/make_textures.py",
+  "k_saturation": 0.05,
+  "normal_convention": "DirectX (vert = Y-), espace tangent, u = colonnes, v = lignes vers le bas",
+  "pack_layout": "R = (albedo relatif - 0.5) / 1.5 (lineaire), G = masque fraicheur, B = hauteur 8 bits",
+  "seed": 1969,
+  "sets": {
+    "grain": {
+      "albedo_mean_linear": 0.13,
+      "albedo_relative_max": 1.9696912651054208,
+      "albedo_relative_min": 0.5211893373649769,
+      "build_seconds": 16.9,
+      "crater_d_max_m": 0.08,
+      "crater_d_min_m": 0.003,
+      "crater_k_saturation": 0.05,
+      "craters": 2136,
+      "height_max_m": 0.009526459298363231,
+      "height_min_m": -0.01265828391005105,
+      "pebble_d_max_m": 0.025,
+      "pebble_d_min_m": 0.002,
+      "pebbles": 470,
+      "period_m": 0.5,
+      "pixel_m": 0.000244140625,
+      "sha256_pixels": {
+        "albedo": "ed092888739f6bfb3a0062a000c054608dcf29581dbcf9928771a0a3b728a6e3",
+        "height": "2c13e0882864f51829df743d7aecb583c544b827e3451419e063faaef30f6749",
+        "mask": "abe7e236bad009ae98106016ec2512e11026e56b7d9eb296335af60f397b94a1",
+        "normal": "0863c0f16ec55250ecc71fa941681a37872ff6731362d652aade5a304d900bf8",
+        "pack": "03697fdad36569bcac9bb7a628b123d5183a2e4760ded6ada1356f15b26bad89"
+      },
+      "size_px": 2048
+    },
+    "relief": {
+      "albedo_mean_linear": 0.13,
+      "albedo_relative_max": 1.3874643961590716,
+      "albedo_relative_min": 0.8106339191291768,
+      "build_seconds": 15.1,
+      "crater_d_max_m": 2.5,
+      "crater_d_min_m": 0.03,
+      "crater_k_saturation": 0.05,
+      "craters": 5475,
+      "height_max_m": 0.0675465778406746,
+      "height_min_m": -0.2464925236105473,
+      "period_m": 8.0,
+      "pixel_m": 0.00390625,
+      "sha256_pixels": {
+        "albedo": "af09d14047063800d45e72a29487df7b14be4e9b22f851fa17fc381bfb58abc7",
+        "height": "7609986511f54ba51e253e8629ea478f6b2e5be1050e32bab6b309c23d300f04",
+        "mask": "89ed5da6107b48f892d0c70145fadc2503636193bab3916ef18dc8b64a144e74",
+        "normal": "9e82d603f050534ec1a12cdf35b4753d18a18ace0e15d00e9660000fd7490c22",
+        "pack": "de21bf038200fb6a34701a939665f72a8ee654aabfb61a0c055c183509b346e8"
+      },
+      "size_px": 2048
+    }
+  },
+  "size_px": 2048,
+  "version": "1.0"
+}

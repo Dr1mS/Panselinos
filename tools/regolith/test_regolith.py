@@ -41,22 +41,23 @@ def test_determinism():
     check(hashes[0] == hashes[1], "déterminisme (2 runs 64², manifestes identiques)")
 
 
-def seam_ratio(field):
+def seam_rank(field, axis):
+    """Rang (0..1) de la couture (indice 0, qui se replie sur n-1) parmi toutes les jointures."""
     n = len(field)
-    seam = sum(abs(field[y][0] - field[y][n - 1]) for y in range(n)) / n
-    inner = sum(abs(field[y][x] - field[y][x - 1]) for y in range(n) for x in range(1, n)) / (n * (n - 1))
-    seam_v = sum(abs(field[0][x] - field[n - 1][x]) for x in range(n)) / n
-    inner_v = sum(abs(field[y][x] - field[y - 1][x]) for y in range(1, n) for x in range(n)) / (n * (n - 1))
-    return seam / inner, seam_v / inner_v
+    if axis == 0:
+        joints = [sum(abs(field[y][x] - field[y][x - 1]) for y in range(n)) for x in range(n)]
+    else:
+        joints = [sum(abs(field[y][x] - field[y - 1][x]) for x in range(n)) for y in range(n)]
+    return sorted(joints).index(joints[0]) / n
 
 
 def test_tiling():
     for name in ("grain", "relief"):
         height, rel, mask, _ = mt.build_set(name, 128, 1969, 0.05, 0.13)
-        rh, rv = seam_ratio(height)
-        ah, av = seam_ratio(rel)
-        ok = max(rh, rv, ah, av) < 2.0
-        check(ok, "tuilage %s" % name, "(couture/intérieur : hauteur %.2f/%.2f, albédo %.2f/%.2f)" % (rh, rv, ah, av))
+        ranks = [seam_rank(f, axis) for f in (height, rel) for axis in (0, 1)]
+        # La couture doit être une jointure ordinaire : pas dans les 3 % les plus marquées.
+        ok = max(ranks) < 0.97
+        check(ok, "tuilage %s" % name, "(rang de la couture parmi les jointures : %s)" % ", ".join("%.2f" % r for r in ranks))
 
 
 def test_normal_convention():
@@ -96,7 +97,7 @@ def mcewen_l(g):
     return min(1.0, max(0.0, 1.0 - 0.019 * g + 2.42e-4 * g * g - 1.46e-6 * g * g * g))
 
 
-def photometric(n, v, l, clean=0.0, b0=0.85, h=0.02, lw=1.0, max_boost=3.0, loss=0.8):
+def photometric(n, v, l, clean=0.0, b0=0.6, h=0.02, lw=1.0, max_boost=3.0, loss=0.8):
     dot = lambda a, b: sum(x * y for x, y in zip(a, b))
     mu0 = max(0.0, min(1.0, dot(n, l)))
     mu = max(0.0, min(1.0, dot(n, v)))
