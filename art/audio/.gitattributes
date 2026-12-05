@@ -1,0 +1,7 @@
+# Lot E0-9 : les .wav de ce dossier sont versionnés hors LFS.
+# Raison : le point de vérification LFS de GitHub (lfs.github.com) n'est pas
+# joignable depuis le cloud du projet, et ces fichiers sont petits (13,4 Mo en
+# tout, budget du lot : 30 Mo) et régénérables par tools/audio/regenerer.py.
+# Pour repasser en LFS depuis le PC : supprimer ce fichier, puis
+# git rm --cached -r art/audio && git add art/audio.
+*.wav -filter -diff -merge binary

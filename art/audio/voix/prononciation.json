@@ -1,0 +1,16 @@
+{
+  "_note": "Lot E0-9. Réécritures appliquées au texte avant la synthèse (après texte_dit de E0-6, avant les règles de nombres et d'unités de tools/audio/voix_texte.py). Les entrées les plus longues passent d'abord.",
+  "entrees": {
+    "P.É.N.É.L.O.P.E.": "Pénélope",
+    "P.E.N.E.L.O.P.E.": "Pénélope",
+    "PDG": "P D G",
+    "KPI": "indicateur clé",
+    "S.A.": "société anonyme",
+    "LROC": "L R O C",
+    "LRO": "L R O",
+    "NASA": "Nasa",
+    "RH": "R H",
+    "B-7": "B 7",
+    "Crédits Albédo": "crédits Albédo"
+  }
+}

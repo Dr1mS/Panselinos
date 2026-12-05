@@ -1,0 +1,11 @@
+{
+  "_note": "Lot E0-9. Repli utilisé seulement tant que PanselinosPOC/Data/Narrative/ n'existe pas : les exemples de lignes du GDD v0.10, §1.4, recopiés mot pour mot, pour éprouver la chaîne de voix. Les vraies lignes viennent de E0-6.",
+  "lignes": [
+    { "cle": "gdd_accueil", "ton": "humour", "texte": "Bienvenue sur la Lune, collaborateur·rice ! Votre brosse à dents vous est prêtée à titre gracieux. Sa perte sera retenue sur un salaire que vous ne percevez pas encore." },
+    { "cle": "gdd_premier_m2", "ton": "humour", "texte": "Un mètre carré. Plus que 37 899 999 999 999. Je suis fière de vous, dans les limites prévues par la grille d'évaluation." },
+    { "cle": "gdd_nuit_lunaire", "ton": "humour", "texte": "La nuit lunaire dure environ 14 jours terrestres. La direction vous rappelle que l'obscurité n'est pas un motif d'absence." },
+    { "cle": "gdd_apollo11", "ton": "sobre", "texte": "Patrimoine historique détecté. Ne nettoyez PAS les empreintes. La direction juridique a été très claire, et très chère." },
+    { "cle": "gdd_robot_coince", "ton": "humour", "texte": "L'unité B-7 signale une pente de 31°. Elle a été placée en arrêt maladie. Son remplaçant arrive par la prochaine fusée, facturée à votre équipe." },
+    { "cle": "gdd_un_pour_cent", "ton": "humour", "texte": "Félicitations ! 1 % de la Lune. À ce rythme, il vous faudra environ… je préfère ne pas vous démotiver. Voici un badge." }
+  ]
+}
