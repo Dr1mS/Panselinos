@@ -69,8 +69,16 @@ namespace Pan::ProgSim
 		std::vector<std::string> Profiles;  // un profil par joueur
 	};
 
+	/** Économie utilisée par les parties : le bouchon du lot, ou le cœur de E0-4
+	 *  (EconomyAuthority) quand il est compilé (PAN_PROGSIM_WITH_E04). */
+	enum class EconomyBackend { Stub, E04 };
+
+	/** true si ce binaire contient le cœur de E0-4. */
+	bool HasE04Economy();
+
 	struct SimConfig
 	{
+		EconomyBackend Economy = EconomyBackend::Stub;
 		WorldParams World;
 		std::vector<BotProfile> Profiles;
 		std::vector<Scenario> Scenarios;

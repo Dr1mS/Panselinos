@@ -5,6 +5,8 @@
 //   progsim --ecrire             réécrit docs/equilibrage/ere0.md et ere0_reference.csv
 //   progsim --a-jour             code 1 si le rapport du dépôt n'est plus celui des données
 //   progsim --partie <scénario> <graine>   déroulé d'une partie
+//   progsim --economie e04       parties jouées avec le cœur de E0-4 (binaire progsim_e04)
+//   progsim --comparer-economies code 1 si le bouchon et le cœur de E0-4 jouent différemment
 //   --equilibrage <json>  --profils <json>  --racine <dossier du dépôt>
 #include "PsReport.h"
 #include "PsJson.h"
@@ -39,7 +41,8 @@ int main(int Argc, char** Argv)
 	std::string Root = PAN_REPO_ROOT;
 	std::string BalanceRel = "PanselinosPOC/Data/Balance/ere0.json";
 	std::string ConfigRel = "tools/progsim/profils.json";
-	bool bCheck = false, bWrite = false, bUpToDate = false;
+	bool bCheck = false, bWrite = false, bUpToDate = false, bCompare = false;
+	EconomyBackend Backend = EconomyBackend::Stub;
 	std::string OneScenario;
 	int OneSeed = 1;
 	for (int I = 1; I < Argc; ++I)
@@ -56,6 +59,17 @@ int main(int Argc, char** Argv)
 		if (A == "--verifier") bCheck = true;
 		else if (A == "--ecrire") bWrite = true;
 		else if (A == "--a-jour") bUpToDate = true;
+		else if (A == "--comparer-economies") bCompare = true;
+		else if (A == "--economie")
+		{
+			std::string B = Next();
+			if (B == "e04") Backend = EconomyBackend::E04;
+			else if (B != "bouchon")
+			{
+				std::fprintf(stderr, "économie inconnue : %s (bouchon ou e04)\n", B.c_str());
+				return 2;
+			}
+		}
 		else if (A == "--equilibrage") BalanceRel = Next();
 		else if (A == "--profils") ConfigRel = Next();
 		else if (A == "--racine") Root = Next();
@@ -79,6 +93,24 @@ int main(int Argc, char** Argv)
 	{
 		std::fprintf(stderr, "ERREUR %s\n", Err.c_str());
 		return 2;
+	}
+
+	if ((Backend == EconomyBackend::E04 || bCompare) && !HasE04Economy())
+	{
+		std::fprintf(stderr, "ce binaire ne contient pas le cœur de E0-4 : utiliser progsim_e04 (compilé quand Private/Economy/ existe)\n");
+		return 2;
+	}
+	Cfg.Economy = Backend;
+
+	if (bCompare)
+	{
+		Cfg.Economy = EconomyBackend::Stub;
+		Study A = RunStudy(Bal, Cfg);
+		Cfg.Economy = EconomyBackend::E04;
+		Study B = RunStudy(Bal, Cfg);
+		bool bSame = A.Hash == B.Hash;
+		std::printf("%s bouchon %016llx, cœur de E0-4 %016llx\n", bSame ? "OK    " : "ECHEC ", static_cast<unsigned long long>(A.Hash), static_cast<unsigned long long>(B.Hash));
+		return bSame ? 0 : 1;
 	}
 
 	if (!OneScenario.empty())

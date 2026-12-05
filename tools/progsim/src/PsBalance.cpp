@@ -57,6 +57,7 @@ namespace Pan::ProgSim
 			return false;
 		}
 		Out = Balance();
+		Out.SourceText = Text;
 		auto Bad = [&](const std::string& Msg) { Error = Path + " : " + Msg; return false; };
 
 		if (Root["contracts_version"].Int != int64_t(C::kVersion))

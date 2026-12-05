@@ -3,7 +3,7 @@
 *Fichier généré par `tools/progsim` (lot E0-5). Ne pas le modifier à la main : changer `PanselinosPOC/Data/Balance/ere0.json` ou `tools/progsim/profils.json`, puis lancer `python3 -I tools/progsim/regenerer_rapport.py`. Les choix et leurs raisons sont dans [README.md](README.md).*
 
 - Données : `PanselinosPOC/Data/Balance/ere0.json` ; bots et scénarios : `tools/progsim/profils.json`.
-- 20 parties par scénario (graines 1 à 20), pas de 100 ms, entiers seulement. Empreinte de l'étude : `f73efc660aa042aa` (identique sur toute machine pour les mêmes données).
+- 20 parties par scénario (graines 1 à 20), pas de 100 ms, entiers seulement. Empreinte de l'étude : `0503717a6bf45cc0` (identique sur toute machine pour les mêmes données).
 - Durées : médiane, puis plus courte et plus longue des 20 parties.
 
 ## Verdict

@@ -34,7 +34,9 @@ namespace Pan::ProgSim
 				return Refuse(C::TxStatus::UnknownTarget);
 			if (Request.Quantity <= 0)
 				return Refuse(C::TxStatus::InvalidQuantity);
-			Rec.Delta[C::Currency::Credits] = Request.Quantity * Bal.RawDustPriceCreditsPerKg / 1000;
+			int64_t Milli = SaleCarryMilli + Request.Quantity * Bal.RawDustPriceCreditsPerKg;
+			Rec.Delta[C::Currency::Credits] = Milli / 1000;
+			SaleCarryMilli = Milli % 1000;
 			break;
 		}
 		case C::TxKind::Purchase:
@@ -166,6 +168,17 @@ namespace Pan::ProgSim
 		for (uint32_t S : Scanned)
 			H = C::HashU64(H, S);
 		H = C::HashU64(H, uint64_t(CertificationCarryCm2));
+		H = C::HashU64(H, uint64_t(SaleCarryMilli));
 		return H;
+	}
+
+	C::TxRecord EconomyStub::CertifyCleanedArea(C::AreaCm2 Cm2, C::GameTimeMs TimeMs)
+	{
+		C::TxRequest Rq;
+		Rq.Id = { C::kNoPlayer, ++HostSeq };
+		Rq.Kind = C::TxKind::Certification;
+		Rq.Quantity = Cm2;
+		Rq.TimeMs = TimeMs;
+		return Submit(Rq);
 	}
 }

@@ -5,7 +5,13 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <functional>
 #include <memory>
+
+#ifdef PAN_PROGSIM_WITH_E04
+#include "Economy/PanEconomyAuthority.h"
+#include "Economy/PanEconomyCatalog.h"
+#endif
 
 namespace Pan::ProgSim
 {
@@ -175,6 +181,63 @@ namespace Pan::ProgSim
 		uint64_t Mix(uint64_t H, int64_t V) { return C::HashU64(H, uint64_t(V)); }
 	}
 
+	bool HasE04Economy()
+	{
+#ifdef PAN_PROGSIM_WITH_E04
+		return true;
+#else
+		return false;
+#endif
+	}
+
+	namespace
+	{
+		/** L'économie d'une partie et la façon dont l'hôte certifie la surface. */
+		struct SimEconomy
+		{
+			std::shared_ptr<void> Owner;
+			C::IEconomyAuthority* Eco = nullptr;
+			std::function<void(C::AreaCm2, C::GameTimeMs)> Certify;
+		};
+
+		SimEconomy MakeEconomy(const Balance& Bal, EconomyBackend Backend)
+		{
+			SimEconomy Out;
+#ifdef PAN_PROGSIM_WITH_E04
+			if (Backend == EconomyBackend::E04)
+			{
+				struct Holder
+				{
+					Pan::Economy::EconomyCatalog Catalog;
+					std::unique_ptr<Pan::Economy::EconomyAuthority> Authority;
+				};
+				auto H = std::make_shared<Holder>();
+				std::vector<std::string> Errors;
+				if (!Pan::Economy::LoadCatalogFromJson(Bal.SourceText, H->Catalog, Errors))
+				{
+					for (const std::string& E : Errors)
+						std::fprintf(stderr, "E0-4 refuse l'équilibrage : %s\n", E.c_str());
+					std::abort();
+				}
+				H->Authority = std::make_unique<Pan::Economy::EconomyAuthority>(H->Catalog);
+				Pan::Economy::EconomyAuthority* A = H->Authority.get();
+				Out.Eco = A;
+				Out.Certify = [A](C::AreaCm2 Cm2, C::GameTimeMs T) { A->CertifyCleanedArea(Cm2, T); };
+				Out.Owner = H;
+				return Out;
+			}
+#else
+			(void)Backend;
+#endif
+			auto Stub = std::make_shared<EconomyStub>(Bal);
+			EconomyStub* S = Stub.get();
+			Out.Eco = S;
+			Out.Certify = [S](C::AreaCm2 Cm2, C::GameTimeMs T) { S->CertifyCleanedArea(Cm2, T); };
+			Out.Owner = Stub;
+			return Out;
+		}
+	}
+
 	// ------------------------------------------------------------------------
 	// Configuration
 	// ------------------------------------------------------------------------
@@ -311,7 +374,8 @@ namespace Pan::ProgSim
 		const WorldParams& W = Cfg.World;
 		RunResult Res;
 		Res.Seed = Seed;
-		std::unique_ptr<C::IEconomyAuthority> Eco = std::make_unique<EconomyStub>(Bal);
+		SimEconomy Economy = MakeEconomy(Bal, Cfg.Economy);
+		C::IEconomyAuthority* Eco = Economy.Eco;
 		const int FinalIndex = Bal.FinalNode();
 		const std::vector<bool> Required = RequiredForFinal(Bal);
 
@@ -335,7 +399,6 @@ namespace Pan::ProgSim
 
 		int64_t TeamMm2 = 0;
 		int64_t CertifiedMm2 = 0;
-		uint32_t HostSeq = 0;
 		bool bScanned = false;
 		bool bFinal = false;
 		std::vector<C::MatrixNodeView> Matrix;
@@ -468,12 +531,7 @@ namespace Pan::ProgSim
 			}
 			if (W.CertificationPeriodMs > 0 && T % W.CertificationPeriodMs == 0 && TeamMm2 / 100 > CertifiedMm2 / 100)
 			{
-				C::TxRequest Rq;
-				Rq.Id = { C::kNoPlayer, ++HostSeq };
-				Rq.Kind = C::TxKind::Certification;
-				Rq.Quantity = TeamMm2 / 100 - CertifiedMm2 / 100;
-				Rq.TimeMs = T;
-				Eco->Submit(Rq);
+				Economy.Certify(TeamMm2 / 100 - CertifiedMm2 / 100, T);
 				CertifiedMm2 = (TeamMm2 / 100) * 100;
 			}
 
@@ -638,7 +696,15 @@ namespace Pan::ProgSim
 		H = Mix(H, Res.FirstM2Ms);
 		H = Mix(H, Res.ParkingMs);
 		H = Mix(H, Res.FinalMs);
-		H = Mix(H, int64_t(Eco->StateHash()));
+		// Comportement seulement (pas StateHash, propre à chaque économie) : le
+		// bouchon et le cœur de E0-4 doivent donner la même empreinte.
+		H = Mix(H, Res.CreditsEarned);
+		{
+			C::WalletView Wv = Eco->GetWallet();
+			for (int Cur = 0; Cur < C::kNumCurrencies; ++Cur)
+				H = Mix(H, Wv.Balances.Values[Cur]);
+			H = Mix(H, int64_t(Wv.LedgerSize));
+		}
 		Res.Hash = H;
 		return Res;
 	}

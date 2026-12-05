@@ -12,7 +12,7 @@
 |---|---|
 | `PanselinosPOC/Data/Balance/ere0.json` | Les chiffres de l'ère 0 (schéma des contrats E0-0) |
 | `tools/progsim/src/` | Le simulateur, en C++17 pur, entiers seulement |
-| `tools/progsim/src/PsEconomyStub.*` | Bouchon de l'économie (`IEconomyAuthority`, contrat 5) en attendant le cœur de E0-4 |
+| `tools/progsim/src/PsEconomyStub.*` | Bouchon de l'économie (`IEconomyAuthority`, contrat 5), aux règles du cœur de E0-4 |
 | `tools/progsim/profils.json` | Les bots, le monde simulé et les scénarios (**Proposition**) |
 | `tools/progsim/tests/test_progsim.cpp` | Tests unitaires |
 | `tools/progsim/verifier_regles.py` | Règles du GDD vérifiables sur les données seules |
@@ -27,7 +27,7 @@ cmake --build build/progsim
 ctest --test-dir build/progsim --output-on-failure
 ```
 
-Cinq tests : `progsim_unitaires` (lecteur JSON, bouchon d'économie, débits du GDD, même graine même partie, 2 h simulées en moins d'une seconde), `progsim_criteres` (les critères du lot), `progsim_rapport_a_jour` (le rapport du dépôt correspond aux données), `equilibrage_schema` (`tools/contracts/check_balance.py`) et `equilibrage_regles` (`verifier_regles.py`).
+Cinq tests, sept quand le cœur de E0-4 (PR #2) est dans le dépôt : `progsim_unitaires` (lecteur JSON, bouchon d'économie, débits du GDD, même graine même partie, 2 h simulées en moins d'une seconde), `progsim_criteres` (les critères du lot), `progsim_rapport_a_jour` (le rapport du dépôt correspond aux données), `equilibrage_schema` (`tools/contracts/check_balance.py`) et `equilibrage_regles` (`verifier_regles.py`). Avec E0-4 : `progsim_bouchon_egale_e04` (le bouchon et `Pan::Economy::EconomyAuthority` jouent exactement les mêmes parties) et `progsim_criteres_e04` (les critères tenus avec la vraie économie).
 
 Après tout changement de `ere0.json` ou de `profils.json` :
 
@@ -35,9 +35,9 @@ Après tout changement de `ere0.json` ou de `profils.json` :
 python3 -I tools/progsim/regenerer_rapport.py
 ```
 
-Autres usages : `build/progsim/progsim --partie appliques_4 3` (déroulé d'une partie, graine 3), `--equilibrage <autre.json>` pour essayer d'autres chiffres sans toucher au fichier du jeu.
+Autres usages : `build/progsim/progsim --partie appliques_4 3` (déroulé d'une partie, graine 3), `--equilibrage <autre.json>` pour essayer d'autres chiffres sans toucher au fichier du jeu, `build/progsim/progsim_e04 --economie e04` pour jouer avec le cœur de E0-4.
 
-**Reproductible.** Le simulateur ne calcule qu'en entiers, à pas fixe de 100 ms, avec un générateur à graine (SplitMix64). L'étude complète (9 scénarios × 20 graines) donne la même empreinte en g++ 13 Release et en clang 18 Debug (`f73efc660aa042aa` pour les données livrées). Une partie de 2 h à 4 joueurs prend environ 15 ms ; l'étude entière, environ 2 s.
+**Reproductible.** Le simulateur ne calcule qu'en entiers, à pas fixe de 100 ms, avec un générateur à graine (SplitMix64). L'étude complète (9 scénarios × 20 graines) donne la même empreinte en g++ 13 et clang 18, Release et Debug, C++17 et C++20 (`-DPAN_CXX_STANDARD=20`, la norme d'Unreal 5) : `0503717a6bf45cc0` pour les données livrées. Vérifié le 5 décembre 2026 avec le cœur de E0-4 (branche `lot/e0-4-economie`) copié dans le dépôt : même empreinte qu'avec le bouchon, et le chargeur de E0-4 (`economie_catalogue`) accepte `ere0.json`. Une partie de 2 h à 4 joueurs prend environ 15 ms ; l'étude entière, environ 2 s.
 
 ## Le modèle (Proposition)
 
@@ -77,7 +77,7 @@ Ce lot ne change rien au GDD. Il propose de recalculer les jalons du tableau §3
 ## Ce que le lot attend des autres
 
 - **E0-3 (outils, réserve, dépôt)** : lire largeurs, vitesses et réserves dans `ere0.json`, rien en dur. Réserve pleine : l'outil cesse de ramasser (le simulateur le suppose).
-- **E0-4 (économie)** : prix en CA/kg et coûts de la Matrice lus dans `ere0.json`. Le bouchon perd le reste en grammes d'une vente (au plus 0,9 CA par vente, sans effet sur l'équilibrage) ; reporter est aussi bien. Quand le cœur de E0-4 existera, remplacer `EconomyStub` par lui dans `RunOnce` (une ligne) et relancer l'étude : l'empreinte ne doit changer que si les règles diffèrent.
+- **E0-4 (économie)** : rien de plus. Le bouchon suit ses règles (reste des ventes reporté, certification par l'hôte) et le test `progsim_bouchon_egale_e04` signalera tout écart dès la fusion des deux PR. Son chargeur fait des remarques non bloquantes sur les facteurs ×1,5 (« hors de ×2 à ×10 ») : c'est la lecture de la règle 4 expliquée au choix 3 ci-dessus.
 - **E0-6 (objectifs)** : la frise des achats de la partie de référence (rapport, section « Partie de référence ») donne l'heure probable de chaque objectif.
 - **E0-8 (patrimoine)** : une clé d'objet pour le premier scan d'Apollo 11 ; le simulateur suppose 1 Dossier par scan et un site à ~300 m du dépôt.
 - **E0-11 (CI, télémétrie)** : ajouter `tools/progsim/` au CMake racine et à la CI, et le dossier du lot à `tools/ci/proprietaires.json` (`tools/progsim/`, `PanselinosPOC/Data/Balance/`, `docs/equilibrage/`). Mesurer en playtest les mêmes jalons (premier m², parking, heure de chaque achat, autolaveuse, part du temps à marcher) pour recaler `profils.json` puis `ere0.json`.

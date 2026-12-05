@@ -5,9 +5,9 @@
 // changer la ligne qui le crée dans RunOnce() (PsSim.cpp).
 //
 // Règles suivies (contrats E0-0, docs/contrats/ere0.md) :
-// - vente : Crédits = floor(grammes × prix / 1000), le reste en grammes est perdu
-//   (Proposition : le choix « perdu ou reporté » revient à E0-4 ; perdre est le
-//   cas prudent pour l'équilibrage) ;
+// - vente : Crédits = floor((reste + grammes × prix) / 1000), le reste en
+//   milli-Crédits reporté sur la vente suivante de l'équipe (choix de E0-4,
+//   tools/economy/README.md, décision 1) ;
 // - achat immédiat, sans capsule (réponse par défaut validée) ;
 // - certification : l'hôte convertit les cm² nettoyés en Points, avec report du reste ;
 // - commande déjà traitée : l'enregistrement d'origine, sans rien changer ;
@@ -34,6 +34,9 @@ namespace Pan::ProgSim
 		bool IsMachineUnlocked(C::MachineId Machine) const override;
 		uint64_t StateHash() const override;
 
+		/** Certification par l'hôte (même nom et même rôle que chez E0-4). */
+		C::TxRecord CertifyCleanedArea(C::AreaCm2 Cm2, C::GameTimeMs TimeMs);
+
 	private:
 		C::TxRecord Process(const C::TxRequest& Request);
 		bool IsPurchased(size_t NodeIndex) const { return Purchased[NodeIndex]; }
@@ -44,6 +47,8 @@ namespace Pan::ProgSim
 		std::vector<bool> Purchased;
 		std::set<uint32_t> Scanned;
 		int64_t CertificationCarryCm2 = 0;
+		int64_t SaleCarryMilli = 0;   // reste des ventes, en milli-Crédits
+		uint32_t HostSeq = 0;
 		std::map<uint64_t, C::TxRecord> Processed; // par CommandId::Key()
 	};
 }

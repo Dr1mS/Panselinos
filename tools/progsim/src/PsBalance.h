@@ -35,6 +35,7 @@ namespace Pan::ProgSim
 		int64_t Cm2PerCertificationPoint = 0; // 0 : pas de certification
 		int64_t DossiersPerScan = 0;
 		std::vector<MatrixNodeBalance> Matrix;
+		std::string SourceText;               // le fichier tel quel (pour le cœur de E0-4, qui le relit)
 
 		const ToolBalance& Tool(C::ToolId Id) const { return Tools[static_cast<int>(Id) - 1]; }
 		/** Indice du nœud de clé donnée, -1 si absent. */
