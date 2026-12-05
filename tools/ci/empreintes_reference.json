@@ -1,0 +1,5 @@
+{
+  "_note": "Empreintes de référence des lots déjà livrés, mesurées sous Linux (g++ 13, clang 18, clang -ffast-math) le 2026-12-05. Les nouveaux lots mettent les leurs dans tools/<lot>/empreintes_reference.json. groundpatch : patch de sol v2 (commit 55c8137) ; le README du lot B cite encore a3bfe66b8ad94e25, l'empreinte de la v1.",
+  "contrats/geometrie": "cee10ebd9036a0cb",
+  "groundpatch/apollo11_seed42": "e6a889166cc1d29a"
+}
