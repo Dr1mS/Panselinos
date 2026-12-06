@@ -45,8 +45,8 @@ namespace
 	// Décision du 6 décembre : 1 cm ; essai demandé à 3 cm. Au lancement : -ProfondeurNettoyage=3,
 	// en jeu : console « pan.Nettoyage.ProfondeurCm 3 ».
 	TAutoConsoleVariable<float> CVarDepthCm(
-		TEXT("pan.Nettoyage.ProfondeurCm"), 1.f,
-		TEXT("Profondeur visible du sol nettoyé, en cm (0 à 10 ; 1 = décision du 6 décembre)."),
+		TEXT("pan.Nettoyage.ProfondeurCm"), 3.f,
+		TEXT("Profondeur visible du sol nettoyé, en cm (0 à 10 ; 3 = choix d'Adrien après l'essai du 6 décembre, 1 = décision du matin)."),
 		ECVF_Default);
 }
 

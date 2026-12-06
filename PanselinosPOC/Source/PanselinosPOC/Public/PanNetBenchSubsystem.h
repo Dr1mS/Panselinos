@@ -80,6 +80,10 @@ private:
 	double FeelEndAt = -1.0;
 	double FeelClock = 0.0;
 	// Scénario P (session de la brosse au premier achat).
+	// Scénario V (performances à 4).
+	int32 PerfPhase = 0;
+	double PerfAt = 0.0;
+	TArray<float> PerfFrames, PerfGpuMs, PerfGameMs, PerfRenderMs;
 	int32 SessionStep = 0;
 	int32 SessionTrips = 0;
 	double SessionStepAt = 0.0;

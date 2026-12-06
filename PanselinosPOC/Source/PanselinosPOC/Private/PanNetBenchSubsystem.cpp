@@ -8,6 +8,9 @@
 #include "CleaningTools/PanCleaningToolComponent.h"
 #include "CleaningTools/PanPlayerTools.h"
 #include "UI/PanVisorHUD.h"
+#include "DynamicRHI.h"
+#include "RenderTimer.h"
+#include <algorithm>
 #include "UI/PanVisorModel.h"
 
 #include "Cesium3DTileset.h"
@@ -162,7 +165,7 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 			else if (Scenario == TEXT("C")) { Lon = SiteLon + LonOffsetDeg(100.0, SiteLat); Lat = SiteLat + FMath::RadiansToDegrees(3.0 / Pan::Contracts::kMoonRadiusM); }
 			else if (Scenario == TEXT("R2") || Scenario == TEXT("R4") || Scenario == TEXT("R6") || Scenario == TEXT("R9")) { Lat = AntiLat; Lon = AntiLon; }
 		}
-		if (Scenario == TEXT("Q"))
+		if (Scenario == TEXT("Q") || Scenario == TEXT("V"))
 		{
 			// Q : quatre joueurs côte à côte, 3 m au nord l'un de l'autre, hors de la zone patrimoniale.
 			Lon = SiteLon + LonOffsetDeg(100.0, SiteLat);
@@ -214,7 +217,7 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 			Enter(EPhase::Visit);
 			break;
 		}
-		if (Scenario == TEXT("Q") && PhaseTime > HoldSeconds && Me)
+		if ((Scenario == TEXT("Q") || Scenario == TEXT("V")) && PhaseTime > HoldSeconds && Me)
 		{
 			// Q : chacun frotte sur place (même geste que F), puis attend la fin.
 			FeelBaseFwd = Me->GetActorForwardVector();
@@ -306,6 +309,81 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 		}
 		break;
 	case EPhase::Visit:
+		if (Scenario == TEXT("V"))
+		{
+			// Performances (critère 7 du POC) : les clients frottent sans fin ; l'hôte attend les trois
+			// autres joueurs, se tourne vers eux (regard à -10°, horizon dans le champ), laisse 10 s se
+			// poser, puis mesure 60 s de trames : i/s moyen, 1 % le plus lent, temps GPU et fils.
+			if (Me && !bIsA)
+			{
+				FeelClock += DeltaTime;
+				const double Tri = FMath::Fmod(FeelClock, 1.6) / 0.8;
+				const double Yaw = Tri < 1.0 ? -7.0 + 14.0 * Tri : 7.0 - 14.0 * (Tri - 1.0);
+				const FVector Up = -Me->GetGravityDirection();
+				const FVector Fwd = FVector::VectorPlaneProject(FeelBaseFwd, Up).GetSafeNormal().RotateAngleAxis(float(Yaw), Up);
+				Me->PanSetHeading(Fwd);
+				Me->SetActorRotation(FRotationMatrix::MakeFromXZ(Fwd, Up).Rotator());
+				PC->SetControlRotation(FRotationMatrix::MakeFromXZ(Fwd, Up).Rotator());
+				Me->SetBenchPitch(-55.f);
+				break;
+			}
+			if (!Me) break;
+			if (PerfPhase == 0)
+			{
+				PC->bBenchClean = false;
+				if (Others >= 3)
+				{
+					// Regard vers les trois autres (au nord, à 3, 6 et 9 m), un peu de biais : ils sont dans le champ.
+					const FVector Up = -Me->GetGravityDirection();
+					FVector Sum = FVector::ZeroVector;
+					for (TActorIterator<AMoonCharacter> It(World); It; ++It) { if (*It != Me) Sum += It->GetActorLocation(); }
+					const FVector ToOthers = FVector::VectorPlaneProject(Sum / 3.0 - Me->GetActorLocation(), Up).GetSafeNormal();
+					const FVector Fwd = ToOthers.RotateAngleAxis(25.f, Up);
+					Me->PanSetHeading(Fwd);
+					Me->SetActorRotation(FRotationMatrix::MakeFromXZ(Fwd, Up).Rotator());
+					PC->SetControlRotation(FRotationMatrix::MakeFromXZ(Fwd, Up).Rotator());
+					Me->SetBenchPitch(-10.f);
+					PerfPhase = 1;
+					PerfAt = TotalTime;
+					UE_LOG(LogPanNet, Display, TEXT("Perf : 4 joueurs vus, mesure dans 10 s"));
+				}
+			}
+			else if (PerfPhase == 1 && TotalTime - PerfAt > 10.0)
+			{
+				PerfPhase = 2;
+				PerfAt = TotalTime;
+				PerfFrames.Reset();
+				PerfGpuMs.Reset();
+				PerfGameMs.Reset();
+				PerfRenderMs.Reset();
+				FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Measurements") / TEXT("perf_vue.png")), true, false);
+			}
+			else if (PerfPhase == 2)
+			{
+				PerfFrames.Add(DeltaTime * 1000.f);
+				PerfGpuMs.Add(FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles(0)));
+				PerfGameMs.Add(FPlatformTime::ToMilliseconds(GGameThreadTime));
+				PerfRenderMs.Add(FPlatformTime::ToMilliseconds(GRenderThreadTime));
+				if (TotalTime - PerfAt > 60.0)
+				{
+					auto Mean = [](const TArray<float>& A) { double S = 0; for (float V : A) S += V; return A.Num() ? S / A.Num() : 0.0; };
+					TArray<float> Sorted = PerfFrames;
+					Sorted.Sort();
+					const float P99 = Sorted.Num() ? Sorted[FMath::Min(Sorted.Num() - 1, int32(Sorted.Num() * 0.99))] : 0.f;
+					const double MeanMs = Mean(PerfFrames);
+					const FIntPoint Size = World->GetGameViewport() && World->GetGameViewport()->Viewport ? World->GetGameViewport()->Viewport->GetSizeXY() : FIntPoint(0, 0);
+					UE_LOG(LogPanNet, Display, TEXT("Perf (%dx%d, %d joueurs, %d trames) : %.1f i/s en moyenne (%.2f ms), 1 %% le plus lent %.1f i/s (%.2f ms), GPU %.2f ms, jeu %.2f ms, rendu %.2f ms"),
+						Size.X, Size.Y, Others + 1, PerfFrames.Num(), MeanMs > 0 ? 1000.0 / MeanMs : 0.0, MeanMs, P99 > 0 ? 1000.0 / P99 : 0.0, P99,
+						Mean(PerfGpuMs), Mean(PerfGameMs), Mean(PerfRenderMs));
+					Append(CsvPath, FString::Printf(TEXT("%lld,%s,evenement,perf,%.1f,p99_ms=%.2f,gpu_ms=%.2f,jeu_ms=%.2f,rendu_ms=%.2f,%dx%d,%d,,,,,,,,,
+"),
+						FDateTime::UtcNow().ToUnixTimestamp() * 1000, *RoleName, MeanMs > 0 ? 1000.0 / MeanMs : 0.0, P99, Mean(PerfGpuMs), Mean(PerfGameMs), Mean(PerfRenderMs), Size.X, Size.Y, Others + 1));
+					PerfPhase = 3;
+					Finish(TEXT("mesure de performances terminée"));
+				}
+			}
+			break;
+		}
 		if (Scenario == TEXT("P"))
 		{
 			// Brosse : frotte au regard (±7°) en avançant de 5 mm/s (chaque point reçoit ~4 passages) ;
