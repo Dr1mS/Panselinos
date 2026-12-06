@@ -63,7 +63,7 @@ class TestCarte(unittest.TestCase):
 
     def test_carte_du_depot_valide(self):
         self.assertEqual(self.carte.erreurs(), [])
-        self.assertEqual(len(self.carte.lots), 12)  # E0-0 à E0-11 ; E0-12 est le fil POC
+        self.assertEqual(len(self.carte.lots), 13)  # E0-0 à E0-11 et E0-13 (menu de test) ; E0-12 est le fil POC
 
     def test_proprietaires(self):
         c = self.carte
