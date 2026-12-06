@@ -29,6 +29,7 @@ namespace
 }
 
 UPanDevMenuSubsystem::UPanDevMenuSubsystem() = default;
+UPanDevMenuSubsystem::UPanDevMenuSubsystem(FVTableHelper& Helper) : Super(Helper) {}
 UPanDevMenuSubsystem::~UPanDevMenuSubsystem() = default;
 
 UPanDevMenuSubsystem* UPanDevMenuSubsystem::Get(const UWorld* World)

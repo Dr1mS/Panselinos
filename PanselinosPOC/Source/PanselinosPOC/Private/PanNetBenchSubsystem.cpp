@@ -375,8 +375,7 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 					UE_LOG(LogPanNet, Display, TEXT("Perf (%dx%d, %d joueurs, %d trames) : %.1f i/s en moyenne (%.2f ms), 1 %% le plus lent %.1f i/s (%.2f ms), GPU %.2f ms, jeu %.2f ms, rendu %.2f ms"),
 						Size.X, Size.Y, Others + 1, PerfFrames.Num(), MeanMs > 0 ? 1000.0 / MeanMs : 0.0, MeanMs, P99 > 0 ? 1000.0 / P99 : 0.0, P99,
 						Mean(PerfGpuMs), Mean(PerfGameMs), Mean(PerfRenderMs));
-					Append(CsvPath, FString::Printf(TEXT("%lld,%s,evenement,perf,%.1f,p99_ms=%.2f,gpu_ms=%.2f,jeu_ms=%.2f,rendu_ms=%.2f,%dx%d,%d,,,,,,,,,
-"),
+					Append(CsvPath, FString::Printf(TEXT("%lld,%s,evenement,perf,%.1f,p99_ms=%.2f,gpu_ms=%.2f,jeu_ms=%.2f,rendu_ms=%.2f,%dx%d,%d,,,,,,,,,\n"),
 						FDateTime::UtcNow().ToUnixTimestamp() * 1000, *RoleName, MeanMs > 0 ? 1000.0 / MeanMs : 0.0, P99, Mean(PerfGpuMs), Mean(PerfGameMs), Mean(PerfRenderMs), Size.X, Size.Y, Others + 1));
 					PerfPhase = 3;
 					Finish(TEXT("mesure de performances terminée"));

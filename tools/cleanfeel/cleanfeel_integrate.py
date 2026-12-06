@@ -113,7 +113,11 @@ def make_grain_material():
 
 PRE_CODE = """FCleanFeelParams P = CleanFeelDefaultParams();
 P.DepthCm = DepthCm;
-if (CleanFeelInside(UV)) return max(CleanFeelMask(Tex, UV, Pos, P), Fallback);
+// Le fond ne devient « blanc-gris » (Regolith_CleanAlbedo) qu'avec la profondeur : un quart à chaque
+// passage de brosse, entièrement quand le centimètre est enlevé (retour d'Adrien du 6 décembre 2026).
+// Dans la fenêtre du creusé, son bord seul (la fenêtre proche d'E0-2, plus floue, laissait un liseré
+// plus clair autour du sillon) ; au-delà, la fenêtre lointaine d'E0-2.
+if (CleanFeelInside(UV)) return CleanFeelMask(Tex, UV, Pos, P) * saturate(CleanFeelFetch(Tex, UV, P).y);
 return Fallback;"""
 
 POST_CODE = """FCleanFeelParams P = CleanFeelDefaultParams();

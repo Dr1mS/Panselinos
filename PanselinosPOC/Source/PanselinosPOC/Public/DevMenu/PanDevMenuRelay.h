@@ -31,6 +31,8 @@ class PANSELINOSPOC_API APanDevMenuRelay : public AActor
 
 public:
 	APanDevMenuRelay();
+	/** Déclaré ici pour que le code généré ne détruise pas les TUniquePtr de types incomplets. */
+	APanDevMenuRelay(FVTableHelper& Helper);
 	virtual ~APanDevMenuRelay() override;
 
 	virtual void Tick(float DeltaSeconds) override;

@@ -23,7 +23,7 @@ namespace PanDevMenuStyle
 	const FLinearColor Text(0.92f, 0.93f, 0.95f, 1.f);
 	const FLinearColor Dim(0.55f, 0.58f, 0.62f, 1.f);
 	const FLinearColor Accent(1.0f, 0.78f, 0.35f, 1.f);
-	const FLinearColor Error(1.0f, 0.45f, 0.40f, 1.f);
+	const FLinearColor ErrorColor(1.0f, 0.45f, 0.40f, 1.f);
 	const FLinearColor Host(0.55f, 0.80f, 1.0f, 1.f);
 
 	FSlateFontInfo Font(int32 Size, bool bBold = false)
@@ -201,7 +201,7 @@ void SPanDevMenu::Refresh()
 		StatusBox->AddSlot().AutoHeight()
 		[
 			SNew(STextBlock).Font(Font(10)).AutoWrapText(true)
-			.ColorAndOpacity(FSlateColor(L.bError ? Error : Text))
+			.ColorAndOpacity(FSlateColor(L.bError ? ErrorColor : Text))
 			.Text(Utf8(L.Text))
 		];
 	}

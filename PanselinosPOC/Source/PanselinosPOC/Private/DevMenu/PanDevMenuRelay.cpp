@@ -73,6 +73,7 @@ APanDevMenuRelay::APanDevMenuRelay()
 	LocalOverrides = MakeUnique<std::vector<Dm::ToolOverride>>();
 }
 
+APanDevMenuRelay::APanDevMenuRelay(FVTableHelper& Helper) : Super(Helper) {}
 APanDevMenuRelay::~APanDevMenuRelay() = default;
 
 APlayerController* APanDevMenuRelay::GetOwningPC() const

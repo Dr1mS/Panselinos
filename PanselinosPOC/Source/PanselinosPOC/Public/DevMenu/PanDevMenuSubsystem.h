@@ -31,6 +31,8 @@ class PANSELINOSPOC_API UPanDevMenuSubsystem : public UTickableWorldSubsystem
 
 public:
 	UPanDevMenuSubsystem();
+	/** Déclaré ici pour que le code généré ne détruise pas le TUniquePtr d'un type incomplet. */
+	UPanDevMenuSubsystem(FVTableHelper& Helper);
 	virtual ~UPanDevMenuSubsystem() override;
 
 	static UPanDevMenuSubsystem* Get(const UWorld* World);

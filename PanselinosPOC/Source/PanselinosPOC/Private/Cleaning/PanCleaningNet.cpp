@@ -470,6 +470,9 @@ bool APanCleaningNet::SubmitPurchase(const Pan::Contracts::TxRequest& Request)
 		Pan::Contracts::TxRequest R = Request;
 		R.Id = Pan::Contracts::CommandId{ Coop->LocalId, Coop->NextTx++ };
 		Coop->Host->SubmitLocalTx(R, CoopNowMs());
+		// Achat du joueur de l'hôte : l'outil débloqué doit passer dans ses outils tout de suite (un client
+		// l'apprend par OnLedgerRecord). Sans ça, la balayette achetée restait inutilisable (banc P).
+		if (Coop->Tools.IsValid()) { Coop->Tools->RefreshEconomy(); }
 		return true;
 	}
 	if (Coop->Client)
