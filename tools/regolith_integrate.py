@@ -131,6 +131,7 @@ def make_mpc():
         scalar("Regolith_ColorAccent", 0.0),
         scalar("Regolith_CleanDarken", 0.0),
         scalar("Regolith_CleanAlbedo", 0.30),  # fond nettoyé « blanc-gris » (6 décembre 2026)
+        scalar("Regolith_MicroShadow", 1.0),   # ombre du micro-relief (PR 17), 0 = coupée
         scalar("Regolith_ShadowFill", 0.02),
         scalar("PatchActive", 0.0),
         # v2 : réglables en jeu par -PanReg_<Nom>=valeur (APanGameMode).
@@ -176,7 +177,8 @@ def make_material(textures, mpc, clean_mask, clean_far, name="M_Regolith", pebbl
              "GrainNormal", "GrainPack", "ReliefNormal", "ReliefPack", "MareFactor", "ColorAccent",
              "CesiumColorWeight", "CleanMask", "CleanDarken", "ShadowFill", "SunIlluminance",
              "NormalStrength", "OppositionAmplitude", "LunarLambertWeight",
-             "CesiumReference", "AntiTiling", "LowFreqAlbedo", "MesoStrength", "DistanceScale", "CleanAlbedo"]
+             "CesiumReference", "AntiTiling", "LowFreqAlbedo", "MesoStrength", "DistanceScale", "CleanAlbedo",
+             "Horizon0", "Horizon1", "MicroShadow"]
     inputs = []
     for n in names:
         ci = unreal.CustomInput()
@@ -282,6 +284,10 @@ def make_material(textures, mpc, clean_mask, clean_far, name="M_Regolith", pebbl
     tex_object(textures["regolith_grain_pack"], "GrainPack")
     tex_object(textures["regolith_relief_normal"], "ReliefNormal")
     tex_object(textures["regolith_relief_pack"], "ReliefPack")
+    # Ombre du micro-relief (PR 17) : cartes d'horizon du grain (tools/grounddetail/bake_horizon.py).
+    tex_object(textures["regolith_grain_horizon0"], "Horizon0")
+    tex_object(textures["regolith_grain_horizon1"], "Horizon1")
+    connect(collection("Regolith_MicroShadow"), "", custom, "MicroShadow")
 
     def param(name, value, input_name=None):
         p = node(unreal.MaterialExpressionScalarParameter, -800)
@@ -442,7 +448,8 @@ def assign(material):
 def main():
     textures = {}
     for name, normal in [("regolith_grain_normal", True), ("regolith_grain_pack", False),
-                         ("regolith_relief_normal", True), ("regolith_relief_pack", False)]:
+                         ("regolith_relief_normal", True), ("regolith_relief_pack", False),
+                         ("regolith_grain_horizon0", False), ("regolith_grain_horizon1", False)]:
         textures[name] = import_texture(name, normal)
     log("textures importées")
     clean_mask = make_clean_mask_texture("T_CleanMask")

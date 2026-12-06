@@ -54,6 +54,8 @@ MaterialFloat3 CustomExpression0(FMaterialPixelParameters Parameters,
 	MaterialFloat NormalStrength, MaterialFloat OppositionAmplitude, MaterialFloat LunarLambertWeight,
 	MaterialFloat CesiumReference, MaterialFloat AntiTiling, MaterialFloat LowFreqAlbedo, MaterialFloat MesoStrength,
 	MaterialFloat DistanceScale, MaterialFloat CleanAlbedo,
+	Texture2D Horizon0, SamplerState Horizon0Sampler, Texture2D Horizon1, SamplerState Horizon1Sampler,
+	MaterialFloat MicroShadow,
 	inout MaterialFloat3 RegNormal, inout MaterialFloat RegRoughness, inout MaterialFloat RegSpecular, inout MaterialFloat3 RegEmissive)
 {{
 {body}
@@ -63,6 +65,8 @@ Texture2D Material_GrainNormal; SamplerState Material_GrainNormalSampler;
 Texture2D Material_GrainPack; SamplerState Material_GrainPackSampler;
 Texture2D Material_ReliefNormal; SamplerState Material_ReliefNormalSampler;
 Texture2D Material_ReliefPack; SamplerState Material_ReliefPackSampler;
+Texture2D Material_Horizon0; SamplerState Material_Horizon0Sampler;
+Texture2D Material_Horizon1; SamplerState Material_Horizon1Sampler;
 
 cbuffer MaterialParams
 {{
@@ -100,6 +104,7 @@ FOut MainPS(float4 SvPosition : SV_Position, float3 WorldPosCm : TEXCOORD0, floa
 		Scalars0.x, Scalars0.y, Scalars0.z, Scalars0.w, Scalars1.x, Scalars1.y, SunIlluminanceLux,
 		Scalars1.z, Scalars1.w, Scalars2.x,
 		Scalars2.y, Scalars3.x, Scalars3.y, Scalars3.z, Scalars3.w, Scalars4,
+		Material_Horizon0, Material_Horizon0Sampler, Material_Horizon1, Material_Horizon1Sampler, 1.0,
 		N, R, S, E);
 	FOut O;
 	O.BaseColor = float4(C, R);
@@ -128,11 +133,11 @@ def main():
     dxc = find_tool("dxc.exe")
     if dxc:
         runs.append(("dxc SM6.6 HLSL2021", [dxc, "-nologo", "-T", "ps_6_6", "-E", "MainPS", "-HV", "2021",
-                                              "-WX", "-I", SHADERS, path, "-Fo", os.path.join(tmp, "a.dxil")]))
+                                              "-WX", "-D", "PAN_SHADER_HARNESS", "-I", SHADERS, path, "-Fo", os.path.join(tmp, "a.dxil")]))
     fxc = find_tool("fxc.exe")
     if fxc:
         runs.append(("fxc SM5.0", [fxc, "/nologo", "/T", "ps_5_0", "/E", "MainPS", "/O3",
-                                   "/I", SHADERS, path, "/Fo", os.path.join(tmp, "a.dxbc")]))
+                                   "/D", "PAN_SHADER_HARNESS", "/I", SHADERS, path, "/Fo", os.path.join(tmp, "a.dxbc")]))
     if not runs:
         print("Aucun compilateur HLSL trouvé (Windows Kits 10).")
         return 2

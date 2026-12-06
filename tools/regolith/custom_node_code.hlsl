@@ -12,6 +12,7 @@ P.CesiumReference = CesiumReference;
 P.CleanMask = CleanMask;
 P.CleanDarken = CleanDarken;
 P.CleanAlbedo = CleanAlbedo;
+P.MicroShadow = MicroShadow;
 P.ShadowFill = ShadowFill;
 P.SunIlluminance = SunIlluminance;
 P.NormalStrength = NormalStrength;
@@ -29,6 +30,7 @@ float3 EmissiveOut = 0;
 RegolithEvaluate(UvwGrain, UvwRelief, UvwMacro, UvwMeso, UvwTile, GeoNormal, CameraVec, SunDir, PixelDist, CesiumColor,
 	GrainNormal, GrainNormalSampler, GrainPack, GrainPackSampler,
 	ReliefNormal, ReliefNormalSampler, ReliefPack, ReliefPackSampler,
+	Horizon0, Horizon0Sampler, Horizon1, Horizon1Sampler,
 	P, BaseColorOut, NormalOut, RoughnessOut, SpecularOut, EmissiveOut);
 RegNormal = NormalOut;
 RegRoughness = RoughnessOut;

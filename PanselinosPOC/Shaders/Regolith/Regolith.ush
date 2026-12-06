@@ -42,6 +42,13 @@
 #ifndef PANSELINOS_REGOLITH_USH
 #define PANSELINOS_REGOLITH_USH
 
+
+// Ombre du micro-relief (PR 17). Hors moteur (tools/regolith/check_shader.py), chemin relatif au dossier Shaders.
+#ifdef PAN_SHADER_HARNESS
+#include "GroundDetail/MicroShadow.ush"
+#else
+#include "/Project/GroundDetail/MicroShadow.ush"
+#endif
 // ---------------------------------------------------------------------------
 // Paramètres
 // ---------------------------------------------------------------------------
@@ -84,6 +91,7 @@ struct FRegolithParams
 	// Propre / sale. CleanMask : 0 = sale (poussière intacte), 1 = nettoyé.
 	float CleanMask;
 	float CleanDarken;          // fraction d'albédo perdue sur le sol nettoyé (0 depuis le 6 décembre 2026)
+	float MicroShadow;          // ombre portée du micro-relief du grain (0 = coupée, 1 = pleine ; PR 17)
 	float CleanAlbedo;          // albédo uniforme du fond nettoyé, « blanc-gris » (retour d'Adrien du 6 décembre 2026) ; 0 = ancien rendu
 	float CleanOppositionLoss;  // fraction de l'opposition perdue (la structure en « château de fées » est détruite)
 	float CleanRoughness;
@@ -131,6 +139,7 @@ FRegolithParams RegolithDefaultParams()
 	P.CleanMask = 0.0;
 	P.CleanDarken = 0.0;
 	P.CleanAlbedo = 0.30;
+	P.MicroShadow = 1.0;
 	P.CleanOppositionLoss = 0.8;
 	P.CleanRoughness = 1.0;    // POC : rugosité inchangée, sinon face au soleil le sol nettoyé brille autant qu'il s'assombrit (trace invisible)
 
@@ -407,6 +416,40 @@ FRegolithLayer RegolithSampleLayer(
 	return L;
 }
 
+// Ombre portée du micro-relief de la couche grain (lot « sol proche », chantier 3) : mêmes plans et
+// mêmes poids biplanaires que RegolithSampleLayer (le grain n'a pas d'anti-tuilage, Cells = 0).
+float RegolithGrainLit(Texture2D Horizon0, SamplerState Horizon0Sampler, Texture2D Horizon1, SamplerState Horizon1Sampler,
+	FRegolithLayerDesc Desc, float3 N, float Sharpness, float3 SunDir, float SunSinElev)
+{
+	const float3 An = abs(N);
+	const int Major = RegolithMajorAxis(An);
+	const int O1 = (Major == 0) ? 1 : 0;
+	const int O2 = (Major == 2) ? 1 : 2;
+	const int Median = (An[O1] >= An[O2]) ? O1 : O2;
+	float2 W = saturate((float2(An[Major], An[Median]) - 0.5773) / (1.0 - 0.5773));
+	W = pow(W, Sharpness);
+	W /= max(W.x + W.y, 1e-4);
+	W = (W.x + W.y < 0.5) ? float2(1, 0) : W;
+	float Lit = 0.0;
+	[unroll]
+	for (int K = 0; K < 2; ++K)
+	{
+		const int Axis = (K == 0) ? Major : Median;
+		const float Weight = (K == 0) ? W.x : W.y;
+		if (Weight > 0.01)
+		{
+			float3 AxisU, AxisV;
+			RegolithPlaneAxes(Axis, Desc.bSwap, AxisU, AxisV);
+			const float2 Uv = RegolithPlaneUv(Desc.Uvw, Axis, Desc.bSwap) + Desc.Offset;
+			const float2 UvDdx = RegolithPlaneUv(Desc.Ddx, Axis, Desc.bSwap);
+			const float2 UvDdy = RegolithPlaneUv(Desc.Ddy, Axis, Desc.bSwap);
+			const float2 SunUv = MicroShadowSunUv(SunDir, AxisU, AxisV, float2x2(1, 0, 0, 1));
+			Lit += Weight * MicroShadowLit(Horizon0, Horizon0Sampler, Horizon1, Horizon1Sampler, Uv, UvDdx, UvDdy, SunUv, SunSinElev, 0.02);
+		}
+	}
+	return Lit / max(W.x + (W.y > 0.01 ? W.y : 0.0), 1e-4);
+}
+
 // Bruit d'albédo basse fréquence (3 octaves : cellules de 16 m, 128 m, 1 km), centré sur 0.
 float RegolithLowFreqPlane(float2 TileUv)
 {
@@ -503,6 +546,8 @@ void RegolithEvaluate(
 	Texture2D GrainPack, SamplerState GrainPackSampler,
 	Texture2D ReliefNormal, SamplerState ReliefNormalSampler,
 	Texture2D ReliefPack, SamplerState ReliefPackSampler,
+	Texture2D Horizon0, SamplerState Horizon0Sampler,
+	Texture2D Horizon1, SamplerState Horizon1Sampler,
 	FRegolithParams P,
 	out float3 OutBaseColor, out float3 OutNormal, out float OutRoughness, out float OutSpecular, out float3 OutEmissive)
 {
@@ -635,7 +680,16 @@ void RegolithEvaluate(
 		Photometric = RegolithPhotometricFactor(N, normalize(CameraVector), SunDirection * rsqrt(SunLen2), Clean, P);
 	}
 
-	OutBaseColor = saturate(Albedo * Photometric);
+	// Ombre du micro-relief (PR 17) : sur la part directe seulement (pas sur l'émissif de débouchage),
+	// dans la portée de la couche grain (~12 m). P.MicroShadow = 0 la coupe (comparaison).
+	float GrainLit = 1.0;
+	[branch]
+	if (WGrain > 0.001 && P.MicroShadow > 0.0 && SunLen2 > 0.25)
+	{
+		const float3 L = SunDirection * rsqrt(SunLen2);
+		GrainLit = lerp(1.0, RegolithGrainLit(Horizon0, Horizon0Sampler, Horizon1, Horizon1Sampler, Grain, N0, Sharp, L, dot(L, N0)), WGrain * P.MicroShadow);
+	}
+	OutBaseColor = saturate(Albedo * Photometric) * GrainLit;
 	OutNormal = N;
 	OutRoughness = lerp(P.Roughness, P.CleanRoughness, Clean);
 	OutSpecular = P.Specular;

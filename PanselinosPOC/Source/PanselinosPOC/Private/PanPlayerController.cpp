@@ -50,7 +50,11 @@ void APanPlayerController::TickSlice()
 		return;
 	}
 	const uint32 LocalId = PlayerState ? uint32(PlayerState->GetPlayerId()) : 1u;
-	if (!bSliceWired && GetPawn())
+	// Site patrimonial pas encore prêt (client qui arrive dans VS_Ere0) : on attend son catalogue. Sans
+	// cette garde, le client plantait sur GetSites (banc V du 6 décembre, deux clients sur trois).
+	bool bHeritageReady = true;
+	for (TActorIterator<APanHeritageSiteActor> It(GetWorld()); It; ++It) { bHeritageReady = It->HasCatalog(); break; }
+	if (!bSliceWired && GetPawn() && bHeritageReady)
 	{
 		bSliceWired = true;
 		Pan::Contracts::GameEventBus& Bus = Era0->GetBus();

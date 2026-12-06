@@ -61,6 +61,8 @@ public:
 
 	/** Catalogue chargé au démarrage (positions sourcées, zones, textes par clé). */
 	const Pan::Heritage::HeritageCatalog& GetCatalog() const { return *Catalog; }
+	/** Faux tant que BeginPlay n'a pas chargé le catalogue (client qui arrive : l'acteur peut tiquer après le contrôleur). */
+	bool HasCatalog() const { return Catalog != nullptr; }
 
 	/** Branche le bus d'événements (E0-12) : sans lui, aucun événement n'est émis. */
 	void SetEventSink(Pan::Contracts::IGameEventSink* InSink);
