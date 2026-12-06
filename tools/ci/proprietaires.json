@@ -82,6 +82,18 @@
       "branches": ["claude/project-thread-eh28he"],
       "modules": ["DevMenu"],
       "dossiers": ["tools/devmenu/"]
+    },
+    "E0-14": {
+      "nom": "Nettoyage satisfaisant (ressenti du nettoyage, Proposition)",
+      "branches": ["claude/project-thread-xdbzqp"],
+      "modules": ["CleanFeel"],
+      "dossiers": ["PanselinosPOC/Shaders/CleanFeel/", "tools/cleanfeel/"]
+    },
+    "E0-15": {
+      "nom": "Sol proche (Proposition)",
+      "branches": ["claude/project-thread-lj1mw3"],
+      "modules": ["GroundDetail"],
+      "dossiers": ["PanselinosPOC/Shaders/GroundDetail/", "tools/grounddetail/"]
     }
   }
 }

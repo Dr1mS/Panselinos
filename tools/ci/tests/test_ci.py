@@ -63,7 +63,7 @@ class TestCarte(unittest.TestCase):
 
     def test_carte_du_depot_valide(self):
         self.assertEqual(self.carte.erreurs(), [])
-        self.assertEqual(len(self.carte.lots), 13)  # E0-0 à E0-11 et E0-13 (menu de test) ; E0-12 est le fil POC
+        self.assertEqual(len(self.carte.lots), 15)  # E0-0 à E0-11 et E0-13 à E0-15 ; E0-12 est le fil POC
 
     def test_proprietaires(self):
         c = self.carte
@@ -77,6 +77,11 @@ class TestCarte(unittest.TestCase):
         self.assertEqual(c.proprietaire("tools/CMakeLists.txt"), "E0-11")
         self.assertEqual(c.proprietaire(M + "/Private/Coop/PanCoop.cpp"), "E0-10")
         self.assertEqual(c.proprietaire("tools/coop/CMakeLists.txt"), "E0-10")
+        self.assertEqual(c.proprietaire(M + "/Public/DevMenu/PanDevMenu.h"), "E0-13")
+        self.assertEqual(c.proprietaire("PanselinosPOC/Shaders/CleanFeel/CleanFeel.ush"), "E0-14")
+        self.assertEqual(c.proprietaire(M + "/Private/GroundDetail/PanGroundDetail.cpp"), "E0-15")
+        self.assertEqual(c.proprietaire("PanselinosPOC/Shaders/GroundDetail/GroundDetail.ush"), "E0-15")
+        self.assertEqual(c.proprietaire("PanselinosPOC/Shaders/Regolith/Regolith.ush"), cp.POC)
         self.assertEqual(c.proprietaire(".github/workflows/ci.yml"), "E0-11")
         self.assertEqual(c.proprietaire("tools/ui_integrate.py"), "E0-7")
         self.assertEqual(c.proprietaire("tools/ui_integrate.pyc"), cp.POC)  # un fichier n'est pas un préfixe
@@ -95,6 +100,9 @@ class TestCarte(unittest.TestCase):
         self.assertEqual(c.lot_de_branche("claude/project-thread-krksq5"), "E0-0")
         self.assertEqual(c.lot_de_branche("claude/project-thread-2fdd6o"), "E0-3")
         self.assertEqual(c.lot_de_branche("claude/project-thread-gu3nd2"), "E0-10")
+        self.assertEqual(c.lot_de_branche("claude/project-thread-eh28he"), "E0-13")
+        self.assertEqual(c.lot_de_branche("claude/project-thread-xdbzqp"), "E0-14")
+        self.assertEqual(c.lot_de_branche("claude/project-thread-lj1mw3"), "E0-15")
         self.assertEqual(c.lot_de_branche("main"), cp.POC)
         self.assertEqual(c.lot_de_branche("integ/e0-vague1"), cp.POC)
         self.assertEqual(c.lot_de_branche("lot/regolithe"), None)
