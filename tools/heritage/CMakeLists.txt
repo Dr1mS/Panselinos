@@ -69,6 +69,9 @@ find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND)
   add_test(NAME donnees_patrimoine
     COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/make_heritage_data.py --check)
+  # Sites des rovers lunaires (rovers.json) : validés avec apollo11.json, pas compilés.
+  add_test(NAME donnees_rovers
+    COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/make_heritage_data.py --valider-tout)
   add_test(NAME manifeste_modeles
     COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/check_manifest.py)
 endif()

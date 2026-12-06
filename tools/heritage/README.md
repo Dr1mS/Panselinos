@@ -85,3 +85,7 @@ Après une modification de `apollo11.json` : `python -I tools/heritage/make_heri
 - **E0-10** : transporter `ScanRequest` du client à l'hôte et l'issue en retour.
 - **E0-11** : ajouter `tools/heritage/` au CMake racine et les dossiers du lot à `tools/ci/proprietaires.json`.
 - **Fil POC** : voir [INTEGRATION.md](INTEGRATION.md).
+
+## Sites des rovers lunaires (Proposition du 2026-12-06)
+
+`PanselinosPOC/Data/Heritage/rovers.json` prépare 13 autres sites (Lunokhod 1 et 2, LRV d'Apollo 15, 16 et 17, Yutu, Yutu-2, Pragyan, LEV-1 et LEV-2, Jinchan, et leurs atterrisseurs), au même format. Ils sont validés par `make_heritage_data.py --valider-tout` (test `donnees_rovers`) mais **pas compilés** : le `.inl` et les empreintes ci-dessus ne changent pas. Fiches : [ROVERS.md](ROVERS.md). Notice pour le fil POC : [INTEGRATION_ROVERS.md](INTEGRATION_ROVERS.md).

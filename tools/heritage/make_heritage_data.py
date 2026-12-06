@@ -1,8 +1,16 @@
 """Génère Private/Heritage/PanHeritageData.inl depuis PanselinosPOC/Data/Heritage/apollo11.json (lot E0-8).
 
 Usage (Python 3.8+, bibliothèque standard seulement) :
-  python -I tools/heritage/make_heritage_data.py           # vérifie puis écrit le .inl
-  python -I tools/heritage/make_heritage_data.py --check   # échoue si le .inl n'est pas à jour
+  python -I tools/heritage/make_heritage_data.py                # vérifie puis écrit le .inl
+  python -I tools/heritage/make_heritage_data.py --check        # échoue si le .inl n'est pas à jour
+  python -I tools/heritage/make_heritage_data.py --valider-tout # vérifie aussi les sites non compilés
+                                                                # (rovers.json), sans rien écrire
+
+Le .inl ne compile que apollo11.json (slice de l'ère 0). Les fichiers de SUPPLEMENTS (sites des
+rovers lunaires, Proposition du 2026-12-06) sont validés par --valider-tout avec les mêmes règles,
+plus : aucune collision de clé ni de KeyToId entre fichiers, une même source a la même URL partout,
+chaque objet tient dans le balisage de son site, textes visiere.<site> et patrimoine.<site>.centre,
+statut vérifié daté, et traces bien formées (voir check_supplement).
 
 Vérifications (le script échoue au premier problème, avec un message en français) :
 - clés en minuscules [a-z0-9_], uniques, sans collision de KeyToId (FNV-1a 32 bits, règle 5 des contrats) ;
@@ -27,6 +35,12 @@ ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 DATA = os.path.join(ROOT, "PanselinosPOC", "Data", "Heritage", "apollo11.json")
 TEXTS = os.path.join(ROOT, "PanselinosPOC", "Data", "Heritage", "textes_fr.json")
 OUT = os.path.join(ROOT, "PanselinosPOC", "Source", "PanselinosPOC", "Private", "Heritage", "PanHeritageData.inl")
+# Sites validés mais pas compilés dans le jeu (le fil POC choisit quand les compiler).
+SUPPLEMENTS = [
+    (os.path.join(ROOT, "PanselinosPOC", "Data", "Heritage", "rovers.json"),
+     os.path.join(ROOT, "PanselinosPOC", "Data", "Heritage", "textes_rovers_fr.json")),
+]
+MOON_RADIUS_M = 1737400.0
 
 # Repère photogrammétrique de l'ALSJ (patins du LM) : origine au patin nord, X vers l'ouest,
 # Y vers le sud. Le centre du LM est à 4,7 m au sud du patin nord (diagonale de 9,4 m entre patins).
@@ -85,7 +99,7 @@ def check_key(key, where, seen_ids):
     return kid
 
 
-def build(data, texts):
+def build(data, texts, seen_ids=None):
     need(data.get("format_version") == 1, "format_version attendu : 1")
     need(data.get("contracts_version") == 1, "contracts_version attendu : 1 (contrats E0-0 v1)")
     text_keys = set(texts.get("textes", {}).keys())
@@ -98,7 +112,8 @@ def build(data, texts):
         need(s.get("citation") and s.get("url") and s.get("consulted"), "source %s incomplète" % s["id"])
         source_ids.append(s["id"])
 
-    seen_ids = {}
+    if seen_ids is None:
+        seen_ids = {}
     sites = data["sites"]
     site_keys = []
     zones = []
@@ -157,6 +172,107 @@ def build(data, texts):
         need(center and center[0]["site"] == site["key"], "site %s : center_object doit être un objet du site" % site["key"])
 
     return sources, sites, zones, objects
+
+
+def local_east_north(data, key, memo=None):
+    """Position d'un objet en m (est, nord) dans le plan tangent du centre de son site.
+    Approximation sphérique : sert seulement à contrôler les données (le C++ fait foi)."""
+    objs = {o["key"]: o for o in data["objects"]}
+    o = objs[key]
+    site = [s for s in data["sites"] if s["key"] == o["site"]][0]
+
+    def latlon(k):
+        x = objs[k]["position"]
+        if "lat_lon" in x:
+            return x["lat_lon"]["lat_deg"], x["lat_lon"]["lon_deg"]
+        f = x["offset"]
+        la, lo = latlon(f["from"])
+        la2 = la + math.degrees(f["north_m"] / MOON_RADIUS_M)
+        lo2 = lo + math.degrees(f["east_m"] / (MOON_RADIUS_M * math.cos(math.radians(la))))
+        return la2, lo2
+
+    la0, lo0 = latlon(site["center_object"])
+    la, lo = latlon(key)
+    dlon = (lo - lo0 + 540.0) % 360.0 - 180.0
+    east = math.radians(dlon) * MOON_RADIUS_M * math.cos(math.radians((la + la0) / 2.0))
+    north = math.radians(la - la0) * MOON_RADIUS_M
+    return east, north
+
+
+def check_supplement(data, texts, name):
+    """Règles propres aux fichiers de SUPPLEMENTS (sites hors slice, champs en plus du format v1)."""
+    text_keys = set(texts.get("textes", {}).keys())
+    source_ids = {s["id"] for s in data["sources"]}
+    objs = {o["key"]: o for o in data["objects"]}
+    for o in data["objects"]:
+        need("patins_lm" not in o["position"], "%s, objet %s : patins_lm est propre à Apollo 11" % (name, o["key"]))
+        if "lat_lon" in o["position"]:
+            p = o["position"]["lat_lon"]
+            need(-90.0 <= p["lat_deg"] <= 90.0 and -180.0 <= p["lon_deg"] <= 180.0,
+                 "%s, objet %s : latitude dans [-90, 90], longitude dans [-180, 180]" % (name, o["key"]))
+    for s in data["sites"]:
+        k = s["key"]
+        for t in ("visiere.%s" % k, "patrimoine.%s.centre" % k):
+            need(t in text_keys, "%s, site %s : texte manquant pour %s" % (name, k, t))
+        st = s.get("statut")
+        need(isinstance(st, dict) and st.get("etat") and isinstance(st.get("actif"), bool),
+             "%s, site %s : statut (etat, actif) obligatoire" % (name, k))
+        need(re.match(r"^\d{4}-\d{2}-\d{2}$", st.get("verifie_le", "")), "%s, site %s : statut.verifie_le AAAA-MM-JJ" % (name, k))
+        for sid in st.get("sources", []):
+            need(sid in source_ids, "%s, site %s : source de statut inconnue %s" % (name, k, sid))
+        need(s.get("mission", {}).get("nom") and s.get("jalon_gdd"), "%s, site %s : mission.nom et jalon_gdd obligatoires" % (name, k))
+        radius = s["zones"][0]["radius_m"]
+        need(s["quiet_radius_m"] >= radius and s["scan_range_m"] >= radius,
+             "%s, site %s : rayon calme et portée de scan au moins égaux au balisage" % (name, k))
+        for o in data["objects"]:
+            if o["site"] != k:
+                continue
+            e, n = local_east_north(data, o["key"])
+            d = math.hypot(e, n) + o["footprint_radius_m"]
+            # Chaque objet, emprise comprise, tient dans le balisage (un rover isolé loin de son
+            # atterrisseur, comme Lunokhod 1 ou Yutu-2, est le centre de son propre site).
+            need(d <= radius + 1e-6,
+                 "%s, objet %s : à %.1f m du centre du site %s, hors du balisage de %.0f m" % (name, o["key"], d, k, radius))
+    for t in data.get("traces", []):
+        tk = t.get("key", "?")
+        need(isinstance(tk, str) and KEY_RE.match(tk), "%s : trace sans clé valide" % name)
+        need(t.get("site") in {s["key"] for s in data["sites"]}, "%s, trace %s : site inconnu" % (name, tk))
+        need(t.get("engin") in objs, "%s, trace %s : engin inconnu" % (name, tk))
+        need(t.get("longueur_m", 0) > 0 and t.get("longueur_source") in source_ids, "%s, trace %s : longueur et source" % (name, tk))
+        need(t.get("voie_m", 0) > 0, "%s, trace %s : voie_m positive" % (name, tk))
+        need(len(t.get("ancres", [])) >= 2 and all(a.get("objet") in objs for a in t["ancres"]),
+             "%s, trace %s : au moins deux ancres sur des objets connus" % (name, tk))
+        need(isinstance(t.get("numerisee"), bool), "%s, trace %s : numerisee vrai ou faux" % (name, tk))
+        if t["numerisee"]:
+            pts = t.get("points", [])
+            need(len(pts) >= 2 and all(-90 <= p["lat_deg"] <= 90 and -180 <= p["lon_deg"] <= 180 for p in pts),
+                 "%s, trace %s : numérisée, il faut au moins deux points lat_lon" % (name, tk))
+        else:
+            need(t.get("a_numeriser"), "%s, trace %s : dire où trouver le tracé (a_numeriser)" % (name, tk))
+        for sid in t.get("sources", []):
+            need(sid in source_ids, "%s, trace %s : source inconnue %s" % (name, tk, sid))
+
+
+def validate_all():
+    """Valide apollo11.json et chaque fichier de SUPPLEMENTS ensemble. Retourne un résumé."""
+    seen_ids = {}
+    urls = {}
+    summary = []
+    for i, (dpath, tpath) in enumerate([(DATA, TEXTS)] + SUPPLEMENTS):
+        name = os.path.basename(dpath)
+        data, texts = load(dpath), load(tpath)
+        try:
+            build(data, texts, seen_ids)
+        except DataError as e:
+            raise DataError("%s : %s" % (name, e))
+        for s in data["sources"]:
+            prev = urls.get(s["id"])
+            need(prev is None or prev == s["url"], "%s : la source %s n'a pas la même URL que dans un autre fichier" % (name, s["id"]))
+            urls[s["id"]] = s["url"]
+        if i > 0:
+            check_supplement(data, texts, name)
+        summary.append("%s : %d sites, %d objets, %d traces" % (name, len(data["sites"]), len(data["objects"]), len(data.get("traces", []))))
+    return summary
 
 
 def position_fields(o):
@@ -232,6 +348,16 @@ def render(sources, sites, zones, objects):
 
 def main(argv):
     check = "--check" in argv
+    if "--valider-tout" in argv:
+        try:
+            summary = validate_all()
+        except (DataError, KeyError, TypeError, ValueError) as e:
+            print("ÉCHEC données patrimoniales : %s" % e)
+            return 1
+        print("OK : toutes les données patrimoniales sont valides (le .inl ne compile que apollo11.json)")
+        for line in summary:
+            print("  " + line)
+        return 0
     try:
         sources, sites, zones, objects = build(load(DATA), load(TEXTS))
     except (DataError, KeyError, TypeError, ValueError) as e:

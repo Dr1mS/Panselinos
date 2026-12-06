@@ -1,0 +1,305 @@
+{
+  "_": "PROPOSITION pour le lot E0-6 (P.É.N.É.L.O.P.E.), à recopier dans PanselinosPOC/Data/Narrative/ s'il l'accepte : ce dossier appartient à E0-6. Même forme que ere0.json (pen_apollo11_approche, pen_site_base). Règles : l'humour vise l'entreprise, jamais les missions ni les équipages ; humour seulement à l'approche (300 m, ou 100 m au-delà du rayon calme quand il est plus grand), sobre au balisage (GDD §6 : aucun gag à moins de 50 m). texte_dit (version à prononcer) à écrire par E0-6/E0-9.",
+  "repliques": [
+    {
+      "cle": "pen_apollo15_approche",
+      "statut": "proposition",
+      "ton": "humour",
+      "priorite": "commentaire",
+      "une_fois": true,
+      "duree_file_s": 120,
+      "quand": [
+        {
+          "approche_site": "hadley_apollo15",
+          "rayon_m": 305
+        }
+      ],
+      "texte": "Véhicule historique détecté. Il n'est pas à vendre, pas à louer, et la direction me prie de préciser qu'il n'est pas « en libre-service »."
+    },
+    {
+      "cle": "pen_site_hadley",
+      "statut": "proposition",
+      "ton": "sobre",
+      "priorite": "aide",
+      "une_fois": true,
+      "quand": [
+        {
+          "evenement": "site_proche",
+          "ref": "hadley_apollo15",
+          "qui": "moi"
+        }
+      ],
+      "texte": "Vous entrez à Hadley. Ici, en 1971, David Scott et James Irwin ont conduit le premier véhicule sur la Lune. Il est garé à l'est du module. Les outils se coupent dans le balisage."
+    },
+    {
+      "cle": "pen_site_descartes",
+      "statut": "proposition",
+      "ton": "sobre",
+      "priorite": "aide",
+      "une_fois": true,
+      "quand": [
+        {
+          "evenement": "site_proche",
+          "ref": "descartes_apollo16",
+          "qui": "moi"
+        }
+      ],
+      "texte": "Vous entrez à Descartes. Ici, en 1972, John Young et Charles Duke ont exploré les hauts plateaux avec le deuxième véhicule lunaire. Les outils se coupent dans le balisage."
+    },
+    {
+      "cle": "pen_apollo17_approche",
+      "statut": "proposition",
+      "ton": "humour",
+      "priorite": "commentaire",
+      "une_fois": true,
+      "duree_file_s": 120,
+      "quand": [
+        {
+          "approche_site": "taurus_littrow_apollo17",
+          "rayon_m": 375
+        }
+      ],
+      "texte": "Site d'Apollo 17. Le balisage fait 225 mètres. Le service juridique en voulait 300, le service productivité 3. Ils ont coupé la poire en deux, en défaveur de la productivité."
+    },
+    {
+      "cle": "pen_site_taurus_littrow",
+      "statut": "proposition",
+      "ton": "sobre",
+      "priorite": "aide",
+      "une_fois": true,
+      "quand": [
+        {
+          "evenement": "site_proche",
+          "ref": "taurus_littrow_apollo17",
+          "qui": "moi"
+        }
+      ],
+      "texte": "Vous entrez à Taurus-Littrow. Ici, en décembre 1972, Eugene Cernan et Harrison Schmitt ont laissé les dernières traces humaines sur la Lune. Les outils se coupent à 225 mètres du module."
+    },
+    {
+      "cle": "pen_lunokhod1_approche",
+      "statut": "proposition",
+      "ton": "humour",
+      "priorite": "commentaire",
+      "une_fois": true,
+      "duree_file_s": 120,
+      "quand": [
+        {
+          "approche_site": "lunokhod1",
+          "rayon_m": 300
+        }
+      ],
+      "texte": "Robot de 1970 détecté. Onze mois de service, dix kilomètres, aucune pause. Le service RH l'a ajouté au tableau des modèles à suivre. Hors concours."
+    },
+    {
+      "cle": "pen_site_luna17",
+      "statut": "proposition",
+      "ton": "sobre",
+      "priorite": "aide",
+      "une_fois": true,
+      "quand": [
+        {
+          "evenement": "site_proche",
+          "ref": "luna17",
+          "qui": "moi"
+        }
+      ],
+      "texte": "Vous entrez au site de Luna 17. Les deux rampes d'où Lunokhod 1 est descendu en 1970 sont toujours déployées. Les outils se coupent dans le balisage."
+    },
+    {
+      "cle": "pen_site_lunokhod1",
+      "statut": "proposition",
+      "ton": "sobre",
+      "priorite": "aide",
+      "une_fois": true,
+      "quand": [
+        {
+          "evenement": "site_proche",
+          "ref": "lunokhod1",
+          "qui": "moi"
+        }
+      ],
+      "texte": "Lunokhod 1, premier robot à rouler sur la Lune, est arrêté ici depuis 1971. Son réflecteur répond encore aux tirs laser venus de la Terre. Les outils se coupent dans le balisage."
+    },
+    {
+      "cle": "pen_site_luna21",
+      "statut": "proposition",
+      "ton": "sobre",
+      "priorite": "aide",
+      "une_fois": true,
+      "quand": [
+        {
+          "evenement": "site_proche",
+          "ref": "luna21",
+          "qui": "moi"
+        }
+      ],
+      "texte": "Vous entrez au site de Luna 21, dans le cratère Le Monnier. Lunokhod 2 est parti d'ici en janvier 1973. Les outils se coupent dans le balisage."
+    },
+    {
+      "cle": "pen_lunokhod2_approche",
+      "statut": "proposition",
+      "ton": "humour",
+      "priorite": "commentaire",
+      "une_fois": true,
+      "duree_file_s": 120,
+      "quand": [
+        {
+          "approche_site": "lunokhod2",
+          "rayon_m": 300
+        }
+      ],
+      "texte": "Lunokhod 2 : 39 kilomètres en quatre mois. La direction a calculé qu'à ce rythme vous auriez nettoyé… Non. La direction a renoncé à calculer."
+    },
+    {
+      "cle": "pen_site_lunokhod2",
+      "statut": "proposition",
+      "ton": "sobre",
+      "priorite": "aide",
+      "une_fois": true,
+      "quand": [
+        {
+          "evenement": "site_proche",
+          "ref": "lunokhod2",
+          "qui": "moi"
+        }
+      ],
+      "texte": "Lunokhod 2 est arrêté ici depuis mai 1973, à quinze kilomètres de son atterrisseur. Son atterrisseur est à quinze kilomètres à l'ouest-nord-ouest. Les outils se coupent dans le balisage."
+    },
+    {
+      "cle": "pen_site_change3",
+      "statut": "proposition",
+      "ton": "sobre",
+      "priorite": "aide",
+      "une_fois": true,
+      "quand": [
+        {
+          "evenement": "site_proche",
+          "ref": "change3",
+          "qui": "moi"
+        }
+      ],
+      "texte": "Vous entrez au site de Chang'e 3. L'atterrisseur fonctionne encore : merci de ne pas lui faire d'ombre. Le rover Yutu est arrêté à vingt mètres au sud. Les outils se coupent dans le balisage."
+    },
+    {
+      "cle": "pen_change4_approche",
+      "statut": "proposition",
+      "ton": "humour",
+      "priorite": "commentaire",
+      "une_fois": true,
+      "duree_file_s": 120,
+      "quand": [
+        {
+          "approche_site": "change4",
+          "rayon_m": 300
+        }
+      ],
+      "texte": "Face cachée : plus de Terre dans le ciel, donc plus de supérieur hiérarchique en visuel. Je reste disponible, par relais, pour combler ce vide."
+    },
+    {
+      "cle": "pen_site_change4",
+      "statut": "proposition",
+      "ton": "sobre",
+      "priorite": "aide",
+      "une_fois": true,
+      "quand": [
+        {
+          "evenement": "site_proche",
+          "ref": "change4",
+          "qui": "moi"
+        }
+      ],
+      "texte": "Vous entrez au site de Chang'e 4, le premier sur la face cachée. L'atterrisseur parle à la Terre par un satellite relais. Les outils se coupent dans le balisage."
+    },
+    {
+      "cle": "pen_site_yutu2",
+      "statut": "proposition",
+      "ton": "sobre",
+      "priorite": "aide",
+      "une_fois": true,
+      "quand": [
+        {
+          "evenement": "site_proche",
+          "ref": "yutu2",
+          "qui": "moi"
+        }
+      ],
+      "texte": "Yutu-2 est ici. C'est le rover lunaire qui a fonctionné le plus longtemps, et il n'a jamais été déclaré hors service. Ne le dérangez pas. Les outils se coupent dans le balisage."
+    },
+    {
+      "cle": "pen_shiv_shakti_approche",
+      "statut": "proposition",
+      "ton": "humour",
+      "priorite": "commentaire",
+      "une_fois": true,
+      "duree_file_s": 120,
+      "quand": [
+        {
+          "approche_site": "shiv_shakti",
+          "rayon_m": 300
+        }
+      ],
+      "texte": "Pôle Sud. Le Soleil rase l'horizon, les ombres font cent mètres. La direction rappelle que l'ombre n'est pas une excuse pour un rendement faible."
+    },
+    {
+      "cle": "pen_site_shiv_shakti",
+      "statut": "proposition",
+      "ton": "sobre",
+      "priorite": "aide",
+      "une_fois": true,
+      "quand": [
+        {
+          "evenement": "site_proche",
+          "ref": "shiv_shakti",
+          "qui": "moi"
+        }
+      ],
+      "texte": "Vous entrez au point Shiv Shakti. Vikram et le rover Pragyan dorment ici depuis septembre 2023. Les outils se coupent dans le balisage."
+    },
+    {
+      "cle": "pen_slim_approche",
+      "statut": "proposition",
+      "ton": "humour",
+      "priorite": "commentaire",
+      "une_fois": true,
+      "duree_file_s": 120,
+      "quand": [
+        {
+          "approche_site": "slim_shioli",
+          "rayon_m": 300
+        }
+      ],
+      "texte": "Atterrisseur de précision détecté : 55 mètres d'écart sur 380 000 kilomètres. Votre dernier passage de balai, à titre de comparaison, n'a pas été communiqué à la direction. Par bonté."
+    },
+    {
+      "cle": "pen_site_slim",
+      "statut": "proposition",
+      "ton": "sobre",
+      "priorite": "aide",
+      "une_fois": true,
+      "quand": [
+        {
+          "evenement": "site_proche",
+          "ref": "slim_shioli",
+          "qui": "moi"
+        }
+      ],
+      "texte": "Vous entrez au site de SLIM. La sonde repose sur le nez depuis janvier 2024, avec ses deux petits robots tout près. Les outils se coupent dans le balisage."
+    },
+    {
+      "cle": "pen_site_change6",
+      "statut": "proposition",
+      "ton": "sobre",
+      "priorite": "aide",
+      "une_fois": true,
+      "quand": [
+        {
+          "evenement": "site_proche",
+          "ref": "change6",
+          "qui": "moi"
+        }
+      ],
+      "texte": "Vous entrez au site de Chang'e 6. Les premiers échantillons de la face cachée sont partis d'ici en juin 2024. Les outils se coupent dans le balisage."
+    }
+  ]
+}
