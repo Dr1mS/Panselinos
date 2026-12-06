@@ -56,6 +56,12 @@ namespace
 		TEXT("pan.Nettoyage.Outil3D"), 1,
 		TEXT("1 = outil en 3D sous le curseur (brosse, balayette...), 0 = caché."),
 		ECVF_Default);
+
+	// Poussière soulevée plus visible (GDD §6, réglage du menu F7) : 0 = réel, 1 = le plus visible.
+	TAutoConsoleVariable<float> CVarDustVisibility(
+		TEXT("pan.Poussiere.Visibilite"), 0.f,
+		TEXT("Poussière soulevée plus visible : 0 = réel, 1 = le plus visible."),
+		ECVF_Default);
 }
 
 UPanCleanFeelSubsystem::UPanCleanFeelSubsystem() = default;
@@ -233,6 +239,7 @@ void UPanCleanFeelSubsystem::Tick(float DeltaTime)
 	In.DtS = DeltaTime;
 	const Pan::CleanFeel::ContactOutput O = ContactCalc->Update(In);
 	SweptTexels = DirtyTexels = 0;
+	if (Dust) Dust->Config.Visibility = FMath::Max(0.0, double(CVarDustVisibility.GetValueOnGameThread()));
 	const float DepthCm = FMath::Clamp(CVarDepthCm.GetValueOnGameThread(), 0.f, 10.f);
 	if (MoonParameters && DepthCm != SentDepthCm)
 	{

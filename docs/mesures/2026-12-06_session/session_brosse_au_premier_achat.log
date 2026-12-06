@@ -1,0 +1,53 @@
+[2026.12.06-17.58.27:202][942]LogPanNet: Display: Session (30 s) : brosse ; outil 1, réserve 4 / 40 g, nettoyé 0.045 m², 0 CA
+[2026.12.06-17.58.57:205][922]LogPanNet: Display: Session (60 s) : brosse ; outil 1, réserve 8 / 40 g, nettoyé 0.089 m², 0 CA
+[2026.12.06-17.59.27:205][876]LogPanNet: Display: Session (90 s) : brosse ; outil 1, réserve 13 / 40 g, nettoyé 0.131 m², 0 CA
+[2026.12.06-17.59.57:206][765]LogPanNet: Display: Session (120 s) : brosse ; outil 1, réserve 17 / 40 g, nettoyé 0.174 m², 0 CA
+[2026.12.06-18.00.27:209][631]LogPanNet: Display: Session (150 s) : brosse ; outil 1, réserve 21 / 40 g, nettoyé 0.216 m², 0 CA
+[2026.12.06-18.00.57:202][425]LogPanNet: Display: Session (180 s) : brosse ; outil 1, réserve 25 / 40 g, nettoyé 0.258 m², 0 CA
+[2026.12.06-18.01.27:207][235]LogPanNet: Display: Session (210 s) : brosse ; outil 1, réserve 29 / 40 g, nettoyé 0.300 m², 0 CA
+[2026.12.06-18.01.57:202][ 10]LogPanNet: Display: Session (240 s) : brosse ; outil 1, réserve 34 / 40 g, nettoyé 0.341 m², 0 CA
+[2026.12.06-18.02.27:206][790]LogPanNet: Display: Session (270 s) : brosse ; outil 1, réserve 38 / 40 g, nettoyé 0.383 m², 0 CA
+[2026.12.06-18.02.40:008][816]LogPanNet: Display: Session (283 s) : réserve pleine, au dépôt ; outil 1, réserve 40 / 40 g, nettoyé 0.400 m², 0 CA
+[2026.12.06-18.02.48:003][463]LogPanNet: Display: Session (291 s) : dépôt accepté ; outil 1, réserve 0 / 40 g, nettoyé 0.400 m², 0 CA
+[2026.12.06-18.02.50:004][382]LogPanNet: Display: Session (293 s) : après la vente ; outil 1, réserve 0 / 40 g, nettoyé 0.400 m², 4 CA
+[2026.12.06-18.02.57:213][657]LogPanNet: Display: Session (300 s) : brosse ; outil 1, réserve 0 / 40 g, nettoyé 0.402 m², 4 CA
+[2026.12.06-18.03.27:202][621]LogPanNet: Display: Session (330 s) : brosse ; outil 1, réserve 4 / 40 g, nettoyé 0.445 m², 4 CA
+[2026.12.06-18.03.57:207][531]LogPanNet: Display: Session (360 s) : brosse ; outil 1, réserve 8 / 40 g, nettoyé 0.487 m², 4 CA
+[2026.12.06-18.04.27:208][434]LogPanNet: Display: Session (390 s) : brosse ; outil 1, réserve 12 / 40 g, nettoyé 0.528 m², 4 CA
+[2026.12.06-18.04.57:206][266]LogPanNet: Display: Session (420 s) : brosse ; outil 1, réserve 16 / 40 g, nettoyé 0.569 m², 4 CA
+[2026.12.06-18.05.27:201][ 69]LogPanNet: Display: Session (450 s) : brosse ; outil 1, réserve 20 / 40 g, nettoyé 0.610 m², 4 CA
+[2026.12.06-18.05.57:202][816]LogPanNet: Display: Session (480 s) : brosse ; outil 1, réserve 25 / 40 g, nettoyé 0.651 m², 4 CA
+[2026.12.06-18.06.27:202][568]LogPanNet: Display: Session (510 s) : brosse ; outil 1, réserve 29 / 40 g, nettoyé 0.693 m², 4 CA
+[2026.12.06-18.06.57:200][292]LogPanNet: Display: Session (540 s) : brosse ; outil 1, réserve 33 / 40 g, nettoyé 0.735 m², 4 CA
+[2026.12.06-18.07.27:201][ 39]LogPanNet: Display: Session (570 s) : brosse ; outil 1, réserve 37 / 40 g, nettoyé 0.777 m², 4 CA
+[2026.12.06-18.07.44:105][657]LogPanNet: Display: Session (587 s) : réserve pleine, au dépôt ; outil 1, réserve 40 / 40 g, nettoyé 0.800 m², 4 CA
+[2026.12.06-18.07.52:102][307]LogPanNet: Display: Session (595 s) : dépôt accepté ; outil 1, réserve 0 / 40 g, nettoyé 0.800 m², 4 CA
+[2026.12.06-18.07.54:103][225]LogPanNet: Display: Session (597 s) : après la vente ; outil 1, réserve 0 / 40 g, nettoyé 0.800 m², 8 CA
+[2026.12.06-18.08.27:201][834]LogPanNet: Display: Session (630 s) : brosse ; outil 1, réserve 3 / 40 g, nettoyé 0.840 m², 8 CA
+[2026.12.06-18.08.57:206][665]LogPanNet: Display: Session (660 s) : brosse ; outil 1, réserve 8 / 40 g, nettoyé 0.883 m², 8 CA
+[2026.12.06-18.09.27:201][459]LogPanNet: Display: Session (690 s) : brosse ; outil 1, réserve 12 / 40 g, nettoyé 0.924 m², 8 CA
+[2026.12.06-18.09.57:204][137]LogPanNet: Display: Session (720 s) : brosse ; outil 1, réserve 16 / 40 g, nettoyé 0.966 m², 8 CA
+[2026.12.06-18.10.27:202][846]LogPanNet: Display: Session (750 s) : brosse ; outil 1, réserve 20 / 40 g, nettoyé 1.006 m², 8 CA
+[2026.12.06-18.10.57:200][343]LogPanNet: Display: Session (780 s) : brosse ; outil 1, réserve 24 / 40 g, nettoyé 1.047 m², 8 CA
+[2026.12.06-18.11.27:201][959]LogPanNet: Display: Session (810 s) : brosse ; outil 1, réserve 28 / 40 g, nettoyé 1.088 m², 8 CA
+[2026.12.06-18.11.57:203][581]LogPanNet: Display: Session (840 s) : brosse ; outil 1, réserve 32 / 40 g, nettoyé 1.128 m², 8 CA
+[2026.12.06-18.12.27:201][311]LogPanNet: Display: Session (870 s) : brosse ; outil 1, réserve 36 / 40 g, nettoyé 1.167 m², 8 CA
+[2026.12.06-18.12.52:210][261]LogPanNet: Display: Session (895 s) : réserve pleine, au dépôt ; outil 1, réserve 40 / 40 g, nettoyé 1.200 m², 8 CA
+[2026.12.06-18.13.00:207][930]LogPanNet: Display: Session (903 s) : dépôt accepté ; outil 1, réserve 0 / 40 g, nettoyé 1.200 m², 8 CA
+[2026.12.06-18.13.02:208][854]LogPanNet: Display: Session (905 s) : après la vente ; outil 1, réserve 0 / 40 g, nettoyé 1.200 m², 12 CA
+[2026.12.06-18.13.27:217][284]LogPanNet: Display: Session (930 s) : brosse ; outil 1, réserve 2 / 40 g, nettoyé 1.228 m², 12 CA
+[2026.12.06-18.13.57:201][973]LogPanNet: Display: Session (960 s) : brosse ; outil 1, réserve 7 / 40 g, nettoyé 1.271 m², 12 CA
+[2026.12.06-18.14.27:202][441]LogPanNet: Display: Session (990 s) : brosse ; outil 1, réserve 11 / 40 g, nettoyé 1.313 m², 12 CA
+[2026.12.06-18.14.57:200][190]LogPanNet: Display: Session (1020 s) : brosse ; outil 1, réserve 15 / 40 g, nettoyé 1.355 m², 12 CA
+[2026.12.06-18.15.27:218][947]LogPanNet: Display: Session (1050 s) : brosse ; outil 1, réserve 19 / 40 g, nettoyé 1.396 m², 12 CA
+[2026.12.06-18.15.57:205][664]LogPanNet: Display: Session (1080 s) : brosse ; outil 1, réserve 23 / 40 g, nettoyé 1.438 m², 12 CA
+[2026.12.06-18.16.27:202][349]LogPanNet: Display: Session (1110 s) : brosse ; outil 1, réserve 27 / 40 g, nettoyé 1.479 m², 12 CA
+[2026.12.06-18.16.57:202][867]LogPanNet: Display: Session (1140 s) : brosse ; outil 1, réserve 32 / 40 g, nettoyé 1.520 m², 12 CA
+[2026.12.06-18.17.27:202][358]LogPanNet: Display: Session (1170 s) : brosse ; outil 1, réserve 36 / 40 g, nettoyé 1.561 m², 12 CA
+[2026.12.06-18.17.55:800][546]LogPanNet: Display: Session (1199 s) : réserve pleine, au dépôt ; outil 1, réserve 40 / 40 g, nettoyé 1.600 m², 12 CA
+[2026.12.06-18.18.03:797][249]LogPanNet: Display: Session (1207 s) : dépôt accepté ; outil 1, réserve 0 / 40 g, nettoyé 1.600 m², 12 CA
+[2026.12.06-18.18.05:798][173]LogPanNet: Display: Session (1209 s) : après la vente ; outil 1, réserve 0 / 40 g, nettoyé 1.600 m², 16 CA
+[2026.12.06-18.18.06:800][627]LogPanNet: Display: Session (1210 s) : achat demandé ; outil 2, réserve 0 / 500 g, nettoyé 1.600 m², 16 CA
+[2026.12.06-18.18.08:800][367]LogPanNet: Display: Session (1212 s) : balayette équipée ; outil 2, réserve 0 / 500 g, nettoyé 1.600 m², 1 CA
+[2026.12.06-18.18.18:801][558]LogPanNet: Display: Session (1222 s) : fin, après 10 s de balayette ; outil 2, réserve 2 / 500 g, nettoyé 1.624 m², 1 CA
+[2026.12.06-18.18.20:608][961]LogPanNet: Display: Banc réseau terminé : session terminée sans plantage

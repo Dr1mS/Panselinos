@@ -106,8 +106,8 @@ private:
 	UPROPERTY(Transient) TObjectPtr<ACesiumGeoreference> Georeference;
 	UPROPERTY(Transient) TObjectPtr<AMoonRover> ParkedRover;
 
-	/** Multiplicateur du déplacement de la souris ; réglable par -PanMouse=<valeur>. */
-	double MouseScale = 15.0;
+	/** Multiplicateur du déplacement de la souris ; réglable par -PanMouse=<valeur> et dans le menu F7 (UPROPERTY trouvée par son nom). */
+	UPROPERTY() double MouseScale = 15.0;
 
 	EPanMode Mode = EPanMode::Flyer;
 	bool bAutoLanded = false;
