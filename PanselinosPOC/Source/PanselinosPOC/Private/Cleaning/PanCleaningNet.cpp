@@ -575,7 +575,9 @@ void APanCleaningNet::UpdateWindow(FMaskWindow& W, const FVector& PawnEcef, doub
 						}
 					}
 				}
-				const uint8 V = uint8(FMath::Min(255.0, Sum * InvSamples2 + 0.5));
+				// Affichage : couverture doublée (un texel de 4 cm à moitié brossé s'affiche plein), pour qu'une
+				// trace de brosse à dents (2 cm) se voie autant que le bord d'un balai.
+				const uint8 V = uint8(FMath::Min(255.0, 2.0 * Sum * InvSamples2 + 0.5));
 				if (V > Dst[I])
 				{
 					CleanTexels += Dst[I] == 0;
@@ -591,6 +593,17 @@ void APanCleaningNet::UpdateWindow(FMaskWindow& W, const FVector& PawnEcef, doub
 	{
 		Last = CleanTexels;
 		UE_LOG(LogPanClean, Display, TEXT("Fenêtre %s : %d tuiles, %d texels propres"), W.Prefix, int32(Tiles.size()), CleanTexels);
+	}
+
+	// Diagnostic : -PanCleanTestBlock blanchit un carré de 1 m à 3 m à l'est du centre de la fenêtre proche.
+	static const bool bTestBlock = FParse::Param(FCommandLine::Get(), TEXT("PanCleanTestBlock"));
+	if (bTestBlock && &W == &Near)
+	{
+		for (int32 J = 800 - 12; J < 800 + 13; ++J)
+		{
+			for (int32 I = 800 + 75 - 12; I < 800 + 75 + 13; ++I) { W.Data[J * W.Texels + I + 175] = 255; }
+			for (int32 I = 800 + 75 - 12; I < 800 + 75 + 13; ++I) { W.Data[J * W.Texels + I] = 255; }
+		}
 	}
 
 	// Diagnostic : -PanCleanDump écrit la fenêtre en PGM (Saved/Measurements/<Prefix>.pgm).

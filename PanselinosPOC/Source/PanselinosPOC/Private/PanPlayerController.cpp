@@ -252,6 +252,18 @@ void APanPlayerController::TickCleaning(float DeltaTime)
 	}
 	bCleaning = (IsInputKeyDown(EKeys::LeftMouseButton) || bBenchClean) && !Walker->IsWaitingForGround() && !bMatrixOpen;
 	if (bCleaning) { Tools->StartPrimary(); } else { Tools->StopPrimary(); }
+
+	// Tête de l'outil visible au sol (anneau de la largeur de l'outil) : le joueur voit où il brosse.
+	const FVector HeadU = Tools->GetHeadWorldLocation();
+	if (Georeference && !HeadU.Equals(Walker->GetActorLocation(), 1.0))
+	{
+		const int32 Index = FMath::Clamp(int32(Tools->GetEquippedTool()) - 1, 0, 3);
+		const double RadiusCm = FMath::Max(3.0, Pan::Contracts::kGddEra0Tools[Index].WidthMm / 20.0);
+		const FVector Up = FPanMoon::UpAt(Georeference, HeadU);
+		const FVector East = FPanMoon::EastAt(Georeference, HeadU);
+		DrawDebugCircle(GetWorld(), HeadU + Up * 1.0, RadiusCm, 32, bCleaning ? FColor(255, 210, 120) : FColor(160, 160, 160), false, -1.f, 0,
+			1.0f, FVector::CrossProduct(Up, East), East, false);
+	}
 	ToolIndex = FMath::Clamp(int32(Tools->GetEquippedTool()) - 1, 0, 3);
 	DustG = Tools->GetReserveG();
 }
