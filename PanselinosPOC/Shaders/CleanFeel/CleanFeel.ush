@@ -202,7 +202,10 @@ void CleanFeelSurface(CF_TEX Tex, float2 UV, float3 PosCm, float3 East, float3 N
 		if (Wn.y + Ws.y + We.y + Wo.y <= 0.0) return;
 	}
 
-	const float3 Up = normalize(cross(East, North));
+	// Unreal est en repère main gauche : East × North y pointe vers le bas. On oriente Up
+	// comme la normale du sol (le banc C++, main droite, garde le même résultat).
+	float3 Up = normalize(cross(East, North));
+	if (dot(Up, Normal) < 0.0) Up = Up * -1.0;
 	const float Vt0 = dot(CameraVec, East), Vt1 = dot(CameraVec, North);
 	const float Vz = max(dot(CameraVec, Up), 0.2);
 

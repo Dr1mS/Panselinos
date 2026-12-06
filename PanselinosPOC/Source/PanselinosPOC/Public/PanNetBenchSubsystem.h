@@ -70,6 +70,12 @@ private:
 	double OtherLostAt = -1.0;
 	double VisitStartedAt = -1.0;
 	double LeaveStartedAt = -1.0;
+	// Scénario F (creusé du nettoyage, PR 15) : brosse passée 1 à 4 fois sur le même rang.
+	int32 FeelPasses = 0;
+	int32 FeelPrevRow = -1;
+	int32 FeelPrevPass = -1;
+	double FeelShotAt = -1.0;
+	double FeelEndAt = -1.0;
 
 	UPROPERTY(Transient) TObjectPtr<ACesiumGeoreference> Georeference;
 	UPROPERTY(Transient) TObjectPtr<ACesium3DTileset> Tileset;

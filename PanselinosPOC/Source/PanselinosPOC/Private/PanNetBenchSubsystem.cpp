@@ -6,6 +6,7 @@
 #include "Slice/PanEra0Subsystem.h"
 #include "Economy/PanEconomyAuthority.h"
 #include "CleaningTools/PanCleaningToolComponent.h"
+#include "CleaningTools/PanPlayerTools.h"
 
 #include "Cesium3DTileset.h"
 #include "CesiumGeoreference.h"
@@ -147,7 +148,7 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 			// C : hors de la zone patrimoniale (75 m autour du module), où les outils se coupent.
 			if (Scenario == TEXT("C")) { Lon = SiteLon + LonOffsetDeg(100.0, SiteLat); }
 			// S : partie solo de l'ère 0 (E0-12), depuis le point de départ des joueurs.
-			if (Scenario == TEXT("S")) { Lat = FPanMoon::StartLat; Lon = FPanMoon::StartLon; }
+			if (Scenario == TEXT("S") || Scenario == TEXT("F")) { Lat = FPanMoon::StartLat; Lon = FPanMoon::StartLon; }
 		}
 		else
 		{
@@ -192,6 +193,31 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 			PC->bBenchClean = true;
 			Me->SetBenchPitch(-25.f);
 			Enter(EPhase::Walk);
+			break;
+		}
+		if (Scenario == TEXT("F") && PhaseTime > HoldSeconds && Me)
+		{
+			// F : debout, regard vers le sol devant soi, la brosse frotte le même rang (passages répétés).
+			// Le soleil vient de côté (60° du dos) : l'ombre du personnage ne couvre pas le rang, et les
+			// parois du sillon prennent la lumière rasante d'un côté et font ombre de l'autre.
+			if (UMaterialParameterCollection* MPC = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Regolith/MPC_Lune.MPC_Lune")))
+			{
+				const FLinearColor Sun = UKismetMaterialLibrary::GetVectorParameterValue(World, MPC, TEXT("SunDirection"));
+				const FVector Up = -Me->GetGravityDirection();
+				const FVector SunH = FVector::VectorPlaneProject(FVector(Sun.R, Sun.G, Sun.B), Up).GetSafeNormal();
+				if (!SunH.IsNearlyZero())
+				{
+					const FVector Fwd = (-SunH).RotateAngleAxis(60.f, Up);
+					Me->PanSetHeading(Fwd);
+					const FRotator Turned = FRotationMatrix::MakeFromXZ(Fwd, Up).Rotator();
+					Me->SetActorRotation(Turned);
+					PC->SetControlRotation(Turned);
+					UE_LOG(LogPanNet, Display, TEXT("Creusé : soleil à %.1f° au-dessus de l'horizon"), FMath::RadiansToDegrees(FMath::Asin(FVector::DotProduct(FVector(Sun.R, Sun.G, Sun.B).GetSafeNormal(), Up))));
+				}
+			}
+			PC->bBenchClean = true;
+			Me->SetBenchPitch(-55.f);
+			Enter(EPhase::Visit);
 			break;
 		}
 		if (Scenario == TEXT("C") && PhaseTime > HoldSeconds && Me)
@@ -252,6 +278,55 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 		}
 		break;
 	case EPhase::Visit:
+		if (Scenario == TEXT("F"))
+		{
+			// Une capture à la fin de chaque passage sur le premier rang : l'action est relâchée le temps de
+			// la capture (la tête reprend le même rang ensuite), puis comparaison sans relief.
+			UPanCleaningToolComponent* Tools = Me ? Me->GetTools() : nullptr;
+			const Pan::CleaningTools::PlayerTools* Core = Tools ? Tools->GetCore() : nullptr;
+			const APanCleaningNet* Net = APanCleaningNet::Get(World);
+			auto Shot = [&](const FString& Name)
+			{
+				FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Measurements") / Name), !FParse::Param(FCommandLine::Get(), TEXT("PanShotNoUI")), false);
+				FVector2D Screen(-1.0, -1.0);
+				if (Tools) { PC->ProjectWorldLocationToScreen(Tools->GetHeadWorldLocation(), Screen); }
+				UE_LOG(LogPanNet, Display, TEXT("Creusé : %s, %d passage(s), nettoyé %.4f m², réserve %lld g, tête à l'écran (%.0f, %.0f)"), *Name, FeelPasses,
+					Net ? Net->GetTotalCleanedCm2() / 10000.0 : -1.0, Tools ? Tools->GetReserveG() : -1, Screen.X, Screen.Y);
+			};
+			if (Core && FeelShotAt < 0.0 && FeelEndAt < 0.0 && Core->Head().HasRow())
+			{
+				const int32 Row = int32(Core->Head().RowIndex());
+				const int32 Pass = int32(Core->Head().RowPassIndex());
+				if (FeelPrevRow >= 0 && (Row != FeelPrevRow || Pass != FeelPrevPass))
+				{
+					++FeelPasses;
+					PC->bBenchClean = false;
+					FeelShotAt = PhaseTime + 0.6;
+					UE_LOG(LogPanNet, Display, TEXT("Creusé : passage %d fini (rang %d, passage %d -> rang %d, passage %d)"), FeelPasses, FeelPrevRow, FeelPrevPass, Row, Pass);
+				}
+				FeelPrevRow = Row;
+				FeelPrevPass = Pass;
+			}
+			if (FeelShotAt > 0.0 && PhaseTime >= FeelShotAt)
+			{
+				FeelShotAt = -1.0;
+				Shot(FString::Printf(TEXT("creuse_%d.png"), FeelPasses));
+				if (FeelPasses >= 4) { FeelEndAt = PhaseTime; }
+				else { PC->bBenchClean = true; }
+			}
+			if (FeelEndAt > 0.0)
+			{
+				UMaterialParameterCollection* MPC = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Regolith/MPC_Lune.MPC_Lune"));
+				const double T = PhaseTime - FeelEndAt;
+				// Comparaison sans le relief (même vue), puis relief remis.
+				if (T > 0.5 && T - DeltaTime <= 0.5 && MPC) { UKismetMaterialLibrary::SetScalarParameterValue(World, MPC, TEXT("CleanFeelRelief"), 0.f); }
+				if (T > 1.5 && T - DeltaTime <= 1.5) { Shot(TEXT("creuse_4_sans_relief.png")); }
+				if (T > 2.0 && T - DeltaTime <= 2.0 && MPC) { UKismetMaterialLibrary::SetScalarParameterValue(World, MPC, TEXT("CleanFeelRelief"), 1.f); }
+				if (T > 2.5) { Finish(TEXT("creusé terminé")); }
+			}
+			if (PhaseTime > 40.0) { Finish(TEXT("creusé : délai dépassé")); }
+			break;
+		}
 		if (Scenario == TEXT("S"))
 		{
 			auto Shot = [&](const TCHAR* Name)

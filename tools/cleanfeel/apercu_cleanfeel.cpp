@@ -25,6 +25,9 @@ namespace CfHlsl
 #include <string>
 #include <vector>
 
+// M_PI n'est pas standard (absent sous MSVC sans _USE_MATH_DEFINES).
+static constexpr double kPi = 3.14159265358979323846;
+
 using namespace Pan::Contracts;
 using Pan::Cleanliness::CleanlinessAuthority;
 using Pan::Cleanliness::CleanlinessConfig;
@@ -154,8 +157,8 @@ namespace
 		Tex.Data = Win.data();
 		Tex.N = int(W.Texels);
 		CfHlsl::FCleanFeelParams P = CfHlsl::CleanFeelDefaultParams();
-		P.PixelAngle = Cam.bOrtho ? 0.0006f : float(2.0 * std::tan(0.5 * Cam.FovDeg * M_PI / 180.0) / Width);
-		const double El = SunElevDeg * M_PI / 180.0, Az = SunAzDeg * M_PI / 180.0;
+		P.PixelAngle = Cam.bOrtho ? 0.0006f : float(2.0 * std::tan(0.5 * Cam.FovDeg * kPi / 180.0) / Width);
+		const double El = SunElevDeg * kPi / 180.0, Az = SunAzDeg * kPi / 180.0;
 		// Azimut compté depuis le nord, vers l'est.
 		const CfHlsl::float3 Sun = V3(std::cos(El) * std::sin(Az), std::cos(El) * std::cos(Az), std::sin(El));
 		const CfHlsl::float3 East(1.0f, 0.0f, 0.0f), North(0.0f, 1.0f, 0.0f), Up(0.0f, 0.0f, 1.0f);
@@ -169,7 +172,7 @@ namespace
 		const double Rl = std::sqrt(Rx * Rx + Ry * Ry);
 		Rx /= Rl; Ry /= Rl;
 		const double Ux = Ry * Fz, Uy = -Rx * Fz, Uz = Rx * Fy - Ry * Fx;  // haut = droite × avant
-		const double Tan = std::tan(0.5 * Cam.FovDeg * M_PI / 180.0);
+		const double Tan = std::tan(0.5 * Cam.FovDeg * kPi / 180.0);
 
 		std::vector<uint8_t> Img(size_t(Width) * size_t(Height) * 3);
 		for (int J = 0; J < Height; ++J)
