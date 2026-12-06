@@ -11,6 +11,7 @@ P.CesiumColorWeight = CesiumColorWeight;
 P.CesiumReference = CesiumReference;
 P.CleanMask = CleanMask;
 P.CleanDarken = CleanDarken;
+P.CleanAlbedo = CleanAlbedo;
 P.ShadowFill = ShadowFill;
 P.SunIlluminance = SunIlluminance;
 P.NormalStrength = NormalStrength;

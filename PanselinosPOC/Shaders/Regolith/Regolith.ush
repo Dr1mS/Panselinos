@@ -83,7 +83,8 @@ struct FRegolithParams
 
 	// Propre / sale. CleanMask : 0 = sale (poussière intacte), 1 = nettoyé.
 	float CleanMask;
-	float CleanDarken;          // fraction d'albédo perdue sur le sol nettoyé
+	float CleanDarken;          // fraction d'albédo perdue sur le sol nettoyé (0 depuis le 6 décembre 2026)
+	float CleanAlbedo;          // albédo uniforme du fond nettoyé, « blanc-gris » (retour d'Adrien du 6 décembre 2026) ; 0 = ancien rendu
 	float CleanOppositionLoss;  // fraction de l'opposition perdue (la structure en « château de fées » est détruite)
 	float CleanRoughness;
 
@@ -128,7 +129,8 @@ FRegolithParams RegolithDefaultParams()
 	P.OppositionWidth = 0.02;
 
 	P.CleanMask = 0.0;
-	P.CleanDarken = 0.35;
+	P.CleanDarken = 0.0;
+	P.CleanAlbedo = 0.30;
 	P.CleanOppositionLoss = 0.8;
 	P.CleanRoughness = 1.0;    // POC : rugosité inchangée, sinon face au soleil le sol nettoyé brille autant qu'il s'assombrit (trace invisible)
 
@@ -597,8 +599,10 @@ void RegolithEvaluate(
 	// Variations d'albédo basse fréquence (taches de 16 m à 1 km), sans texture, biplanaires.
 	AlbedoRel *= max(1.0 + 2.0 * P.LowFreqAlbedo * RegolithLowFreq(UvwTile, N0, Sharp), 0.1);
 
-	// Normale : pente projetée sur le plan tangent de la tuile.
-	const float3 TangentSlope = Slope - N0 * dot(Slope, N0);
+	// Normale : pente projetée sur le plan tangent de la tuile. Sol nettoyé : la texture
+	// du sol sale disparaît (fond tassé, lisse ; le relief du creusé est ajouté par CleanFeel).
+	const float Cleaned = saturate(P.CleanMask) * (P.CleanAlbedo > 0.0 ? 1.0 : 0.0);
+	const float3 TangentSlope = (Slope - N0 * dot(Slope, N0)) * (1.0 - Cleaned);
 	const float3 N = normalize(N0 + P.NormalStrength * TangentSlope);
 
 	// Albédo régional, accentuation (0 = réel).
@@ -616,9 +620,11 @@ void RegolithEvaluate(
 	Base *= lerp(1.0, CesiumRel, saturate(P.CesiumColorWeight));
 
 	const float Clean = saturate(P.CleanMask);
-	const float3 Albedo = Base * AlbedoRel
+	// Fond nettoyé : un albédo uniforme « blanc-gris » remplace celui du sol sale (texture,
+	// imagerie, taches), pour que le joueur voie d'un coup d'œil ce qui est propre.
+	const float3 Albedo = lerp(Base * AlbedoRel
 		* (1.0 + P.FreshBrighten * Fresh)
-		* (1.0 - saturate(P.CleanDarken) * Clean);
+		* (1.0 - saturate(P.CleanDarken) * Clean), P.CleanAlbedo * Tint, Cleaned);
 
 	// Photométrie (sans soleil connu, Lambert standard).
 	float Photometric = 1.0;

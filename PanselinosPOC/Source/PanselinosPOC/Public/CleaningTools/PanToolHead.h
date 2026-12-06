@@ -18,6 +18,12 @@
 // ailleurs. Un joueur qui ne bouge pas finit donc par repasser sur du propre
 // (0 cm², drapeau AlreadyClean de E0-1) : c'est voulu, il faut avancer.
 //
+// Mode « suit le curseur » (retour d'Adrien du 6 décembre 2026, choisi par la
+// colle avec ToolHeadInput::bFollowAim) : pas de motif automatique. La tête va
+// au point visé (borné à kFollowReachM des pieds), au plus à la vitesse de
+// l'outil ; elle ne frotte que si le point visé bouge (souris, ou marche). Le
+// joueur frotte donc lui-même, là où il vise, à l'arrêt comme en marchant.
+//
 // Temps en ms entiers, avancement en µm entiers (1 mm/s = 1 µm/ms) : la durée
 // de chaque passage est arrondie au-dessus, donc sa vitesse ne dépasse jamais
 // la vitesse de tête de l'outil (contrôle TooFast de E0-1).
@@ -65,7 +71,12 @@ namespace Pan::CleaningTools
 		Vec3d Aim;                   // point visé au sol (tracé de la colle), sinon Feet + Facing × AimDistance
 		bool bHasGroundUp = false;
 		Vec3d GroundUp;              // normale du sol au point visé, sinon la verticale de la sphère
+		bool bFollowAim = false;     // la tête suit le point visé (mode « curseur »), sans motif
 	};
+
+	/** Mode « curseur » : distance maximale pieds -> tête (Proposition ; la coop
+	 *  refuse au-delà de 4 m, HostConfig::ReachM). */
+	constexpr double kFollowReachM = 3.5;
 
 	/** Passage produit par la tête, avant d'être numéroté par PlayerTools. */
 	struct HeadStroke
@@ -91,7 +102,7 @@ namespace Pan::CleaningTools
 		 *  si le joueur n'a pas bougé. Spec : outil effectif (après Matrice). */
 		void Tick(const ToolHeadInput& Input, const ToolSpec& Spec, const ToolHeadParams& Params, uint32_t DtMs, std::vector<HeadStroke>& Out);
 
-		bool HasRow() const { return bHasRow; }
+		bool HasRow() const { return bHasRow || bFollowing; }
 		/** Position de la tête (pour l'animation de la colle). */
 		Vec3d HeadPosition() const;
 		uint32_t RowIndex() const { return Row; }
@@ -103,6 +114,8 @@ namespace Pan::CleaningTools
 		void StartRow(const ToolHeadInput& Input, const ToolSpec& Spec, const ToolHeadParams& Params);
 		Vec3d RowPoint(int64_t ProgressUm) const;
 		void EmitChunk(uint32_t EndOffsetMs, std::vector<HeadStroke>& Out);
+		void TickFollow(const ToolHeadInput& Input, const ToolSpec& Spec, const ToolHeadParams& Params, uint32_t DtMs, std::vector<HeadStroke>& Out);
+		void EmitFollowChunk(uint32_t EndOffsetMs, std::vector<HeadStroke>& Out);
 
 		bool bHasPattern = false;  // un motif existe (ancre, axes)
 		bool bHasRow = false;      // un rang est en cours
@@ -122,5 +135,16 @@ namespace Pan::CleaningTools
 		int64_t ChunkStartUm = 0;
 		uint32_t ChunkMs = 0;
 		uint32_t Reanchors = 0;
+
+		// Mode « curseur ».
+		bool bFollowing = false;   // dernier Tick en mode curseur (HeadPosition donne FollowPos)
+		bool bFollowHead = false;  // la tête est posée (action tenue)
+		Vec3d FollowPos;           // tête, ou point visé quand l'action est relâchée
+		Vec3d FollowFrom;          // début du passage en cours
+		Vec3d FollowDir;           // direction du passage en cours (unitaire), si bFollowHasDir
+		bool bFollowHasDir = false;
+		Vec3d FollowUp;
+		uint32_t FollowMs = 0;     // durée du passage en cours
+		LengthMm FollowWidthMm = 0;
 	};
 }

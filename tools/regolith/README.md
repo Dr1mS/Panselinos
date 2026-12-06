@@ -99,7 +99,8 @@ la moyenne de BaseColor au sol, soleil au zénith et vue de dessus, doit valoir 
 | `SunDirection` | Vector | xyz = vecteur unitaire de la **surface vers le soleil**, repère monde UE, soit **`-ForwardVector` de la DirectionalLight** ; w inutilisé | (0, 0, 0) : le shader retombe alors sur le Lambert d'UE |
 | `SunIlluminance` | Scalar | intensité de la DirectionalLight en lux | 10 (valeur actuelle du POC) |
 | `Regolith_ColorAccent` | Scalar | curseur du créateur, 0 = réel | 0 |
-| `Regolith_CleanDarken` | Scalar | curseur du créateur, sol nettoyé plus sombre | 0,35 (écart « propre/sale renforcé » adopté) |
+| `Regolith_CleanDarken` | Scalar | ancien réglage, sol nettoyé plus sombre | 0 depuis le 6 décembre 2026 |
+| `Regolith_CleanAlbedo` | Scalar | albédo uniforme du fond nettoyé, « blanc-gris », la texture du sol sale disparaît (retour d'Adrien du 6 décembre 2026) | 0,30 ; 0 = ancien rendu |
 | `Regolith_ShadowFill` | Scalar | curseur du créateur, ombres débouchées | 0,02 (écart « ombres légèrement débouchées » adopté) |
 
 À mettre à jour quand le soleil bouge (chaque tick suffit, coût négligeable). Une erreur de signe
@@ -151,7 +152,8 @@ Entrées (les noms doivent être exacts, l'ordre est libre) :
 | `CesiumColorWeight` | float | Scalar Parameter, **v2 : constante 1** (remplacer la rampe 300 m → 1,5 km) | 0 = imagerie ignorée, 1 = variations de l'imagerie appliquées partout |
 | `CesiumReference` | float | Scalar Parameter | **v2.** 0,1 ; luminance linéaire moyenne de l'imagerie autour du site. À régler : avec `CesiumColorWeight` 0 puis 1, la luminosité moyenne au point Apollo 11 ne doit pas changer |
 | `CleanMask` | float | constante 0 (masque de propreté à venir) | 0 = sale, 1 = nettoyé |
-| `CleanDarken` | float | MPC_Lune.Regolith_CleanDarken | 0,35 ; 0 = réel ≈ 0,1–0,15 |
+| `CleanDarken` | float | MPC_Lune.Regolith_CleanDarken | 0 |
+| `CleanAlbedo` | float | MPC_Lune.Regolith_CleanAlbedo | 0,30 (dernière entrée du nœud) |
 | `ShadowFill` | float | MPC_Lune.Regolith_ShadowFill | 0,02 ; 0 = réel |
 | `SunIlluminance` | float | MPC_Lune.SunIlluminance | lux |
 | `NormalStrength` | float | Scalar Parameter | 1 = pentes réelles |

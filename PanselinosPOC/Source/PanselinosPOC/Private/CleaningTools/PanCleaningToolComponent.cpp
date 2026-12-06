@@ -113,6 +113,7 @@ void UPanCleaningToolComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	ToolHeadInput In;
 	In.bAction = bPrimaryHeld;
 	In.bPrecision = bPrecisionHeld;
+	In.bFollowAim = bFollowAim;
 	ToMoonFixed(FeetU, In.Feet);
 	// Intégration POC : la conversion de direction de Cesium passe aussi les cm en m (longueur 0,01).
 	const FVector Dir = Georeference->TransformUnrealDirectionToEarthCenteredEarthFixed(ViewDir).GetSafeNormal();

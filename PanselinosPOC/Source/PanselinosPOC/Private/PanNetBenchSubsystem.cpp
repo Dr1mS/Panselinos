@@ -209,6 +209,7 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 				{
 					const FVector Fwd = (-SunH).RotateAngleAxis(60.f, Up);
 					Me->PanSetHeading(Fwd);
+					FeelBaseFwd = Fwd;
 					const FRotator Turned = FRotationMatrix::MakeFromXZ(Fwd, Up).Rotator();
 					Me->SetActorRotation(Turned);
 					PC->SetControlRotation(Turned);
@@ -280,11 +281,15 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 	case EPhase::Visit:
 		if (Scenario == TEXT("F"))
 		{
-			// Une capture à la fin de chaque passage sur le premier rang : l'action est relâchée le temps de
-			// la capture (la tête reprend le même rang ensuite), puis comparaison sans relief.
+			// La brosse suit le point visé : le banc frotte en faisant aller le regard de ±7° (≈ 27 cm au
+			// sol à 1,1 m), un aller ou un retour toutes les 0,8 s (0,34 m/s, sous la vitesse de tête).
+			// Sur place : une capture après chaque passage (action relâchée le temps de la capture).
+			// -PanFeelWalk=v : en marchant à v m/s en frottant, une capture et un bilan après 12 passages.
 			UPanCleaningToolComponent* Tools = Me ? Me->GetTools() : nullptr;
-			const Pan::CleaningTools::PlayerTools* Core = Tools ? Tools->GetCore() : nullptr;
 			const APanCleaningNet* Net = APanCleaningNet::Get(World);
+			float WalkMs = 0.f;
+			FParse::Value(FCommandLine::Get(), TEXT("PanFeelWalk="), WalkMs);
+			const int32 LastPass = WalkMs > 0.f ? 12 : 4;
 			auto Shot = [&](const FString& Name)
 			{
 				FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Measurements") / Name), !FParse::Param(FCommandLine::Get(), TEXT("PanShotNoUI")), false);
@@ -293,25 +298,44 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 				UE_LOG(LogPanNet, Display, TEXT("Creusé : %s, %d passage(s), nettoyé %.4f m², réserve %lld g, tête à l'écran (%.0f, %.0f)"), *Name, FeelPasses,
 					Net ? Net->GetTotalCleanedCm2() / 10000.0 : -1.0, Tools ? Tools->GetReserveG() : -1, Screen.X, Screen.Y);
 			};
-			if (Core && FeelShotAt < 0.0 && FeelEndAt < 0.0 && Core->Head().HasRow())
+			const double HalfPeriod = 0.8, Amp = 7.0;
+			if (Me && FeelEndAt < 0.0)
 			{
-				const int32 Row = int32(Core->Head().RowIndex());
-				const int32 Pass = int32(Core->Head().RowPassIndex());
-				if (FeelPrevRow >= 0 && (Row != FeelPrevRow || Pass != FeelPrevPass))
+				// Regard : triangle de -Amp à +Amp, horloge arrêtée pendant les captures.
+				if (PC->bBenchClean) { FeelClock += DeltaTime; }
+				const double Tri = FMath::Fmod(FeelClock, 2.0 * HalfPeriod) / HalfPeriod;  // 0..2
+				const double Yaw = Tri < 1.0 ? -Amp + 2.0 * Amp * Tri : Amp - 2.0 * Amp * (Tri - 1.0);
+				const FVector Up = -Me->GetGravityDirection();
+				const FVector Fwd = FeelBaseFwd.RotateAngleAxis(float(Yaw), Up);
+				Me->PanSetHeading(Fwd);
+				const FRotator Turned = FRotationMatrix::MakeFromXZ(Fwd, Up).Rotator();
+				Me->SetActorRotation(Turned);
+				PC->SetControlRotation(Turned);
+				Me->SetBenchPitch(-55.f);
+				if (WalkMs > 0.f && PC->bBenchClean)
 				{
-					++FeelPasses;
-					PC->bBenchClean = false;
-					FeelShotAt = PhaseTime + 0.6;
-					UE_LOG(LogPanNet, Display, TEXT("Creusé : passage %d fini (rang %d, passage %d -> rang %d, passage %d)"), FeelPasses, FeelPrevRow, FeelPrevPass, Row, Pass);
+					Me->BenchSpeedOverride = WalkMs * 100.0;
+					FPanInput Input;
+					Input.Move.Y = 1.0;
+					Me->PanApplyInput(Input, DeltaTime);
 				}
-				FeelPrevRow = Row;
-				FeelPrevPass = Pass;
+				const int32 Done = int32(FeelClock / HalfPeriod);
+				if (Done > FeelPasses && FeelShotAt < 0.0)
+				{
+					FeelPasses = Done;
+					if (WalkMs <= 0.f || FeelPasses >= LastPass)
+					{
+						PC->bBenchClean = false;
+						Me->BenchSpeedOverride = 0.f;
+						FeelShotAt = PhaseTime + 0.6;
+					}
+				}
 			}
 			if (FeelShotAt > 0.0 && PhaseTime >= FeelShotAt)
 			{
 				FeelShotAt = -1.0;
-				Shot(FString::Printf(TEXT("creuse_%d.png"), FeelPasses));
-				if (FeelPasses >= 4) { FeelEndAt = PhaseTime; }
+				Shot(WalkMs > 0.f ? FString(TEXT("creuse_marche.png")) : FString::Printf(TEXT("creuse_%d.png"), FeelPasses));
+				if (FeelPasses >= LastPass) { FeelEndAt = PhaseTime; }
 				else { PC->bBenchClean = true; }
 			}
 			if (FeelEndAt > 0.0)
@@ -320,11 +344,11 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 				const double T = PhaseTime - FeelEndAt;
 				// Comparaison sans le relief (même vue), puis relief remis.
 				if (T > 0.5 && T - DeltaTime <= 0.5 && MPC) { UKismetMaterialLibrary::SetScalarParameterValue(World, MPC, TEXT("CleanFeelRelief"), 0.f); }
-				if (T > 1.5 && T - DeltaTime <= 1.5) { Shot(TEXT("creuse_4_sans_relief.png")); }
+				if (T > 1.5 && T - DeltaTime <= 1.5) { Shot(WalkMs > 0.f ? FString(TEXT("creuse_marche_sans_relief.png")) : FString(TEXT("creuse_4_sans_relief.png"))); }
 				if (T > 2.0 && T - DeltaTime <= 2.0 && MPC) { UKismetMaterialLibrary::SetScalarParameterValue(World, MPC, TEXT("CleanFeelRelief"), 1.f); }
 				if (T > 2.5) { Finish(TEXT("creusé terminé")); }
 			}
-			if (PhaseTime > 40.0) { Finish(TEXT("creusé : délai dépassé")); }
+			if (PhaseTime > 60.0) { Finish(TEXT("creusé : délai dépassé")); }
 			break;
 		}
 		if (Scenario == TEXT("S"))

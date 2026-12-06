@@ -76,6 +76,8 @@ private:
 	int32 FeelPrevPass = -1;
 	double FeelShotAt = -1.0;
 	double FeelEndAt = -1.0;
+	double FeelClock = 0.0;
+	FVector FeelBaseFwd = FVector::ForwardVector;
 
 	UPROPERTY(Transient) TObjectPtr<ACesiumGeoreference> Georeference;
 	UPROPERTY(Transient) TObjectPtr<ACesium3DTileset> Tileset;

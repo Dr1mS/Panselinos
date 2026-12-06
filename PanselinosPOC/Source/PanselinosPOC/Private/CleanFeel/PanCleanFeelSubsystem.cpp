@@ -278,6 +278,12 @@ void UPanCleanFeelSubsystem::UpdateWindow(const FVector& FeetEcef, bool bForce)
 	UKismetMaterialLibrary::SetVectorParameterValue(this, MoonParameters, TEXT("CleanFeelEast"), FLinearColor(EastU.X, EastU.Y, EastU.Z, 0.f));
 	UKismetMaterialLibrary::SetVectorParameterValue(this, MoonParameters, TEXT("CleanFeelNorth"), FLinearColor(NorthU.X, NorthU.Y, NorthU.Z, 0.f));
 	UKismetMaterialLibrary::SetScalarParameterValue(this, MoonParameters, TEXT("CleanFeelSizeCm"), float(kWindowSizeM * 100.0));
+	float DepthCm = 0.f;
+	if (FParse::Value(FCommandLine::Get(), TEXT("PanFeelDepthCm="), DepthCm) && DepthCm > 0.f)
+	{
+		// Essai d'une autre profondeur de couche (affichage seulement ; le masque compte en quarts).
+		UKismetMaterialLibrary::SetScalarParameterValue(this, MoonParameters, TEXT("CleanFeelDepthCm"), DepthCm);
+	}
 	if (FParse::Param(FCommandLine::Get(), TEXT("PanFeelNoRelief")))
 	{
 		// Comparaison : le creusé sans relief (seulement le bord irrégulier et l'assombrissement).

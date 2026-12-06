@@ -66,7 +66,101 @@ namespace Pan::CleaningTools
 
 	Vec3d ToolHead::HeadPosition() const
 	{
+		if (bFollowing) return FollowPos;
 		return bHasRow ? RowPoint(ProgressUm) : Anchor;
+	}
+
+	void ToolHead::EmitFollowChunk(uint32_t EndOffsetMs, std::vector<HeadStroke>& Out)
+	{
+		const Vec3d D = Sub(FollowPos, FollowFrom);
+		const double Len = PanGround::DetMath::Sqrt(Dot(D, D));
+		if (FollowMs > 0 && Len > 1e-4)
+		{
+			HeadStroke S;
+			S.From = FollowFrom;
+			S.To = FollowPos;
+			S.Up = FollowUp;
+			S.WidthMm = FollowWidthMm;
+			S.DurationMs = FollowMs;
+			S.EndOffsetMs = EndOffsetMs;
+			S.LengthUm = static_cast<int64_t>(Len * 1e6);
+			Out.push_back(S);
+		}
+		FollowFrom = FollowPos;
+		FollowMs = 0;
+		bFollowHasDir = false;
+	}
+
+	void ToolHead::TickFollow(const ToolHeadInput& Input, const ToolSpec& Spec, const ToolHeadParams& Params, uint32_t DtMs, std::vector<HeadStroke>& Out)
+	{
+		// Plan et point visé, comme StartRow ; borné à kFollowReachM des pieds.
+		Vec3d UpFeet;
+		if (!Normalize(Input.Feet, UpFeet)) return;
+		Vec3d UpNow;
+		if (!(Input.bHasGroundUp && Normalize(Input.GroundUp, UpNow))) UpNow = UpFeet;
+		Vec3d FwdNow;
+		if (!Normalize(Flatten(Input.Facing, UpFeet), FwdNow)) FwdNow = Vec3d{ 0.0, 0.0, 0.0 };
+		const double AimDistM = static_cast<double>(Params.AimDistanceMm) * 1e-3;
+		Vec3d Target = Input.bHasAim ? Input.Aim : Add(Input.Feet, Scale(FwdNow, AimDistM));
+		const Vec3d FromFeet = Sub(Target, Input.Feet);
+		const Vec3d Flat = Flatten(FromFeet, UpFeet);
+		const double FlatLen = PanGround::DetMath::Sqrt(Dot(Flat, Flat));
+		if (FlatLen > kFollowReachM) Target = Add(Input.Feet, Scale(FromFeet, kFollowReachM / FlatLen));
+
+		bFollowing = true;
+		if (!Input.bAction || Spec.WidthMm <= 0 || Spec.HeadSpeedMmPerS <= 0)
+		{
+			// Relâché : le passage entamé part tout de suite ; l'anneau montre où la brosse se posera.
+			if (bFollowHead) EmitFollowChunk(0, Out);
+			bFollowHead = false;
+			FollowPos = Target;
+			return;
+		}
+		if (!bFollowHead || FollowWidthMm != Spec.WidthMm)
+		{
+			// Appui (ou changement d'outil) : la tête se pose sur le point visé, sans frotter.
+			if (bFollowHead) EmitFollowChunk(0, Out);
+			bFollowHead = true;
+			FollowPos = Target;
+			FollowFrom = Target;
+			FollowUp = UpNow;
+			FollowMs = 0;
+			bFollowHasDir = false;
+			FollowWidthMm = Spec.WidthMm;
+			return;
+		}
+
+		// La tête rejoint le point visé, au plus à la vitesse de l'outil (× passages par rang, comme
+		// le motif : débit du GDD). 2 % de marge sous la limite de l'hôte (contrôle TooFast).
+		const double Speed = static_cast<double>(Spec.HeadSpeedMmPerS) * static_cast<double>(Params.PassesPerRow > 0 ? Params.PassesPerRow : 1) * 1e-3 * 0.98;
+		const double MaxStepM = Speed * static_cast<double>(DtMs) * 1e-3;
+		const Vec3d Delta = Sub(Target, FollowPos);
+		const double Dist = PanGround::DetMath::Sqrt(Dot(Delta, Delta));
+		Vec3d Next = Target;
+		if (Dist > MaxStepM) Next = Add(FollowPos, Scale(Delta, MaxStepM / Dist));
+
+		// Un passage est un segment droit : on le coupe quand la tête tourne (frotter en va-et-vient),
+		// et au plus tous les MaxStrokeMs (effet au sol rapide).
+		Vec3d StepDir;
+		if (Normalize(Sub(Next, FollowPos), StepDir))
+		{
+			if (bFollowHasDir && Dot(StepDir, FollowDir) < 0.9063077870366499)  // 25°
+			{
+				EmitFollowChunk(0, Out);
+			}
+			if (!bFollowHasDir)
+			{
+				FollowDir = StepDir;
+				bFollowHasDir = true;
+			}
+		}
+		FollowPos = Next;
+		FollowUp = UpNow;
+		FollowMs += DtMs;
+		if (FollowMs >= Params.MaxStrokeMs)
+		{
+			EmitFollowChunk(DtMs, Out);
+		}
 	}
 
 	void ToolHead::EmitChunk(uint32_t EndOffsetMs, std::vector<HeadStroke>& Out)
@@ -199,6 +293,12 @@ namespace Pan::CleaningTools
 
 	void ToolHead::Tick(const ToolHeadInput& Input, const ToolSpec& Spec, const ToolHeadParams& Params, uint32_t DtMs, std::vector<HeadStroke>& Out)
 	{
+		if (Input.bFollowAim)
+		{
+			TickFollow(Input, Spec, Params, DtMs, Out);
+			return;
+		}
+		bFollowing = false;
 		if (!Input.bAction)
 		{
 			// Relâché : le passage entamé part tout de suite, la tête s'arrête.

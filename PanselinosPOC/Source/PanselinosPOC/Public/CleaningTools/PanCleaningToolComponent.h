@@ -55,6 +55,8 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Outils") int32 PanPlayerId = 1;
 	/** Longueur du tracé du regard vers le sol (cm). */
 	UPROPERTY(EditAnywhere, Category = "Outils") double AimTraceCm = 600.0;
+	/** La tête suit le point visé (retour d'Adrien du 6 décembre 2026) ; false = motif automatique en rangs. */
+	UPROPERTY(EditAnywhere, Category = "Outils") bool bFollowAim = true;
 
 	// ---- Branchements C++ (pas de Blueprint : types du cœur) ----
 

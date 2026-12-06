@@ -99,7 +99,7 @@ void APanWorldSetup::Tick(float DeltaSeconds)
 		}
 		// Réglages du régolithe depuis la ligne de commande : -PanReg_AntiTiling=0, -PanReg_CesiumReference=0.12...
 		for (const TCHAR* Name : { TEXT("CesiumWeight"), TEXT("CesiumReference"), TEXT("AntiTiling"), TEXT("LowFreqAlbedo"),
-			TEXT("MesoStrength"), TEXT("DistanceScale"), TEXT("CleanDarken"), TEXT("ShadowFill"), TEXT("ColorAccent") })
+			TEXT("MesoStrength"), TEXT("DistanceScale"), TEXT("CleanDarken"), TEXT("CleanAlbedo"), TEXT("ShadowFill"), TEXT("ColorAccent") })
 		{
 			float Value = 0.f;
 			if (FParse::Value(FCommandLine::Get(), *FString::Printf(TEXT("PanReg_%s="), Name), Value))

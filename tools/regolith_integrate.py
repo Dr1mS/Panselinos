@@ -129,7 +129,8 @@ def make_mpc():
     mpc.set_editor_property("scalar_parameters", [
         scalar("SunIlluminance", 30.0),
         scalar("Regolith_ColorAccent", 0.0),
-        scalar("Regolith_CleanDarken", 0.35),
+        scalar("Regolith_CleanDarken", 0.0),
+        scalar("Regolith_CleanAlbedo", 0.30),  # fond nettoyé « blanc-gris » (6 décembre 2026)
         scalar("Regolith_ShadowFill", 0.02),
         scalar("PatchActive", 0.0),
         # v2 : réglables en jeu par -PanReg_<Nom>=valeur (APanGameMode).
@@ -174,7 +175,7 @@ def make_material(textures, mpc, clean_mask, clean_far):
              "GrainNormal", "GrainPack", "ReliefNormal", "ReliefPack", "MareFactor", "ColorAccent",
              "CesiumColorWeight", "CleanMask", "CleanDarken", "ShadowFill", "SunIlluminance",
              "NormalStrength", "OppositionAmplitude", "LunarLambertWeight",
-             "CesiumReference", "AntiTiling", "LowFreqAlbedo", "MesoStrength", "DistanceScale"]
+             "CesiumReference", "AntiTiling", "LowFreqAlbedo", "MesoStrength", "DistanceScale", "CleanAlbedo"]
     inputs = []
     for n in names:
         ci = unreal.CustomInput()
@@ -227,6 +228,7 @@ def make_material(textures, mpc, clean_mask, clean_far):
     connect(collection("SunDirection", rgb=True), "", custom, "SunDir")
     connect(collection("Regolith_ColorAccent"), "", custom, "ColorAccent")
     connect(collection("Regolith_CleanDarken"), "", custom, "CleanDarken")
+    connect(collection("Regolith_CleanAlbedo"), "", custom, "CleanAlbedo")
     connect(collection("Regolith_ShadowFill"), "", custom, "ShadowFill")
     connect(collection("SunIlluminance"), "", custom, "SunIlluminance")
     for n in ["CesiumReference", "AntiTiling", "LowFreqAlbedo", "MesoStrength", "DistanceScale"]:

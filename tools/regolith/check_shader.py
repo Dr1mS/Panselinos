@@ -53,7 +53,7 @@ MaterialFloat3 CustomExpression0(FMaterialPixelParameters Parameters,
 	MaterialFloat CleanMask, MaterialFloat CleanDarken, MaterialFloat ShadowFill, MaterialFloat SunIlluminance,
 	MaterialFloat NormalStrength, MaterialFloat OppositionAmplitude, MaterialFloat LunarLambertWeight,
 	MaterialFloat CesiumReference, MaterialFloat AntiTiling, MaterialFloat LowFreqAlbedo, MaterialFloat MesoStrength,
-	MaterialFloat DistanceScale,
+	MaterialFloat DistanceScale, MaterialFloat CleanAlbedo,
 	inout MaterialFloat3 RegNormal, inout MaterialFloat RegRoughness, inout MaterialFloat RegSpecular, inout MaterialFloat3 RegEmissive)
 {{
 {body}
@@ -99,7 +99,7 @@ FOut MainPS(float4 SvPosition : SV_Position, float3 WorldPosCm : TEXCOORD0, floa
 		Material_ReliefNormal, Material_ReliefNormalSampler, Material_ReliefPack, Material_ReliefPackSampler,
 		Scalars0.x, Scalars0.y, Scalars0.z, Scalars0.w, Scalars1.x, Scalars1.y, SunIlluminanceLux,
 		Scalars1.z, Scalars1.w, Scalars2.x,
-		Scalars2.y, Scalars3.x, Scalars3.y, Scalars3.z, Scalars3.w,
+		Scalars2.y, Scalars3.x, Scalars3.y, Scalars3.z, Scalars3.w, Scalars4,
 		N, R, S, E);
 	FOut O;
 	O.BaseColor = float4(C, R);
