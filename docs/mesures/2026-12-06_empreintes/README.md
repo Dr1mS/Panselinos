@@ -21,13 +21,31 @@ Lancement à deux : l'hôte avec `-PanNetHold=45` (il attend que le client soit 
 
 - Les 2 empreintes d'écart sont celles de la réception de l'hôte au sol, posées avant que le client
   ne se connecte : les empreintes déjà au sol ne sont pas encore envoyées à l'arrivée d'un joueur
-  (ExportTile / ImportTile du magasin, à brancher sur l'envoi des tuiles du masque). Les 12 autres,
-  dont les 2 de la réception de B, sont les mêmes des deux côtés.
+  (ExportTile / ImportTile du magasin, à brancher sur l'envoi des tuiles du masque). Les comptes des
+  deux côtés concordent pour le reste (12, dont les 2 de la réception de B) ; le contenu lui-même n'a
+  pas été comparé empreinte par empreinte.
 - Effacement : là où la brosse a creusé, l'empreinte disparaît tout de suite au rendu (M_Empreinte lit
   le creusé instantané et la fenêtre proche du masque). Le magasin ne l'efface qu'une fois 90 % de la
   semelle entièrement propre (4 passages de brosse à dents partout) : en 8 s de brosse à dents
   (2 cm de large, 10 cm/s), aucune empreinte n'est effacée du magasin, comme attendu.
-- Coût : négligeable devant la trame (4,6 ms à 4 joueurs en 1440p, critère 7).
+- Coût avec la trace seule (10 à 14 empreintes) : négligeable.
+
+## Sous charge : 3 000 empreintes à moins de 20 m
+
+`-PanEmpreintesCharge=3000` pose 3 000 empreintes au hasard (graine fixe) autour de l'hôte avant la
+marche ; 1440p (`-ResX=2560 -ResY=1440`, `t.MaxFPS 0`), un seul joueur.
+
+| | sans empreintes (`-PanSansEmpreintes`) | trace seule | 3 000 empreintes de charge |
+|---|---|---|---|
+| Décalques affichés | 0 | 10 | 400 (plafond) |
+| GPU, immobile face à la trace | 1,65 ms | 1,65 ms | 1,67 ms |
+| TickFootprints, moyenne | 0 | 0,003 ms | 0,004 ms |
+| TickFootprints, maximum (après la 1re seconde) | 0 | 0,08 ms | 0,82 ms |
+
+Le maximum est la reconstruction des décalques, à chaque nouveau pas ou tous les 3 m : tri des
+empreintes proches sur leur position remontée au rayon des pieds, puis trace au sol des 400 retenues
+seulement, gardée en cache par empreinte. La toute première mise en place (chargement du matériau,
+création des 400 composants) coûte une fois de 3 à 5 ms.
 
 ## Corrections faites pendant l'essai
 

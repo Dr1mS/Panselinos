@@ -121,10 +121,13 @@ public:
 	void OnFootprintReceived(const std::vector<uint8_t>& Payload);
 	FPanFootprintStats GetFootprintStats() const;
 	void ResetFootprintTiming();
+	/** Banc E : N empreintes au hasard autour du joueur local (hôte ou solo), pour le coût sous charge. */
+	int32 InjectTestFootprints(int32 Count, double RadiusM);
 private:
 	FPanFootprintStats FootprintStats;
 	FVector FootprintLastPawn = FVector(1e30);
 	bool bFootprintMaterialMissing = false;
+	TMap<TPair<uint64, uint32>, FVector> FootprintGround;   // (tuile, X << 16 | Y) -> point au sol (Unreal)
 	TSharedPtr<Pan::GroundDetail::FootprintStore> Footprints;
 	TMap<TWeakObjectPtr<AActor>, TSharedPtr<Pan::GroundDetail::StepTracker>> StepTrackers;
 	uint32 FootprintOrder = 0;

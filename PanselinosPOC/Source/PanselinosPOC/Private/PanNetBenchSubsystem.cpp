@@ -587,7 +587,18 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 			if (T >= 9.0 && T < BrushEnd && FMath::Fmod(T - 9.0, 4.0) < DeltaTime && T - 9.0 > 1.0) { LogPrints(TEXT("pendant le brossage")); }
 			if (T < 7.0)
 			{
-				if (Crossed(DeltaTime * 0.5) && Net) { Net->ResetFootprintTiming(); }
+				if (!bFootLoadDone && Net)
+				{
+					bFootLoadDone = true;
+					int32 Load = 0;
+					if (FParse::Value(FCommandLine::Get(), TEXT("PanEmpreintesCharge="), Load) && Load > 0)
+					{
+						UE_LOG(LogPanNet, Display, TEXT("Empreintes : %d empreintes de charge posées à moins de 20 m"), Net->InjectTestFootprints(Load, 20.0));
+					}
+				}
+				// Mesure à partir de 1 s : sans la première mise en place des décalques (chargement du matériau,
+				// création des composants), une seule fois par partie.
+				if (Crossed(1.0) && Net) { Net->ResetFootprintTiming(); }
 				PC->bBenchClean = false;
 				Face(Base, -20.f);
 				Me->BenchSpeedOverride = 120.0;
@@ -600,6 +611,16 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 				Me->BenchSpeedOverride = 0.f;
 				Face(-Base, -40.f);
 				if (Crossed(7.0)) { LogPrints(TEXT("après 7 s de marche")); }
+				// Temps GPU, immobile, regard sur la trace (comparer avec -PanSansEmpreintes).
+				if (T >= 7.3 && T < 8.4) { PerfGpuMs.Add(FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles(0))); PerfFrames.Add(DeltaTime * 1000.f); }
+				if (Crossed(8.4) && PerfGpuMs.Num() > 0)
+				{
+					double G = 0.0, F = 0.0;
+					for (float V : PerfGpuMs) { G += V; }
+					for (float V : PerfFrames) { F += V; }
+					UE_LOG(LogPanNet, Display, TEXT("Empreintes : GPU %.2f ms, trame %.2f ms en moyenne, immobile face à la trace (%d trames)"),
+						G / PerfGpuMs.Num(), F / PerfFrames.Num(), PerfGpuMs.Num());
+				}
 				if (Crossed(8.5)) { ShotE(TEXT("empreintes.png")); }
 			}
 			else if (T < BrushEnd)

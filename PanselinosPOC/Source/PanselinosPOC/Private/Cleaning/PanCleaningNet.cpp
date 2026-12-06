@@ -936,6 +936,39 @@ const Pan::Contracts::ICleanAuthority* APanCleaningNet::GetCleanliness() const
 // Empreintes de pas (sol proche, PR 17, tools/grounddetail/INTEGRATION.md « Chantier 2 »).
 // ---------------------------------------------------------------------------------------------
 
+int32 APanCleaningNet::InjectTestFootprints(int32 Count, double RadiusM)
+{
+	// Banc E (-PanEmpreintesCharge=N) : N empreintes posées au hasard (graine fixe) à moins de RadiusM
+	// du joueur local, appliquées sur cette machine seulement, pour mesurer le coût sous charge.
+	UWorld* World = GetWorld();
+	const APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+	const APawn* Pawn = PC ? PC->GetPawn() : nullptr;
+	if (!Pawn || !State || !Georeference || !HasAuthority()) return 0;
+	if (!Footprints) { Footprints = MakeShared<Pan::GroundDetail::FootprintStore>(); }
+	const FVector Up = FPanMoon::UpAt(Georeference, Pawn->GetActorLocation());
+	const FVector Feet = Pawn->GetActorLocation() - Up * Pawn->GetSimpleCollisionHalfHeight();
+	const FVector East = FVector::CrossProduct(Up, FVector::ForwardVector).GetSafeNormal();
+	const FVector North = FVector::CrossProduct(East, Up).GetSafeNormal();
+	FRandomStream Rng(1969);
+	int32 Made = 0;
+	for (int32 I = 0; I < Count; ++I)
+	{
+		const double R = RadiusM * 100.0 * FMath::Sqrt(Rng.GetFraction());
+		const double A = Rng.GetFraction() * 2.0 * PI;
+		const FVector Where = Feet + East * (R * FMath::Cos(A)) + North * (R * FMath::Sin(A));
+		const double Yaw = Rng.GetFraction() * 2.0 * PI;
+		const FVector Fwd = East * FMath::Cos(Yaw) + North * FMath::Sin(Yaw);
+		const FVector WhereEcef = Georeference->TransformUnrealPositionToEarthCenteredEarthFixed(Where);
+		const FVector FwdEcef = Georeference->TransformUnrealDirectionToEarthCenteredEarthFixed(Fwd).GetSafeNormal();
+		Pan::GroundDetail::FootprintEvent Ev;
+		if (!Footprints->MakeFootprint(State.Get(), Pan::Contracts::Vec3d{ WhereEcef.X, WhereEcef.Y, WhereEcef.Z },
+			Pan::Contracts::Vec3d{ FwdEcef.X, FwdEcef.Y, FwdEcef.Z }, 0.006 + 0.016 * Rng.GetFraction(), (I & 1) != 0, ++FootprintOrder, Ev)) continue;
+		Footprints->Apply(Ev);
+		++Made;
+	}
+	return Made;
+}
+
 FPanFootprintStats APanCleaningNet::GetFootprintStats() const
 {
 	FPanFootprintStats S = FootprintStats;
@@ -1052,47 +1085,60 @@ void APanCleaningNet::UpdateFootprintDecals()
 	if (!bChanged && FVector::Dist(FootprintLastPawn, Pawn->GetActorLocation()) < 300.0) return;
 	FootprintLastPawn = Pawn->GetActorLocation();
 
-	// Empreintes à moins de 25 m, les plus proches d'abord, 400 décalques au plus.
-	struct FShown { FVector Where; FVector Fwd; FVector Up; double Depth; uint8 Flags; double Dist2; };
+	// Empreintes à moins de 25 m, les plus proches d'abord, 400 décalques au plus. Tri et plafond sur la
+	// position remontée au rayon des pieds (la trace au sol ne change presque que la hauteur) ; la trace,
+	// elle, n'est faite qu'une fois par empreinte (cache) et seulement pour les décalques retenus.
+	struct FShown { FVector Where; FVector Fwd; FVector Up; double Depth; uint8 Flags; double Dist2; uint64 Tile; uint32 Key; };
 	TArray<FShown> Shown;
 	FootprintStats.Tiles = int32(Tiles.size());
 	FootprintStats.TilesWithPrints = 0;
 	FootprintStats.Framed = 0;
 	FootprintStats.NearestM = -1.0;
+	const FVector PawnLoc = Pawn->GetActorLocation();
 	for (const Pan::Contracts::MaskTileId Tile : Tiles)
 	{
 		const std::vector<Pan::GroundDetail::Footprint>* Prints = Footprints->TilePrints(Tile);
-		if (Prints && !Prints->empty()) { FootprintStats.TilesWithPrints++; }
+		if (!Prints || Prints->empty()) continue;
+		FootprintStats.TilesWithPrints++;
 		Pan::Contracts::MaskTileFrame Frame;
-		if (!Prints || !State->GetTileFrame(Tile, Frame)) continue;
+		if (!State->GetTileFrame(Tile, Frame)) continue;
+		const FVector E = Georeference->TransformEarthCenteredEarthFixedDirectionToUnreal(FVector(Frame.East.X, Frame.East.Y, Frame.East.Z)).GetSafeNormal();
+		const FVector N = Georeference->TransformEarthCenteredEarthFixedDirectionToUnreal(FVector(Frame.North.X, Frame.North.Y, Frame.North.Z)).GetSafeNormal();
+		const FVector U = Georeference->TransformEarthCenteredEarthFixedDirectionToUnreal(FVector(Frame.Up.X, Frame.Up.Y, Frame.Up.Z)).GetSafeNormal();
 		for (const Pan::GroundDetail::Footprint& P : *Prints)
 		{
 			Pan::Contracts::Vec3d C;
 			if (!Pan::GroundDetail::FootprintCenter(Frame, P, C)) continue;
 			FootprintStats.Framed++;
 			const FVector Radial = FVector(C.X, C.Y, C.Z).GetSafeNormal();
-			FVector W = Georeference->TransformEarthCenteredEarthFixedPositionToUnreal(Radial * FeetRadiusM);
-			const double D2 = FVector::DistSquared(W, Pawn->GetActorLocation());
+			const FVector W = Georeference->TransformEarthCenteredEarthFixedPositionToUnreal(Radial * FeetRadiusM);
+			const double D2 = FVector::DistSquared(W, PawnLoc);
 			const double DM = FMath::Sqrt(D2) / 100.0;
 			if (FootprintStats.NearestM < 0.0 || DM < FootprintStats.NearestM) { FootprintStats.NearestM = DM; }
 			if (D2 > 2500.0 * 2500.0) continue;
-			{
-				const FVector Vertical = Georeference->TransformEarthCenteredEarthFixedDirectionToUnreal(Radial).GetSafeNormal();
-				FHitResult Hit;
-				if (World->LineTraceSingleByObjectType(Hit, W + Vertical * 300.0, W - Vertical * 300.0,
-					FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionQueryParams(SCENE_QUERY_STAT(PanFootprintGround), false)))
-				{
-					W = Hit.ImpactPoint;
-				}
-			}
 			const double Yaw = Pan::GroundDetail::FootprintYawRad(P);
-			const FVector E = Georeference->TransformEarthCenteredEarthFixedDirectionToUnreal(FVector(Frame.East.X, Frame.East.Y, Frame.East.Z)).GetSafeNormal();
-			const FVector N = Georeference->TransformEarthCenteredEarthFixedDirectionToUnreal(FVector(Frame.North.X, Frame.North.Y, Frame.North.Z)).GetSafeNormal();
-			const FVector U = Georeference->TransformEarthCenteredEarthFixedDirectionToUnreal(FVector(Frame.Up.X, Frame.Up.Y, Frame.Up.Z)).GetSafeNormal();
-			Shown.Add({ W, (E * FMath::Cos(Yaw) + N * FMath::Sin(Yaw)).GetSafeNormal(), U, Pan::GroundDetail::FootprintDepthM(P), P.Flags, D2 });
+			Shown.Add({ W, (E * FMath::Cos(Yaw) + N * FMath::Sin(Yaw)).GetSafeNormal(), U, Pan::GroundDetail::FootprintDepthM(P), P.Flags, D2,
+				uint64(Tile), (uint32(P.X) << 16) | uint32(P.Y) });
 		}
 	}
 	Shown.Sort([](const FShown& A, const FShown& B) { return A.Dist2 < B.Dist2; });
+	for (int32 K = 0; K < FMath::Min(Shown.Num(), 400); ++K)
+	{
+		FShown& S = Shown[K];
+		const TPair<uint64, uint32> CacheKey(S.Tile, S.Key);
+		if (const FVector* Cached = FootprintGround.Find(CacheKey))
+		{
+			S.Where = *Cached;
+			continue;
+		}
+		FHitResult Hit;
+		if (World->LineTraceSingleByObjectType(Hit, S.Where + S.Up * 300.0, S.Where - S.Up * 300.0,
+			FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionQueryParams(SCENE_QUERY_STAT(PanFootprintGround), false)))
+		{
+			S.Where = Hit.ImpactPoint;
+			FootprintGround.Add(CacheKey, S.Where);   // sans sol chargé (pas de collision), on retentera
+		}
+	}
 	const int32 Count = FMath::Min(Shown.Num(), 400);
 	FootprintStats.Decals = Count;
 	FootprintStats.Nearest.Reset();
