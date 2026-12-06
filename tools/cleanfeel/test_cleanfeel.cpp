@@ -601,8 +601,8 @@ namespace
 			for (int F = 0; F < 30; ++F) R.Frame(true, 0.0, 1.4, 0.8);
 			CHECK(R.MaxLenM <= 0.2 * 0.1 + 1e-6);
 			CHECK(R.Refused == 0);
-			// Hors de portée (au-delà de 1,5 m des pieds) : levée.
-			R.Frame(true, 0.0, 3.0, 0.0);
+			// Hors de portée (au-delà de FollowReachMm, 3,5 m des pieds) : levée.
+			R.Frame(true, 0.0, 4.0, 0.0);
 			CHECK(!R.Head.IsHeadDown());
 			// Relâché : la tête se lève aussi.
 			R.Frame(true, 0.0, 0.5, 0.0);
