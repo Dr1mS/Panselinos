@@ -28,7 +28,7 @@
 
 struct FCleanFeelParams
 {
-	float DepthCm;         // profondeur de la couche entière (décision du 6 décembre : 1 cm)
+	float DepthCm;         // profondeur visible de la couche entière (décision du 6 décembre : 1 cm ; réglable, essai 3 cm)
 	float WindowSizeCm;    // côté de la fenêtre (6 400 cm)
 	float WindowTexels;    // texels par côté (1 600)
 	float EdgeWidth;       // demi-largeur du passage sale -> propre, en part de texel (raideur de la paroi)
@@ -38,6 +38,9 @@ struct FCleanFeelParams
 	float RippleContrast;  // rides « pelouse tondue » : écart de clarté entre deux rangs de sens opposés
 	float GlintAmount;     // éclats (verres d'impact) du fond révélé
 	float FloorSmooth;     // le fond est tassé par les poils : part du grain du sol gommée (0..1)
+	float FloorAlbedo;     // albédo du sol nettoyé, uniforme « blanc-gris » (demande d'Adrien après l'essai)
+	float FloorTexture;    // part de la texture sale qui reste sur le sol nettoyé (0 = aucune)
+	float DirtyLumRef;     // luminance typique du sol sale en sortie du nœud Regolith (pour garder l'éclairage)
 	float ShadowKeep;      // part du soleil gardée dans l'ombre de la paroi (0 : ombre noire du vide)
 	float ReliefFadeCm;    // au-delà, plus de relief (seulement l'assombrissement)
 	float ParallaxFadeCm;  // en deçà, parallaxe (le fond se décale avec le regard)
@@ -55,7 +58,10 @@ FCleanFeelParams CleanFeelDefaultParams()
 	P.PixelAngle = 0.001;
 	P.RippleContrast = 0.06;
 	P.GlintAmount = 1.0;
-	P.FloorSmooth = 0.6;
+	P.FloorSmooth = 0.85;
+	P.FloorAlbedo = 0.22;
+	P.FloorTexture = 0.15;
+	P.DirtyLumRef = 0.12;
 	P.ShadowKeep = 0.0;
 	P.ReliefFadeCm = 2500.0;
 	P.ParallaxFadeCm = 1000.0;
@@ -173,6 +179,19 @@ float CleanFeelMask(CF_TEX Tex, float2 UV, float3 PosCm, FCleanFeelParams P)
 //   BaseColor, Normal : sorties du nœud Regolith (normale en repère monde).
 // ---------------------------------------------------------------------------
 
+/** Sol nettoyé : la texture sale s'efface au profit d'un blanc-gris uniforme
+ *  (demande d'Adrien du 6 décembre 2026, à la place du « plus sombre »). On garde
+ *  l'éclairage déjà compté dans BaseColor (photométrie du nœud Regolith) en ne
+ *  reprenant qu'un peu de ses variations (FloorTexture). */
+float3 CleanFeelRecolor(float3 BaseColor, float Clean, FCleanFeelParams P)
+{
+	if (Clean <= 0.0) return BaseColor;
+	const float Lum = BaseColor.x * 0.2126 + BaseColor.y * 0.7152 + BaseColor.z * 0.0722;
+	const float Keep = lerp(1.0, Lum / max(P.DirtyLumRef, 1e-4), P.FloorTexture);
+	const float3 Floor = float3(P.FloorAlbedo * Keep, P.FloorAlbedo * Keep, P.FloorAlbedo * Keep);
+	return BaseColor + (Floor - BaseColor) * saturate(Clean);
+}
+
 /** Pas des sillons (cm) et part de leur amplitude, par outil (Proposition). */
 void CleanFeelToolStripes(float Tool, CF_OUT(float) PitchCm, CF_OUT(float) AmpScale)
 {
@@ -188,8 +207,16 @@ void CleanFeelSurface(CF_TEX Tex, float2 UV, float3 PosCm, float3 East, float3 N
 {
 	OutBaseColor = BaseColor;
 	OutNormal = Normal;
+	if (!CleanFeelInside(UV)) return;
+	// Couleur du sol nettoyé, à toute distance dans la fenêtre (le relief, lui, s'arrête à 25 m).
+	// Couche entamée (brosse pas encore repassée 4 fois) : encore grise ; blanc-gris
+	// plein quand le centimètre entier est enlevé (c'est là que les m² comptent).
+	const float4 Wc = CleanFeelFetch(Tex, UV, P);
+	const float CleanC = Wc.x > 0.0 ? CleanFeelEdge(Wc.x, CleanFeelEdgeNoise(PosCm), P) * lerp(0.45, 1.0, saturate(Wc.y)) : 0.0;
+	BaseColor = CleanFeelRecolor(BaseColor, CleanC, P);
+	OutBaseColor = BaseColor;
 	const float Fade = 1.0 - smoothstep(0.6 * P.ReliefFadeCm, P.ReliefFadeCm, PixelDistCm);
-	if (Fade <= 0.0 || !CleanFeelInside(UV)) return;
+	if (Fade <= 0.0) return;
 	// Rien d'enlevé à moins d'un texel : on sort tout de suite (presque tout le sol).
 	const float4 W0 = CleanFeelFetch(Tex, UV, P);
 	const float Texel = 1.0 / P.WindowTexels;
@@ -275,7 +302,7 @@ void CleanFeelSurface(CF_TEX Tex, float2 UV, float3 PosCm, float3 East, float3 N
 	if (Sz > 0.01 && StLen > 1e-3 && H0 < -0.01)
 	{
 		const float TanE = Sz / StLen;
-		const float Reach = min(-H0 / TanE, 16.0);
+		const float Reach = min(-H0 / TanE, 16.0 * max(P.DepthCm, 1.0));
 		for (int K = 1; K <= 6; ++K)
 		{
 			const float Dist = Reach * float(K) / 6.0;

@@ -62,6 +62,8 @@ namespace Pan::CleaningTools
 
 		/** Proposition : un outil acheté s'équipe tout seul. */
 		bool bAutoEquipNewTools = true;
+		/** Conduite de la tête (la colle du jeu met FollowAim : la brosse suit le curseur). */
+		HeadMode Mode = HeadMode::Pattern;
 
 	private:
 		void Emit(IGameEventSink* Events, GameEventType Type, GameTimeMs Now, int64_t Value, uint64_t Ref) const;

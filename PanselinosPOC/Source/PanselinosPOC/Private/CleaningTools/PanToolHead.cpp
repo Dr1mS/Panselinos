@@ -66,7 +66,115 @@ namespace Pan::CleaningTools
 
 	Vec3d ToolHead::HeadPosition() const
 	{
+		if (bFollowing) return bHeadDown ? FollowPos : Anchor;
 		return bHasRow ? RowPoint(ProgressUm) : Anchor;
+	}
+
+	void ToolHead::EmitFollowChunk(uint32_t EndOffsetMs, std::vector<HeadStroke>& Out)
+	{
+		if (ChunkMs > 0 && FollowLenUm > 0)
+		{
+			HeadStroke S;
+			S.From = FollowFrom;
+			S.To = FollowPos;
+			S.Up = FollowUp;
+			S.WidthMm = FollowWidthMm;
+			S.DurationMs = ChunkMs;
+			S.EndOffsetMs = EndOffsetMs;
+			S.LengthUm = FollowLenUm;
+			Out.push_back(S);
+		}
+		FollowFrom = FollowPos;
+		FollowLenUm = 0;
+		ChunkMs = 0;
+	}
+
+	void ToolHead::TickFollow(const ToolHeadInput& Input, const ToolSpec& Spec, const ToolHeadParams& Params, uint32_t DtMs, std::vector<HeadStroke>& Out)
+	{
+		if (!bFollowing)
+		{
+			// Passage du motif au suivi du curseur : le motif est oublié.
+			EmitChunk(0, Out);
+			bHasPattern = false;
+			bHasRow = false;
+			bFollowing = true;
+			bHeadDown = false;
+		}
+		auto Lift = [&](uint32_t At)
+		{
+			EmitFollowChunk(At, Out);
+			bHeadDown = false;
+		};
+		if (!Input.bAction || Spec.WidthMm <= 0 || Spec.HeadSpeedMmPerS <= 0 || Params.MaxStrokeMs == 0)
+		{
+			Lift(0);
+			bWasAction = false;
+			return;
+		}
+		bWasAction = true;
+
+		Vec3d UpNow;
+		if (!(Input.bHasGroundUp && Normalize(Input.GroundUp, UpNow)))
+		{
+			if (!Normalize(Input.Feet, UpNow)) UpNow = Vec3d{ 0.0, 0.0, 1.0 };
+		}
+		Vec3d FwdNow;
+		if (!Normalize(Flatten(Input.Facing, UpNow), FwdNow)) FwdNow = Vec3d{ 0.0, 0.0, 0.0 };
+		const Vec3d Target = Input.bHasAim ? Input.Aim : Add(Input.Feet, Scale(FwdNow, static_cast<double>(Params.AimDistanceMm) * 1e-3));
+		Anchor = Target;
+
+		// Hors de portée (curseur trop loin des pieds) : la tête se lève.
+		const Vec3d FromFeet = Flatten(Sub(Target, Input.Feet), UpNow);
+		const double MaxReachM = static_cast<double>(Params.MaxReachMm) * 1e-3;
+		if (Dot(FromFeet, FromFeet) > MaxReachM * MaxReachM)
+		{
+			Lift(0);
+			return;
+		}
+		if (!bHeadDown || Spec.WidthMm != FollowWidthMm)
+		{
+			EmitFollowChunk(0, Out);
+			FollowPos = Target;
+			FollowFrom = Target;
+			FollowUp = UpNow;
+			FollowWidthMm = Spec.WidthMm;
+			bHeadDown = true;
+		}
+		// Geste trop brusque : la tête se repose au curseur sans tracer la ligne.
+		const double LagM = static_cast<double>(Params.LiftLagMm) * 1e-3;
+		const Vec3d Gap = Sub(Target, FollowPos);
+		if (Dot(Gap, Gap) > LagM * LagM)
+		{
+			EmitFollowChunk(0, Out);
+			FollowPos = Target;
+			FollowFrom = Target;
+		}
+		FollowUp = UpNow;
+
+		// Même plafond que le motif : HeadSpeed × PassesPerRow (ToolHost::LimitsFor).
+		const int64_t SpeedUmPerMs = int64_t(Spec.HeadSpeedMmPerS) * int64_t(Params.PassesPerRow > 0 ? Params.PassesPerRow : 1);
+		uint32_t Elapsed = 0;
+		while (Elapsed < DtMs)
+		{
+			const uint32_t Remaining = DtMs - Elapsed;
+			const uint32_t ChunkLeft = Params.MaxStrokeMs > ChunkMs ? Params.MaxStrokeMs - ChunkMs : 1u;
+			const uint32_t Step = Remaining < ChunkLeft ? Remaining : ChunkLeft;
+			const Vec3d ToTarget = Sub(Target, FollowPos);
+			const double DistUm = PanGround::DetMath::Sqrt(Dot(ToTarget, ToTarget)) * 1e6;
+			// En entiers de µm : la tête n'avance jamais plus vite que le plafond.
+			const int64_t MaxUm = int64_t(Step) * SpeedUmPerMs;
+			const int64_t MoveUm = DistUm < static_cast<double>(MaxUm) ? static_cast<int64_t>(DistUm) : MaxUm;
+			if (MoveUm > 0 && DistUm > 0.0)
+			{
+				FollowPos = Add(FollowPos, Scale(ToTarget, static_cast<double>(MoveUm) / DistUm));
+				FollowLenUm += MoveUm;
+			}
+			ChunkMs += Step;
+			Elapsed += Step;
+			if (ChunkMs >= Params.MaxStrokeMs) EmitFollowChunk(Elapsed, Out);
+		}
+		// Tête arrivée et immobile : rien à envoyer, la durée repart de zéro.
+		if (FollowLenUm == 0) ChunkMs = 0;
 	}
 
 	void ToolHead::EmitChunk(uint32_t EndOffsetMs, std::vector<HeadStroke>& Out)
@@ -199,6 +307,17 @@ namespace Pan::CleaningTools
 
 	void ToolHead::Tick(const ToolHeadInput& Input, const ToolSpec& Spec, const ToolHeadParams& Params, uint32_t DtMs, std::vector<HeadStroke>& Out)
 	{
+		if (Params.Mode == HeadMode::FollowAim)
+		{
+			TickFollow(Input, Spec, Params, DtMs, Out);
+			return;
+		}
+		if (bFollowing)
+		{
+			EmitFollowChunk(0, Out);
+			bFollowing = false;
+			bHeadDown = false;
+		}
 		if (!Input.bAction)
 		{
 			// Relâché : le passage entamé part tout de suite, la tête s'arrête.

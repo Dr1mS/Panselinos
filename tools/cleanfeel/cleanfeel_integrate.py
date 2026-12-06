@@ -48,7 +48,7 @@ def mpc_scalars(scalar):
     """Paramètres scalaires (scalar = la fonction de make_mpc)."""
     return [
         scalar("CleanFeelSizeCm", 6400.0),
-        scalar("CleanFeelDepthCm", 1.0),       # décision du 6 décembre 2026 : 1 cm
+        scalar("CleanFeelDepthCm", 1.0),       # décision du 6 décembre 2026 : 1 cm (pan.Nettoyage.ProfondeurCm le change)
         scalar("CleanFeelPixelAngle", 0.0008),  # ~ FOV 75° sur 1 600 px de large (sillons estompés sous le pixel)
         scalar("CleanFeelRelief", 1.0),         # 0 coupe le relief (comparaison, réglages graphiques bas)
     ]

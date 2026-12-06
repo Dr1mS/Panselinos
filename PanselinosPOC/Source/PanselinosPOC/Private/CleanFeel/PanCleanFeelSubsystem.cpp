@@ -11,8 +11,11 @@
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
 #include "Kismet/KismetMaterialLibrary.h"
 #include "Materials/MaterialParameterCollection.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "PanMoon.h"
 #include "RenderingThread.h"
 
@@ -35,6 +38,14 @@ namespace
 	constexpr double kWindowIntervalS = 0.05; // 20 Hz : le creusé suit la brosse sans attendre
 	constexpr double kOriginStepCm = 204800.0; // 2 048 m : le bruit du bord (période 6,4 m / 2,56 m) n'y bouge pas
 	constexpr double kDustDensityGPerCm2 = 0.01; // 100 g/m² (Data/Balance/ere0.json), pour estimer la poussière d'un passage prédit
+
+	// Profondeur du creusé, purement visuelle (le débit, les m² et la poussière n'en dépendent pas).
+	// Décision du 6 décembre : 1 cm ; essai demandé à 3 cm. Au lancement : -ProfondeurNettoyage=3,
+	// en jeu : console « pan.Nettoyage.ProfondeurCm 3 ».
+	TAutoConsoleVariable<float> CVarDepthCm(
+		TEXT("pan.Nettoyage.ProfondeurCm"), 1.f,
+		TEXT("Profondeur visible du sol nettoyé, en cm (0 à 10 ; 1 = décision du 6 décembre)."),
+		ECVF_Default);
 }
 
 UPanCleanFeelSubsystem::UPanCleanFeelSubsystem() = default;
@@ -63,6 +74,12 @@ void UPanCleanFeelSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	ContactCalc = std::make_unique<Pan::CleanFeel::ContactFeel>();
 	FeelTexture = LoadObject<UTexture2D>(nullptr, TEXT("/Game/CleanFeel/T_CleanFeel.T_CleanFeel"));
 	MoonParameters = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Regolith/MPC_Lune.MPC_Lune"));
+	float DepthFromCommandLine = 0.f;
+	if (FParse::Value(FCommandLine::Get(), TEXT("ProfondeurNettoyage="), DepthFromCommandLine))
+	{
+		CVarDepthCm->Set(DepthFromCommandLine, ECVF_SetByCommandline);
+		UE_LOG(LogPanCleanFeel, Log, TEXT("Profondeur du creusé : %.1f cm (ligne de commande)."), DepthFromCommandLine);
+	}
 	if (!FeelTexture)
 	{
 		UE_LOG(LogPanCleanFeel, Warning, TEXT("/Game/CleanFeel/T_CleanFeel absente : pas de creusé (lancer tools/cleanfeel/cleanfeel_integrate.py)."));
@@ -180,6 +197,12 @@ void UPanCleanFeelSubsystem::Tick(float DeltaTime)
 	In.DtS = DeltaTime;
 	const Pan::CleanFeel::ContactOutput O = ContactCalc->Update(In);
 	SweptTexels = DirtyTexels = 0;
+	const float DepthCm = FMath::Clamp(CVarDepthCm.GetValueOnGameThread(), 0.f, 10.f);
+	if (MoonParameters && DepthCm != SentDepthCm)
+	{
+		SentDepthCm = DepthCm;
+		UKismetMaterialLibrary::SetScalarParameterValue(this, MoonParameters, TEXT("CleanFeelDepthCm"), DepthCm);
+	}
 	Contact.Dirt = O.Dirt; Contact.Grit = O.Grit; Contact.Smooth = O.Smooth; Contact.Pitch = O.Pitch;
 	Contact.ReserveTicks = O.ReserveTicks; Contact.TickPitch = O.TickPitch; Contact.bSquareMeter = O.bSquareMeter;
 	Contact.Rumble = O.Rumble; Contact.ToolDirt = O.ToolDirt;

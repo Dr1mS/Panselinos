@@ -16,6 +16,32 @@ Tant que ce n'est pas fait, tout reste comme avant (couche entière en un passag
 
 Fait dans cette PR : `Data/Balance/ere0.json` donne `"layer_quarters_per_pass": 1` à la brosse ; `head_speed_mm_s` reste 100 (le débit du GDD, largeur × vitesse, partout : visière, simulateur, Matrice). `PlayerTools` règle `PassesPerRow` = 4 et la tête va 4 fois plus vite (40 cm/s) ; `ToolHost::LimitsFor` relève d'autant le plafond de vitesse envoyé au masque. Le schéma (`docs/contrats/schemas/balance_ere0.schema.json`) et `PanEconomyCatalog` (E0-4) acceptent le nouveau champ. L'empreinte de la coop (E0-10) change : `coop=67338c53a0345623` (g++, clang C++20, clang fast-math), à revérifier sous MSVC (`tools/coop/check_msvc.ps1`).
 
+## 2 bis. La tête suit le curseur, aussi en marchant (demande d'Adrien après l'essai)
+
+À faire dans la colle d'E0-3 (classe du POC qui appelle `PlayerTools::Tick`) :
+
+```cpp
+Tools.Mode = Pan::CleaningTools::HeadMode::FollowAim;   // une fois, à la création
+// à chaque trame, le tracé du curseur au sol (le même que pour viser) :
+In.bHasAim = bCursorHitGround;
+In.Aim = ToVec(Georeference->TransformUnrealPositionToEarthCenteredEarthFixed(CursorHit.ImpactPoint));
+In.bHasGroundUp = true;
+In.GroundUp = ToVec(Georeference->TransformUnrealDirectionToEarthCenteredEarthFixed(CursorHit.ImpactNormal));
+```
+
+Sans `bHasAim`, la tête vise `Feet + Facing × 80 cm`. Plus de rangs automatiques : immobile, la tête ne nettoie rien ; on frotte en bougeant la souris, ou en marchant. Hors de portée (2 m) ou en retard de plus de 30 cm, la tête se lève. Les empreintes d'E0-3 et de la coop ne changent pas (le mode par défaut reste `Pattern`).
+
+## 2 ter. Sol nettoyé blanc-gris au loin (fichier du fil POC)
+
+Le creusé recolore déjà le sol nettoyé en blanc-gris dans sa fenêtre de 64 m. Au-delà, `Regolith.ush` l'assombrit encore. Pour l'éclaircir aussi au loin :
+
+- `Shaders/Regolith/Regolith.ush`, ligne `* (1.0 - saturate(P.CleanDarken) * Clean);` -> `* (1.0 - clamp(P.CleanDarken, -1.0, 1.0) * Clean);`
+- `tools/regolith_integrate.py` : `scalar("Regolith_CleanDarken", -0.8)` (albédo × 1,8 au loin, proche du fond blanc-gris de près). Puis relancer `regolith_integrate.py`.
+
+## 2 quater. Profondeur réglable (essai à 3 cm)
+
+Rien à faire de plus : `UPanCleanFeelSubsystem` envoie `pan.Nettoyage.ProfondeurCm` à `MPC_Lune.CleanFeelDepthCm` dès qu'elle change. Lancer avec `-ProfondeurNettoyage=3` (ou `-ExecCmds="pan.Nettoyage.ProfondeurCm 3"`), ou taper `pan.Nettoyage.ProfondeurCm 3` dans la console. Inutile d'ajouter un réglage dans le POC.
+
 ## 3. Les trois appels du sous-système
 
 `UPanCleanFeelSubsystem` (créé tout seul sur chaque machine qui affiche) :
@@ -50,4 +76,4 @@ Réglages : `MPC_Lune.CleanFeelDepthCm` (1), `CleanFeelRelief` (0 coupe le relie
 
 ## 5. Essai
 
-Lancer avec `-RenderOffscreen` (préférence d'Adrien), frotter à la brosse au même endroit : la bande doit descendre d'un cran à chaque aller ou retour, les m² n'arriver qu'au 4e ; regarder la paroi au soleil rasant (ombre de ~5 cm à 11°) ; vérifier les grains et le coût GPU (`stat gpu`, le nœud de relief sort tout de suite hors du nettoyé).
+Lancer avec `-RenderOffscreen` (préférence d'Adrien), viser le sol avec le curseur et frotter à la brosse au même endroit (puis en marchant) : la bande doit descendre d'un cran à chaque aller ou retour, les m² n'arriver qu'au 4e ; regarder la paroi au soleil rasant (ombre de ~5 cm à 11°) ; vérifier les grains et le coût GPU (`stat gpu`, le nœud de relief sort tout de suite hors du nettoyé).
