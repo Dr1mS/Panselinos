@@ -118,6 +118,13 @@ namespace Pan::CleanFeel
 		/** L'hôte a refusé le passage : sa prédiction est retirée. */
 		void Reject(CommandId Stroke);
 
+		/** Brouillon : le passage que la tête est en train de faire et n'a pas
+		 *  encore envoyé (PlayerTools::PendingStroke), creusé tout de suite pour
+		 *  que le creux suive la tête à chaque trame au lieu d'arriver par bonds
+		 *  de 100 ms. Remplace le brouillon précédent ; nullptr l'efface. Jamais
+		 *  confirmé ni expiré : le vrai passage (StampPredicted) le remplace. */
+		void SetDraft(const CleanStroke* Stroke);
+
 		/** Retire les prédictions restées sans réponse (à appeler chaque trame). */
 		void Expire(int64_t NowMs);
 
@@ -127,6 +134,8 @@ namespace Pan::CleanFeel
 		/** Valeur d'un texel (0 si la tuile n'a pas de trace). */
 		uint16_t TexelAt(MaskTileId Tile, uint32_t X, uint32_t Y) const;
 		uint32_t TileRevision(MaskTileId Tile) const;
+		/** Texels changés depuis la révision Since (rectangle, vide si rien) ; faux : tout relire. */
+		bool TileChangedSince(MaskTileId Tile, uint32_t Since, int32_t& X0, int32_t& Y0, int32_t& X1, int32_t& Y1) const;
 		/** Tuiles qui ont des traces, à moins de RadiusM de Where. */
 		void TilesNear(const Vec3d& Where, double RadiusM, std::vector<MaskTileId>& Out) const;
 		bool GetTileFrame(MaskTileId Tile, MaskTileFrame& Out) const;
@@ -174,7 +183,7 @@ namespace Pan::CleanFeel
 	 *  B = outil (bits 0-2) + 8 si prédit + 16 × quarts par passage (1..4) ;
 	 *  A = sens du dernier passage (0..255).
 	 *  Garde une copie des tuiles et ne relit que celles dont la révision a
-	 *  changé ; ne parcourt que la boîte des texels non nuls. */
+	 *  changé ; ne refait que les texels de la fenêtre qu'elles touchent. */
 	class FeelWindow
 	{
 	public:
@@ -188,6 +197,11 @@ namespace Pan::CleanFeel
 
 		/** Boîte des texels non nuls de la dernière fenêtre (I0, J0 inclus, I1, J1 exclus). */
 		int BoxI0 = 0, BoxJ0 = 0, BoxI1 = 0, BoxJ1 = 0;
+		/** Rectangle réécrit par le dernier appel (à envoyer au GPU ; vide si rien
+		 *  n'a changé). Fill ne refait que ce qui a changé dans les tuiles depuis
+		 *  l'appel précédent, sauf si la fenêtre a bougé : on peut l'appeler à
+		 *  chaque trame. */
+		int DirtyI0 = 0, DirtyJ0 = 0, DirtyI1 = 0, DirtyJ1 = 0;
 
 		struct Impl;
 
@@ -300,5 +314,57 @@ namespace Pan::CleanFeel
 		double TickAccumG = 0.0;
 		MassG LastReserveG = -1;
 		AreaCm2 LastCleanedCm2 = -1;
+	};
+
+	// ------------------------------------------------------------------------
+	// Outil en 3D sous le curseur (Proposition) : la tête de l'outil, à sa
+	// vraie largeur, posée là où elle nettoie, pour voir la portée et la forme
+	// de l'outil (demande d'Adrien après l'essai : « un objet 3D au lieu du
+	// cercle de range »). Des boîtes et des cylindres, sans asset : la colle
+	// les dessine avec les formes de base du moteur.
+	// ------------------------------------------------------------------------
+
+	struct ToolPart
+	{
+		enum class Shape : uint8_t { Box = 0, Cylinder = 1 };  // cylindre : axe AxisZ
+		Shape Kind = Shape::Box;
+		Vec3d Center;
+		Vec3d AxisX, AxisY, AxisZ;  // unitaires, repère lune-fixe
+		Vec3d HalfM;                // demi-tailles le long des axes (m)
+		uint8_t R = 200, G = 200, B = 200;
+	};
+
+	struct ToolModelInput
+	{
+		ToolId Tool = ToolId::None;
+		Pan::Contracts::LengthMm WidthMm = 0;  // largeur effective (améliorations comprises)
+		Vec3d HeadPos;              // centre de la tête, au sol (ToolHead::HeadPosition)
+		Vec3d Up;                   // normale du sol
+		Vec3d Feet;                 // pieds du joueur (le manche part vers lui)
+		bool bWorking = false;      // la tête frotte le sol (ToolHead::IsWorking)
+		double MaxSpeedMps = 0.4;   // vitesse de l'outil (poils couchés à fond au-delà)
+	};
+
+	/** Pose animée de l'outil : la tête suit HeadPos, sa largeur est en travers
+	 *  du mouvement (comme le passage qu'elle nettoie), les poils se couchent
+	 *  vers l'arrière selon la vitesse, la tête se lève de 3 cm quand on ne
+	 *  frotte pas. */
+	class ToolModel
+	{
+	public:
+		void Update(const ToolModelInput& In, double DtS);
+		const std::vector<ToolPart>& Parts() const { return Out; }
+		/** Direction de la largeur de la tête (unitaire), pour les tests. */
+		Vec3d WidthAxis() const { return Side; }
+
+	private:
+		std::vector<ToolPart> Out;
+		Vec3d Fwd{ 0.0, 0.0, 0.0 };   // axe du mouvement, lissé, au signe près
+		Vec3d Side{ 0.0, 0.0, 0.0 };
+		Vec3d LastPos{ 0.0, 0.0, 0.0 };
+		Vec3d MoveDir{ 0.0, 0.0, 0.0 };
+		bool bHasLast = false;
+		double Speed = 0.0;           // m/s, lissée
+		double Lift = 1.0;            // 0 posée .. 1 levée, lissée
 	};
 }

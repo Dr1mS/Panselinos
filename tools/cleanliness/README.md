@@ -82,3 +82,7 @@ Décision d'Adrien : la couche fait 1 cm ; la brosse à dents en enlève 1/4 par
 ## Débit plutôt que vitesse (6 décembre 2026, PR #15)
 
 `TooFast` juge maintenant `largeur × longueur / durée <= MaxWidthMm × MaxHeadSpeedMmPerS` (tolérance 25 %), toujours avec `largeur <= MaxWidthMm`. À pleine largeur, rien ne change ; un trait plus fin peut aller plus vite. C'est ce qui permet à la tête collée au curseur (E0-3, `HeadMode::FollowAim`) de suivre un geste rapide en s'amincissant, au débit du GDD. Demande d'Adrien : « on devrait pouvoir cliquer et bouger la caméra dans tous les sens pour nettoyer plus rapidement mais pas précisément ».
+
+## Journal des tuiles (6 décembre 2026, PR #15)
+
+Chaque tuile chargée garde les 16 dernières modifications (révision, rectangle de texels écrits). `CleanlinessAuthority::TileChangedSince(Tile, Révision, X0, Y0, X1, Y1)` rend le rectangle changé depuis une révision, ou `false` si le journal ne remonte plus assez loin (il faut alors tout relire). La fenêtre du creusé (`Pan::CleanFeel::FeelWindow`) s'en sert pour ne refaire que ce qui a changé à chaque trame. Remis à zéro au chargement et à l'import d'une tuile. Hors empreinte : `masque` inchangée (0614e9f316d6e76c).

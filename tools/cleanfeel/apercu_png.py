@@ -4,6 +4,6 @@ import sys
 
 from PIL import Image
 
-for ppm in sorted(pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ".").glob("creuse_*.ppm")):
+for ppm in sorted(pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ".").glob("*.ppm")):
     Image.open(ppm).save(ppm.with_suffix(".png"))
     print("écrit", ppm.with_suffix(".png"))

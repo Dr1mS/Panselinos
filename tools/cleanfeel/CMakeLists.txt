@@ -65,7 +65,8 @@ target_link_libraries(pan_cleanfeel_tools PUBLIC pan_cleanfeel_deps)
 # Cœur du ressenti : C++17 pur, avertissements stricts.
 add_library(pan_cleanfeel_core STATIC
   ${PAN_SRC}/Private/CleanFeel/PanCleanFeelTrace.cpp
-  ${PAN_SRC}/Private/CleanFeel/PanCleanFeelDust.cpp)
+  ${PAN_SRC}/Private/CleanFeel/PanCleanFeelDust.cpp
+  ${PAN_SRC}/Private/CleanFeel/PanCleanFeelTool.cpp)
 target_include_directories(pan_cleanfeel_core PUBLIC ${PAN_SRC}/Public)
 target_compile_options(pan_cleanfeel_core PRIVATE ${PAN_STRICT_WARNINGS} ${PAN_FP_FLAGS})
 target_link_libraries(pan_cleanfeel_core PUBLIC pan_cleanfeel_mask)

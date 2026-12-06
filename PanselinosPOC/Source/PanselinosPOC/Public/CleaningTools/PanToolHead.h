@@ -123,10 +123,21 @@ namespace Pan::CleaningTools
 		void Tick(const ToolHeadInput& Input, const ToolSpec& Spec, const ToolHeadParams& Params, uint32_t DtMs, std::vector<HeadStroke>& Out);
 
 		bool HasRow() const { return bHasRow; }
-		/** Position de la tête (pour l'animation de la colle). */
+		/** Position de la tête (pour l'animation de la colle). FollowAim : sous le
+		 *  curseur, même levée (survol avant le clic). */
 		Vec3d HeadPosition() const;
 		/** FollowAim : la tête est posée au sol (action tenue, curseur à portée). */
 		bool IsHeadDown() const { return bHeadDown; }
+		/** La tête frotte le sol (FollowAim : posée ; motif : action tenue et rang en cours). */
+		bool IsWorking() const { return bFollowing ? bHeadDown : (bWasAction && bHasRow); }
+		/** Sens du dernier déplacement de la tête (unitaire, dans le plan du sol ; nul au départ). */
+		Vec3d HeadDirection() const;
+		/** Normale du sol sous la tête. */
+		Vec3d HeadUp() const { return bFollowing ? FollowUp : Up; }
+		/** Passage en cours, pas encore envoyé (la tête l'envoie au plus tard
+		 *  après MaxStrokeMs) : ce que le rendu peut creuser tout de suite, à
+		 *  chaque trame, sans attendre. Faux s'il n'y en a pas. */
+		bool PendingStroke(HeadStroke& Out) const;
 		uint32_t RowIndex() const { return Row; }
 		uint32_t RowPassIndex() const { return RowPass; }
 		uint32_t NumReanchors() const { return Reanchors; }
@@ -138,6 +149,7 @@ namespace Pan::CleaningTools
 		void EmitChunk(uint32_t EndOffsetMs, std::vector<HeadStroke>& Out);
 		void TickFollow(const ToolHeadInput& Input, const ToolSpec& Spec, const ToolHeadParams& Params, uint32_t DtMs, std::vector<HeadStroke>& Out);
 		void EmitFollowChunk(uint32_t EndOffsetMs, std::vector<HeadStroke>& Out);
+		bool MakeFollowStroke(HeadStroke& Out) const;
 
 		bool bHasPattern = false;  // un motif existe (ancre, axes)
 		bool bHasRow = false;      // un rang est en cours
@@ -163,6 +175,7 @@ namespace Pan::CleaningTools
 		Vec3d FollowPos;           // tête, au sol
 		Vec3d FollowFrom;          // début du passage en cours
 		Vec3d FollowUp;
+		Vec3d FollowDir;           // sens du dernier déplacement (unitaire)
 		LengthMm FollowWidthMm = 0;     // largeur de l'outil
 		LengthMm FollowMinWidthMm = 2;
 		int64_t FollowSpeedUmPerMs = 0; // plafond de vitesse à pleine largeur

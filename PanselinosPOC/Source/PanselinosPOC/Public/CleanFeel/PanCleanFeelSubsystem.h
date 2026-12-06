@@ -7,7 +7,9 @@
 //   /Game/CleanFeel/T_CleanFeel + MPC_Lune.CleanFeel* (lue par
 //   Shaders/CleanFeel/CleanFeel.ush, branché par tools/cleanfeel/cleanfeel_integrate.py) ;
 // - fait voler les grains (DustSim) dans un composant d'instances ;
-// - calcule les paramètres du son de contact (ContactFeel) pour le lot son (E0-9).
+// - calcule les paramètres du son de contact (ContactFeel) pour le lot son (E0-9) ;
+// - creuse à chaque trame le passage en cours de la brosse (brouillon, jamais envoyé)
+//   et montre l'outil en 3D sous le curseur (ToolModel), à la place du cercle de portée.
 //
 // Rien ici ne part sur le réseau. Le POC n'a que trois appels à ajouter
 // (tools/cleanfeel/INTEGRATION.md) : passage local envoyé, passage confirmé,
@@ -25,10 +27,15 @@
 #include "PanCleanFeelSubsystem.generated.h"
 
 namespace Pan::Cleanliness { class CleanlinessAuthority; }
-namespace Pan::CleanFeel { class TraceLayer; class FeelWindow; class DustSim; class ContactFeel; }
+namespace Pan::CleanFeel { class TraceLayer; class FeelWindow; class DustSim; class ContactFeel; class ToolModel; }
+namespace Pan::CleaningTools { class PlayerTools; }
 class UTexture2D;
 class UMaterialParameterCollection;
 class UInstancedStaticMeshComponent;
+class UStaticMeshComponent;
+class UMaterialInstanceDynamic;
+class UMaterialInterface;
+class UStaticMesh;
 class ACesiumGeoreference;
 
 /** Sorties du son de contact, lues par le lot son (E0-9). */
@@ -71,6 +78,10 @@ public:
 	void SetQuartersPerPass(Pan::Contracts::ToolId Tool, int32 Quarters);
 	/** Joueur de cette machine (ses passages confirmés n'émettent pas de grains une 2e fois). */
 	void SetLocalPlayer(Pan::Contracts::PlayerId Player) { LocalPlayer = Player; }
+	/** Outils du joueur local (une fois, après leur création). À chaque trame, le
+	 *  sous-système en lit le passage en cours (creusé sans attendre la fin du
+	 *  morceau de 100 ms) et la tête (outil en 3D). nullptr pour arrêter. */
+	void SetLocalTools(const Pan::CleaningTools::PlayerTools* Tools);
 
 	/** Appel 1 : le joueur local envoie un passage à l'hôte (le sol se creuse tout de suite). */
 	void OnLocalStroke(const Pan::Contracts::CleanStroke& Stroke);
@@ -91,22 +102,24 @@ public:
 private:
 	void UpdateWindow(const FVector& FeetEcef, bool bForce);
 	void UpdateGrains(double NowS);
+	void UpdateTool(const FVector& FeetEcef, float DeltaTime);
 	bool EnsureView();
 
 	std::unique_ptr<Pan::CleanFeel::TraceLayer> Traces;
 	std::unique_ptr<Pan::CleanFeel::FeelWindow> Window;
 	std::unique_ptr<Pan::CleanFeel::DustSim> Dust;
 	std::unique_ptr<Pan::CleanFeel::ContactFeel> ContactCalc;
+	std::unique_ptr<Pan::CleanFeel::ToolModel> ToolPose;
+	const Pan::CleaningTools::PlayerTools* LocalTools = nullptr;
+	Pan::Contracts::ToolId ShownTool = Pan::Contracts::ToolId::None;
 	const Pan::Cleanliness::CleanlinessAuthority* Mask = nullptr;
 	Pan::Contracts::PlayerId LocalPlayer = 0;
 
 	// Fenêtre (repère lune-fixe, m) et son envoi.
 	FVector WinCenter = FVector::ZeroVector, WinOrigin = FVector::ZeroVector, WinEast = FVector::ZeroVector, WinNorth = FVector::ZeroVector;
 	bool bWinValid = false;
-	double SinceWindowS = 1e9;
-	bool bWindowDirty = true;
+	bool bWindowReset = true;  // tout renvoyer au GPU (masque ou sillons remplacés)
 	std::vector<uint8_t> WinData;
-	int32 LastBox[4] = { 0, 0, 1600, 1600 };  // boîte envoyée au GPU à l'envoi précédent
 	FVector OriginUnreal = FVector(1e30);
 	float SentDepthCm = -1.f;  // pan.Nettoyage.ProfondeurCm envoyée à MPC_Lune.CleanFeelDepthCm
 
@@ -125,4 +138,10 @@ private:
 	UPROPERTY(Transient) TObjectPtr<ACesiumGeoreference> Georeference;
 	UPROPERTY(Transient) TObjectPtr<AActor> GrainActor;
 	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> Grains;
+	UPROPERTY(Transient) TObjectPtr<AActor> ToolActor;
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> ToolMeshes;
+	UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInstanceDynamic>> ToolMaterials;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> ToolCube;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> ToolCylinder;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> ToolShapeMaterial;
 };

@@ -18,14 +18,22 @@ Après l'essai sur son PC (6 décembre, 17 h) :
 7. **3 cm gardés** après essai ; toujours réglable au lancement (`-ProfondeurNettoyage=1`) ou en jeu (`pan.Nettoyage.ProfondeurCm 1`).
 8. **Le clic ne doit pas « ancrer »** : on garde le clic et on balaie la caméra dans tous les sens, plus vite mais moins précisément. La tête colle au curseur ; un geste plus rapide que l'outil donne un trait plus fin (même aire par seconde que le GDD).
 
+Après le 2e essai (6 décembre, 17 h 45) : « creuser n'est toujours pas satisfaisant, c'est pas instantané et pas hyper fluide comme feeling, manquerait peut-être un objet 3D au lieu du cercle de range de l'outil ».
+
+9. **Instantané** : le passage en cours est creusé dès la trame du geste (brouillon `TraceLayer::SetDraft`, jamais envoyé), et la fenêtre n'est refaite que là où les tuiles ont changé, à chaque trame (plus de cadence de 20 Hz ni d'à-coups de 6 à 7 ms). Mesures dans `INTEGRATION.md` §2 quinquies.
+10. **Outil en 3D** sous le curseur au lieu du cercle (**Proposition** pour les formes) : `ToolModel` (`Private/CleanFeel/PanCleanFeelTool.cpp`) pose une tête de la largeur réelle de l'outil, en travers du mouvement, poils couchés selon la vitesse, levée de 3 cm quand on ne frotte pas, manche vers le joueur. Brosse à dents 14 × 20 mm (poils), balayette 25 cm, balai-poussoir 50 cm, aspirateur (buse et tube). Formes simples (cubes et cylindres du moteur) en attendant de vrais modèles. Rendus : `outil_brosse.png`, `outil_balayette.png`.
+
+Limite connue : le masque a des texels de 4 cm, donc le sillon d'une brosse à dents de 2 cm paraît plus large que la brosse (au moins un texel, bord adouci).
+
 ## Ce que fait ce dossier
 
 | Fichier | Contenu | Unreal ? |
 |---|---|---|
 | `Public/CleanFeel/PanCleanFeel.h`, `Private/CleanFeel/PanCleanFeelTrace.cpp` | Couche des sillons (outil + sens de chaque passage, 16 bits par texel de 4 cm, mêmes tuiles que le masque), prédiction locale de ses passages (posée, confirmée, refusée, expirée), fenêtre RGBA8 du creusé (`FeelWindow`) | non |
+| `Private/CleanFeel/PanCleanFeelTool.cpp` | Pose de l'outil en 3D (`ToolModel`) : pièces (boîtes, cylindres) en repère lune-fixe | non |
 | `Private/CleanFeel/PanCleanFeelDust.cpp` | Grains balistiques (`DustSim`) et son de contact (`ContactFeel`) | non |
 | `Shaders/CleanFeel/CleanFeel.ush` | Shader du creusé : bord irrégulier, normale de la paroi, ombre de la paroi vers le soleil, parallaxe de près, sillons, rides « pelouse tondue », éclats du fond | GPU |
-| `Public/Private/CleanFeel/PanCleanFeelSubsystem.*` | Colle : sous-système de monde (fenêtre vers `T_CleanFeel` + `MPC_Lune.CleanFeel*`, grains en instances, sorties du son) | **oui** |
+| `Public/Private/CleanFeel/PanCleanFeelSubsystem.*` | Colle : sous-système de monde (fenêtre vers `T_CleanFeel` + `MPC_Lune.CleanFeel*` à chaque trame, brouillon du passage en cours, outil en 3D, grains en instances, sorties du son) | **oui** |
 | `tools/cleanfeel/cleanfeel_integrate.py` | Branchement du shader dans `M_Regolith`, texture, matériau des grains (appelé par `tools/regolith_integrate.py`) | **oui** |
 | `tools/cleanfeel/test_cleanfeel.cpp`, `apercu_cleanfeel.cpp`, `hlsl_cale.h` | Tests, et rendu hors moteur qui exécute `CleanFeel.ush` compilé en C++ | - |
 
@@ -72,7 +80,7 @@ La profondeur est purement visuelle : le débit, les m², la poussière (100 g/m
 cmake -S tools/cleanfeel -B build/cleanfeel -DCMAKE_BUILD_TYPE=Release
 cmake --build build/cleanfeel
 ctest --test-dir build/cleanfeel --output-on-failure
-build/cleanfeel/apercu_cleanfeel <dossier>     # 3 images PPM du creusé
+build/cleanfeel/apercu_cleanfeel <dossier>     # 5 images PPM : creusé et outil en 3D
 ```
 
 Passe avec g++ (C++17), clang en C++20 et clang en fast-math (via `tools/CMakeLists.txt`).
@@ -85,6 +93,11 @@ Passe avec g++ (C++17), clang en C++20 et clang en fast-math (via `tools/CMakeLi
 | Grains : retombée au sol, portée ≤ 1,2 m, vol ≤ 1,1 s, aspirateur dans la buse, plafond, curseur | `TestDust` | OK |
 | Son : sale -> propre en < 0,3 s, tics, bip du m² | `TestContact` | OK |
 | Chaîne tête d'outil -> masque : débit du GDD gardé avec 4 passages | `TestChain` | 0,1200 m² en 60 s (d'origine : 0,1200) |
-| Le shader compile en C++ et rend | `cleanfeel_shader_cpp` | 3 images |
+| Fenêtre par morceaux = fenêtre refaite en entier, à chaque trame d'un geste | `TestIncrementalWindow` | 0 texel différent |
+| Délai curseur -> creux visible | `TestLatency` | 0 ms (avant : 14 à 69 ms en moyenne, 144 au pire) |
+| Tête collée au curseur : frotté, en marchant, caméra balayée à 1 et 4 Hz, saut, hors de portée | `TestFollow` | OK, débit du GDD tenu |
+| Sans clic, la tête survole le curseur | `TestHover` | OK |
+| Outil en 3D : largeur en travers, pied au sol, poils couchés, levé de 3 cm relâché, manche vers le joueur | `TestToolModel` | OK |
+| Le shader compile en C++ et rend | `cleanfeel_shader_cpp` | 5 images |
 
 Le shader n'a pas été compilé par un compilateur HLSL (pas de dxc dans le cloud) : il est écrit dans le sous-ensemble commun HLSL / C++ et exécuté par l'aperçu ; la compilation dans Unreal est à faire par le fil POC.

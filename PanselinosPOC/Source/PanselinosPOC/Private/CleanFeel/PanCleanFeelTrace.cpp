@@ -11,6 +11,7 @@
 #include "Contracts/PanHeritage.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <set>
 #include <unordered_map>
@@ -36,6 +37,7 @@ namespace Pan::CleanFeel
 			std::vector<uint16_t> Texels;   // kTileTexels, alloué au premier tracé
 			uint32_t Revision = 0;
 			uint64_t LastTouch = 0;
+			Pan::Cleanliness::TileChangeLog Changes;
 			int32_t X0 = int32_t(kTexelsPerSide), Y0 = int32_t(kTexelsPerSide), X1 = -1, Y1 = -1;  // boîte des texels écrits
 		};
 
@@ -82,7 +84,20 @@ namespace Pan::CleanFeel
 		std::vector<MaskTileId> Candidates;
 		std::vector<uint8_t> MaskScratch;
 
+		// Brouillon (passage en cours de la tête, pas encore envoyé).
+		Pending Draft;
+		bool bHasDraft = false;
+		CleanStroke DraftStroke;
+
 		explicit Impl(const TraceConfig& In) : Config(In) {}
+
+		void ClearDraft()
+		{
+			if (!bHasDraft) return;
+			Unpredict(Draft);
+			Draft.Touched.clear();
+			bHasDraft = false;
+		}
 
 		const MaskTileFrame* FrameOf(MaskTileId Id)
 		{
@@ -139,6 +154,7 @@ namespace Pan::CleanFeel
 				const double Half = 0.5 * F.TexelSizeM * double(F.TexelsPerSide);
 				T.CenterM = Add(F.Origin, Add(Scale(F.East, Half), Scale(F.North, Half)));
 				T.Texels.assign(kTileTexels, uint16_t(0));
+				T.Changes.Reset(RevisionCounter);
 				It = Tiles.emplace(Id, std::move(T)).first;
 			}
 			return It->second;
@@ -183,6 +199,30 @@ namespace Pan::CleanFeel
 			}
 		}
 
+		/** Texels changés par l'opération en cours, par tuile. */
+		std::map<MaskTileId, std::array<int32_t, 4>> Changed;
+
+		void Note(MaskTileId Id, int X, int Y)
+		{
+			auto It = Changed.find(Id);
+			if (It == Changed.end()) { Changed.emplace(Id, std::array<int32_t, 4>{ X, Y, X, Y }); return; }
+			auto& B = It->second;
+			B[0] = std::min(B[0], int32_t(X)); B[1] = std::min(B[1], int32_t(Y));
+			B[2] = std::max(B[2], int32_t(X)); B[3] = std::max(B[3], int32_t(Y));
+		}
+
+		void Commit()
+		{
+			for (const auto& E : Changed)
+			{
+				auto It = Tiles.find(E.first);
+				if (It == Tiles.end()) continue;
+				It->second.Revision = ++RevisionCounter;
+				It->second.Changes.Add(It->second.Revision, E.second[0], E.second[1], E.second[2], E.second[3]);
+			}
+			Changed.clear();
+		}
+
 		void Touch(TraceTile& T, int X, int Y)
 		{
 			T.X0 = std::min(T.X0, X); T.X1 = std::max(T.X1, X);
@@ -191,7 +231,7 @@ namespace Pan::CleanFeel
 
 		void Unpredict(const Pending& Pend)
 		{
-			std::set<MaskTileId> Changed;
+			Commit();
 			for (const TouchedTexel& T : Pend.Touched)
 			{
 				auto It = Tiles.find(T.Tile);
@@ -202,9 +242,9 @@ namespace Pan::CleanFeel
 				const int Left = Count - 1;
 				if (Left == 0 && !TraceIsConfirmed(V)) V = 0;  // seule une prédiction était passée là
 				else V = static_cast<uint16_t>((unsigned(V) & ~unsigned(kTracePendingMask | kTracePredicted)) | (unsigned(Left) << kTracePendingShift) | (Left > 0 ? unsigned(kTracePredicted) : 0u));
-				Changed.insert(T.Tile);
+				Note(T.Tile, int(T.Index % kTexelsPerSide), int(T.Index / kTexelsPerSide));
 			}
-			for (const MaskTileId Id : Changed) Tiles[Id].Revision = ++RevisionCounter;
+			Commit();
 		}
 	};
 
@@ -220,11 +260,12 @@ namespace Pan::CleanFeel
 
 	StampResult TraceLayer::StampPredicted(const CleanStroke& Stroke, int64_t NowMs, const CleanlinessAuthority* Mask)
 	{
+		// Le vrai passage remplace le brouillon (qui couvrait le même chemin).
+		if (Stroke.Id.Seq != 0) P->ClearDraft();
 		StampResult R;
 		Pending Pend;
 		Pend.TimeMs = NowMs;
 		const MaskTileId Owner = CleanlinessAuthority::TileIdAt(Scale(Add(Stroke.From, Stroke.To), 0.5));
-		std::set<MaskTileId> Changed;
 		// Masque de la tuile propriétaire, pour savoir ce qui était déjà propre (son).
 		bool bHaveMask = false;
 		if (Mask && Mask->IsTileLoaded(Owner))
@@ -250,9 +291,9 @@ namespace Pan::CleanFeel
 			P->Touch(T, X, Y);
 			T.LastTouch = ++P->TouchCounter;
 			Pend.Touched.push_back(TouchedTexel{ Id, Index });
-			Changed.insert(Id);
+			P->Note(Id, X, Y);
 		});
-		for (const MaskTileId Id : Changed) P->Tiles[Id].Revision = ++P->RevisionCounter;
+		P->Commit();
 		if (!Pend.Touched.empty())
 		{
 			// Un même identifiant renvoyé : on remplace l'ancienne prédiction.
@@ -273,7 +314,6 @@ namespace Pan::CleanFeel
 			P->PendingStrokes.erase(PIt);
 		}
 		const uint16_t Tool = static_cast<uint16_t>(uint16_t(Stroke.Tool) & kTraceToolMask);
-		std::set<MaskTileId> Changed;
 		P->ForEachTexel(Stroke, [&](MaskTileId Id, const MaskTileFrame& F, uint32_t Index, int X, int Y, uint8_t Dir)
 		{
 			TraceTile& T = P->TileFor(Id, F);
@@ -282,10 +322,34 @@ namespace Pan::CleanFeel
 			V = static_cast<uint16_t>((unsigned(Dir) << 8) | Tool | kTraceConfirmed | (unsigned(V) & (kTracePendingMask | kTracePredicted)));
 			P->Touch(T, X, Y);
 			T.LastTouch = ++P->TouchCounter;
-			Changed.insert(Id);
+			P->Note(Id, X, Y);
 		});
-		for (const MaskTileId Id : Changed) P->Tiles[Id].Revision = ++P->RevisionCounter;
+		P->Commit();
 		++P->Stats.Stamped;
+	}
+
+	void TraceLayer::SetDraft(const CleanStroke* Stroke)
+	{
+		if (Stroke && P->bHasDraft)
+		{
+			const CleanStroke& D = P->DraftStroke;
+			if (D.Tool == Stroke->Tool && D.WidthMm == Stroke->WidthMm
+				&& D.From.X == Stroke->From.X && D.From.Y == Stroke->From.Y && D.From.Z == Stroke->From.Z
+				&& D.To.X == Stroke->To.X && D.To.Y == Stroke->To.Y && D.To.Z == Stroke->To.Z) return;  // rien n'a bougé
+		}
+		P->ClearDraft();
+		if (!Stroke) return;
+		CleanStroke S = *Stroke;
+		S.Id.Seq = 0;
+		const uint64_t Stamped = P->Stats.Stamped;
+		StampPredicted(S, 0, nullptr);
+		P->Stats.Stamped = Stamped;
+		auto It = P->PendingStrokes.find(S.Id.Key());
+		if (It == P->PendingStrokes.end()) return;
+		P->Draft = std::move(It->second);
+		P->PendingStrokes.erase(It);
+		P->bHasDraft = true;
+		P->DraftStroke = S;
 	}
 
 	void TraceLayer::Reject(CommandId Stroke)
@@ -318,6 +382,8 @@ namespace Pan::CleanFeel
 	{
 		P->Tiles.clear();
 		P->PendingStrokes.clear();
+		P->Draft.Touched.clear();
+		P->bHasDraft = false;
 		P->Candidates.clear();
 	}
 
@@ -326,6 +392,13 @@ namespace Pan::CleanFeel
 		const auto It = P->Tiles.find(Tile);
 		if (It == P->Tiles.end() || X >= kTexelsPerSide || Y >= kTexelsPerSide) return 0;
 		return It->second.Texels[size_t(Y) * kTexelsPerSide + X];
+	}
+
+	bool TraceLayer::TileChangedSince(MaskTileId Tile, uint32_t Since, int32_t& X0, int32_t& Y0, int32_t& X1, int32_t& Y1) const
+	{
+		const auto It = P->Tiles.find(Tile);
+		if (It == P->Tiles.end()) return false;
+		return It->second.Changes.Since(Since, X0, Y0, X1, Y1);
 	}
 
 	uint32_t TraceLayer::TileRevision(MaskTileId Tile) const
@@ -421,12 +494,46 @@ namespace Pan::CleanFeel
 
 	namespace
 	{
+		struct WinRect
+		{
+			int I0 = 0, J0 = 0, I1 = 0, J1 = 0;
+			bool Empty() const { return I0 >= I1 || J0 >= J1; }
+			void Add(const WinRect& O)
+			{
+				if (O.Empty()) return;
+				if (Empty()) { *this = O; return; }
+				I0 = std::min(I0, O.I0); J0 = std::min(J0, O.J0);
+				I1 = std::max(I1, O.I1); J1 = std::max(J1, O.J1);
+			}
+			WinRect Intersect(const WinRect& O) const
+			{
+				WinRect R{ std::max(I0, O.I0), std::max(J0, O.J0), std::min(I1, O.I1), std::min(J1, O.J1) };
+				if (R.Empty()) R = WinRect{};
+				return R;
+			}
+			WinRect Grow(int D, int N) const
+			{
+				if (Empty()) return *this;
+				return WinRect{ std::max(0, I0 - D), std::max(0, J0 - D), std::min(N, I1 + D), std::min(N, J1 + D) };
+			}
+		};
+
+		WinRect BoxOf(const Affine& A, int X0, int Y0, int X1, int Y1, int N)
+		{
+			WinRect R;
+			if (X1 < X0 || Y1 < Y0) return R;
+			A.WindowBox(X0, Y0, X1, Y1, N, R.I0, R.I1, R.J0, R.J1);
+			if (R.Empty()) R = WinRect{};
+			return R;
+		}
+
 		struct CachedMaskTile
 		{
 			uint32_t Revision = 0;
 			MaskTileFrame Frame;
 			std::vector<uint8_t> Removal;  // 2 octets par texel (CopyRemovalTexels), vide si rien
 			int X0 = 0, Y0 = 0, X1 = -1, Y1 = -1;
+			WinRect Win;                   // rectangle de la fenêtre touché par cette tuile
 			bool bSeen = false;
 		};
 
@@ -436,15 +543,56 @@ namespace Pan::CleanFeel
 			MaskTileFrame Frame;
 			std::vector<uint16_t> Texels;
 			int X0 = 0, Y0 = 0, X1 = -1, Y1 = -1;
+			WinRect Win;
 			bool bSeen = false;
 		};
+
+		bool SameFrame(const WindowFrame& A, const WindowFrame& B)
+		{
+			return A.Texels == B.Texels && A.SizeM == B.SizeM
+				&& A.Origin.X == B.Origin.X && A.Origin.Y == B.Origin.Y && A.Origin.Z == B.Origin.Z
+				&& A.East.X == B.East.X && A.East.Y == B.East.Y && A.East.Z == B.East.Z
+				&& A.North.X == B.North.X && A.North.Y == B.North.Y && A.North.Z == B.North.Z;
+		}
+
+		/** Boîte des texels qui diffèrent entre Old (vide = tout à zéro) et New. */
+		template <typename T>
+		void DiffBox(const std::vector<T>& Old, const std::vector<T>& New, int Stride, int& X0, int& Y0, int& X1, int& Y1)
+		{
+			const int TS = int(kTexelsPerSide);
+			X0 = TS; Y0 = TS; X1 = -1; Y1 = -1;
+			for (int Y = 0; Y < TS; ++Y)
+			{
+				const size_t Row = size_t(Y) * size_t(TS) * size_t(Stride);
+				for (int X = 0; X < TS; ++X)
+				{
+					bool bDiff = false;
+					for (int C = 0; C < Stride; ++C)
+					{
+						const size_t K = Row + size_t(X) * size_t(Stride) + size_t(C);
+						const T O = Old.empty() ? T(0) : Old[K];
+						if (O != New[K]) { bDiff = true; break; }
+					}
+					if (bDiff)
+					{
+						X0 = std::min(X0, X); X1 = std::max(X1, X);
+						Y0 = std::min(Y0, Y); Y1 = std::max(Y1, Y);
+					}
+				}
+			}
+		}
 	}
 
 	struct FeelWindow::Impl
 	{
 		std::map<MaskTileId, CachedMaskTile> MaskTiles;
 		std::map<MaskTileId, CachedTraceTile> TraceTiles;
-		std::vector<uint8_t> DepthCopy;
+		std::vector<uint8_t> Depth0;      // profondeur avant l'extension d'un texel (N²)
+		std::vector<uint8_t> NewRemoval;
+		std::vector<uint16_t> NewTexels;
+		WindowFrame Last;
+		bool bHaveLast = false;
+		WindowStats Totals;
 	};
 
 	FeelWindow::FeelWindow() : P(new Impl()) {}
@@ -452,26 +600,37 @@ namespace Pan::CleanFeel
 
 	WindowStats FeelWindow::Fill(const CleanlinessAuthority* Mask, const TraceLayer* Traces, const WindowFrame& W, std::vector<uint8_t>& Out)
 	{
-		WindowStats St;
 		const int N = int(W.Texels);
 		const size_t Total = size_t(N) * size_t(N) * 4;
-		// Efface seulement la boîte de l'appel précédent.
-		if (Out.size() != Total) Out.assign(Total, uint8_t(0));
-		else
-		{
-			for (int J = BoxJ0; J < BoxJ1; ++J) std::fill(Out.begin() + std::ptrdiff_t((size_t(J) * size_t(N) + size_t(BoxI0)) * 4), Out.begin() + std::ptrdiff_t((size_t(J) * size_t(N) + size_t(BoxI1)) * 4), uint8_t(0));
-		}
-		BoxI0 = N; BoxJ0 = N; BoxI1 = 0; BoxJ1 = 0;
-		if (N <= 0 || !(W.SizeM > 0.0)) return St;
-		const Vec3d Center = Add(W.Origin, Add(Scale(W.East, 0.5 * W.SizeM), Scale(W.North, 0.5 * W.SizeM)));
 		const int TS = int(kTexelsPerSide);
-		auto Grow = [&](int I0, int I1, int J0, int J1)
-		{
-			BoxI0 = std::min(BoxI0, I0); BoxI1 = std::max(BoxI1, I1);
-			BoxJ0 = std::min(BoxJ0, J0); BoxJ1 = std::max(BoxJ1, J1);
-		};
+		const WinRect All{ 0, 0, N, N };
+		DirtyI0 = DirtyJ0 = DirtyI1 = DirtyJ1 = 0;
+		if (N <= 0 || !(W.SizeM > 0.0)) { Out.clear(); BoxI0 = BoxJ0 = BoxI1 = BoxJ1 = 0; return WindowStats{}; }
 
-		// 1. Masque : R = part touchée (bilinéaire dans la tuile), G = profondeur (plus proche).
+		// Tout refaire si la fenêtre a bougé (recentrage) ; sinon seulement ce
+		// qui a changé dans les tuiles depuis l'appel précédent.
+		const bool bFull = Out.size() != Total || P->Depth0.size() != size_t(N) * size_t(N) || !P->bHaveLast || !SameFrame(P->Last, W);
+		if (bFull)
+		{
+			// Premier appel (ou autre taille) : Out peut venir d'ailleurs, on efface tout.
+			if (Out.size() != Total || !P->bHaveLast) Out.assign(Total, uint8_t(0));
+			if (P->Depth0.size() != size_t(N) * size_t(N) || !P->bHaveLast) P->Depth0.assign(size_t(N) * size_t(N), uint8_t(0));
+			const WinRect Old = WinRect{ BoxI0, BoxJ0, BoxI1, BoxJ1 }.Intersect(All);
+			for (int J = Old.J0; J < Old.J1; ++J)
+			{
+				std::fill(Out.begin() + std::ptrdiff_t((size_t(J) * size_t(N) + size_t(Old.I0)) * 4), Out.begin() + std::ptrdiff_t((size_t(J) * size_t(N) + size_t(Old.I1)) * 4), uint8_t(0));
+				std::fill(P->Depth0.begin() + std::ptrdiff_t(size_t(J) * size_t(N) + size_t(Old.I0)), P->Depth0.begin() + std::ptrdiff_t(size_t(J) * size_t(N) + size_t(Old.I1)), uint8_t(0));
+			}
+			P->Totals = WindowStats{};
+			P->Last = W;
+			P->bHaveLast = true;
+		}
+		const Vec3d Center = Add(W.Origin, Add(Scale(W.East, 0.5 * W.SizeM), Scale(W.North, 0.5 * W.SizeM)));
+		WinRect Dirty;
+		WinRect Box;
+		uint32_t MaskTilesWithContent = 0;
+
+		// 1. Tuiles du masque : relire celles dont la révision a changé.
 		if (Mask)
 		{
 			std::vector<MaskTileId> Tiles;
@@ -482,16 +641,48 @@ namespace Pan::CleanFeel
 				CachedMaskTile& C = P->MaskTiles[Tile];
 				C.bSeen = true;
 				const uint32_t Rev = Mask->TileRevision(Tile);
-				if (C.Revision != Rev || C.Frame.TexelsPerSide == 0)
+				int DX0 = TS, DY0 = TS, DX1 = -1, DY1 = -1;
+				const bool bChanged = C.Revision != Rev || C.Frame.TexelsPerSide == 0;
+				int32_t CX0 = 0, CY0 = 0, CX1 = -1, CY1 = -1;
+				const bool bPart = bChanged && C.Frame.TexelsPerSide != 0 && Mask->TileChangedSince(Tile, C.Revision, CX0, CY0, CX1, CY1);
+				if (bPart)
+				{
+					// Seulement le rectangle changé depuis la dernière lecture.
+					C.Revision = Rev;
+					if (CX1 >= CX0 && CY1 >= CY0)
+					{
+						const uint32_t RW = uint32_t(CX1 - CX0 + 1), RH = uint32_t(CY1 - CY0 + 1);
+						P->NewRemoval.resize(size_t(RW) * RH * 2);
+						if (Mask->CopyRemovalTexels(Tile, uint32_t(CX0), uint32_t(CY0), RW, RH, P->NewRemoval.data()))
+						{
+							if (C.Removal.empty()) C.Removal.assign(kTileTexels * 2, uint8_t(0));
+							for (uint32_t Y = 0; Y < RH; ++Y)
+							{
+								uint8_t* Dst = C.Removal.data() + (size_t(CY0 + int32_t(Y)) * TS + size_t(CX0)) * 2;
+								const uint8_t* Src = P->NewRemoval.data() + size_t(Y) * RW * 2;
+								for (uint32_t X = 0; X < RW; ++X)
+								{
+									if (Dst[2 * X] == Src[2 * X] && Dst[2 * X + 1] == Src[2 * X + 1]) continue;
+									Dst[2 * X] = Src[2 * X]; Dst[2 * X + 1] = Src[2 * X + 1];
+									const int XX = CX0 + int(X), YY = CY0 + int(Y);
+									DX0 = std::min(DX0, XX); DX1 = std::max(DX1, XX); DY0 = std::min(DY0, YY); DY1 = std::max(DY1, YY);
+									if (Src[2 * X]) { C.X0 = std::min(C.X0, XX); C.X1 = std::max(C.X1, XX); C.Y0 = std::min(C.Y0, YY); C.Y1 = std::max(C.Y1, YY); }
+								}
+							}
+						}
+					}
+				}
+				else if (bChanged)
 				{
 					C.Revision = Rev;
+					if (!Mask->GetTileFrame(Tile, C.Frame)) { C.Removal.clear(); C.X1 = -1; continue; }
+					P->NewRemoval.resize(kTileTexels * 2);
+					if (!Mask->CopyRemovalTexels(Tile, 0, 0, kTexelsPerSide, kTexelsPerSide, P->NewRemoval.data())) P->NewRemoval.assign(kTileTexels * 2, uint8_t(0));
+					DiffBox(C.Removal, P->NewRemoval, 2, DX0, DY0, DX1, DY1);
 					C.X0 = TS; C.Y0 = TS; C.X1 = -1; C.Y1 = -1;
-					if (!Mask->GetTileFrame(Tile, C.Frame)) continue;
-					C.Removal.resize(kTileTexels * 2);
-					if (!Mask->CopyRemovalTexels(Tile, 0, 0, kTexelsPerSide, kTexelsPerSide, C.Removal.data())) { C.Removal.clear(); continue; }
 					for (int Y = 0; Y < TS; ++Y)
 					{
-						const uint8_t* Row = C.Removal.data() + size_t(Y) * TS * 2;
+						const uint8_t* Row = P->NewRemoval.data() + size_t(Y) * TS * 2;
 						for (int X = 0; X < TS; ++X)
 						{
 							if (Row[2 * X])
@@ -502,44 +693,29 @@ namespace Pan::CleanFeel
 						}
 					}
 					if (C.X1 < 0) { C.Removal.clear(); C.Removal.shrink_to_fit(); }
+					else C.Removal.swap(P->NewRemoval);
 				}
-				if (C.X1 < 0) continue;
 				Affine A;
-				if (!A.Build(C.Frame, W)) continue;
-				++St.Tiles;
-				int I0, I1, J0, J1;
-				A.WindowBox(C.X0, C.Y0, C.X1, C.Y1, N, I0, I1, J0, J1);
-				if (I0 >= I1 || J0 >= J1) continue;
-				Grow(I0, I1, J0, J1);
-				const uint8_t* Rem = C.Removal.data();
-				auto At = [&](int Px, int Py, int Ch) -> double
-				{
-					return (Px >= 0 && Py >= 0 && Px < TS && Py < TS) ? double(Rem[(size_t(Py) * TS + size_t(Px)) * 2 + size_t(Ch)]) : 0.0;
-				};
-				for (int J = J0; J < J1; ++J)
-				{
-					for (int I = I0; I < I1; ++I)
-					{
-						const double Xf = A.X00 + A.Ax * (I + 0.5) + A.Bx * (J + 0.5) - 0.5;
-						const double Yf = A.Y00 + A.Ay * (I + 0.5) + A.By * (J + 0.5) - 0.5;
-						const int X = int(std::floor(Xf)), Y = int(std::floor(Yf));
-						if (X < -1 || Y < -1 || X >= TS || Y >= TS) continue;
-						const double Fx = Xf - X, Fy = Yf - Y;
-						const double Cov = (At(X, Y, 0) * (1.0 - Fx) + At(X + 1, Y, 0) * Fx) * (1.0 - Fy) + (At(X, Y + 1, 0) * (1.0 - Fx) + At(X + 1, Y + 1, 0) * Fx) * Fy;
-						if (Cov <= 0.0) continue;
-						const int NX = int(std::floor(Xf + 0.5)), NY = int(std::floor(Yf + 0.5));
-						const double Depth = At(NX, NY, 1);
-						uint8_t* D = Out.data() + (size_t(J) * size_t(N) + size_t(I)) * 4;
-						const uint8_t C8 = static_cast<uint8_t>(std::min(255.0, Cov + 0.5));
-						if (C8 > D[0]) D[0] = C8;
-						if (Depth > D[1]) D[1] = static_cast<uint8_t>(Depth);
-					}
-				}
+				if (!A.Build(C.Frame, W)) { Dirty.Add(C.Win); C.Win = WinRect{}; continue; }
+				if (bChanged) Dirty.Add(BoxOf(A, DX0 - 1, DY0 - 1, DX1 + 1, DY1 + 1, N));
+				C.Win = C.X1 < 0 ? WinRect{} : BoxOf(A, C.X0, C.Y0, C.X1, C.Y1, N);
+				if (!C.Win.Empty()) ++MaskTilesWithContent;
+				Box.Add(C.Win);
 			}
-			for (auto It = P->MaskTiles.begin(); It != P->MaskTiles.end();) It = It->second.bSeen ? std::next(It) : P->MaskTiles.erase(It);
+			for (auto It = P->MaskTiles.begin(); It != P->MaskTiles.end();)
+			{
+				if (It->second.bSeen) { ++It; continue; }
+				Dirty.Add(It->second.Win);
+				It = P->MaskTiles.erase(It);
+			}
+		}
+		else
+		{
+			for (auto& E : P->MaskTiles) Dirty.Add(E.second.Win);
+			P->MaskTiles.clear();
 		}
 
-		// 2. Traces : B = outil, prédit, quarts par passage ; A = sens. Prédiction ajoutée à R et G.
+		// 2. Tuiles des traces.
 		if (Traces)
 		{
 			std::vector<MaskTileId> Tiles;
@@ -550,97 +726,217 @@ namespace Pan::CleanFeel
 				CachedTraceTile& C = P->TraceTiles[Tile];
 				C.bSeen = true;
 				const uint32_t Rev = Traces->TileRevision(Tile);
-				if (C.Revision != Rev || C.Frame.TexelsPerSide == 0)
+				int DX0 = TS, DY0 = TS, DX1 = -1, DY1 = -1;
+				const bool bChanged = C.Revision != Rev || C.Frame.TexelsPerSide == 0;
+				int32_t CX0 = 0, CY0 = 0, CX1 = -1, CY1 = -1;
+				const bool bPart = bChanged && C.Frame.TexelsPerSide != 0 && Traces->TileChangedSince(Tile, C.Revision, CX0, CY0, CX1, CY1);
+				if (bPart)
+				{
+					// Seulement le rectangle changé (le brouillon de la tête : quelques texels par trame).
+					C.Revision = Rev;
+					if (CX1 >= CX0 && CY1 >= CY0)
+					{
+						const uint32_t RW = uint32_t(CX1 - CX0 + 1), RH = uint32_t(CY1 - CY0 + 1);
+						P->NewTexels.resize(size_t(RW) * RH);
+						if (Traces->CopyTexels(Tile, uint32_t(CX0), uint32_t(CY0), RW, RH, P->NewTexels.data()))
+						{
+							if (C.Texels.empty()) C.Texels.assign(kTileTexels, uint16_t(0));
+							for (uint32_t Y = 0; Y < RH; ++Y)
+							{
+								uint16_t* Dst = C.Texels.data() + size_t(CY0 + int32_t(Y)) * TS + size_t(CX0);
+								const uint16_t* Src = P->NewTexels.data() + size_t(Y) * RW;
+								for (uint32_t X = 0; X < RW; ++X)
+								{
+									if (Dst[X] == Src[X]) continue;
+									Dst[X] = Src[X];
+									const int XX = CX0 + int(X), YY = CY0 + int(Y);
+									DX0 = std::min(DX0, XX); DX1 = std::max(DX1, XX); DY0 = std::min(DY0, YY); DY1 = std::max(DY1, YY);
+									if (Src[X]) { C.X0 = std::min(C.X0, XX); C.X1 = std::max(C.X1, XX); C.Y0 = std::min(C.Y0, YY); C.Y1 = std::max(C.Y1, YY); }
+								}
+							}
+						}
+					}
+				}
+				else if (bChanged)
 				{
 					C.Revision = Rev;
+					if (!Traces->GetTileFrame(Tile, C.Frame)) { C.Texels.clear(); C.X1 = -1; continue; }
+					P->NewTexels.resize(kTileTexels);
+					if (!Traces->CopyTexels(Tile, 0, 0, kTexelsPerSide, kTexelsPerSide, P->NewTexels.data())) P->NewTexels.assign(kTileTexels, uint16_t(0));
+					DiffBox(C.Texels, P->NewTexels, 1, DX0, DY0, DX1, DY1);
 					C.X0 = TS; C.Y0 = TS; C.X1 = -1; C.Y1 = -1;
-					if (!Traces->GetTileFrame(Tile, C.Frame)) continue;
-					C.Texels.resize(kTileTexels);
-					if (!Traces->CopyTexels(Tile, 0, 0, kTexelsPerSide, kTexelsPerSide, C.Texels.data())) { C.Texels.clear(); continue; }
 					for (int Y = 0; Y < TS; ++Y)
 					{
 						for (int X = 0; X < TS; ++X)
 						{
-							if (C.Texels[size_t(Y) * TS + size_t(X)])
+							if (P->NewTexels[size_t(Y) * TS + size_t(X)])
 							{
 								C.X0 = std::min(C.X0, X); C.X1 = std::max(C.X1, X);
 								C.Y0 = std::min(C.Y0, Y); C.Y1 = std::max(C.Y1, Y);
 							}
 						}
 					}
+					if (C.X1 < 0) { C.Texels.clear(); C.Texels.shrink_to_fit(); }
+					else C.Texels.swap(P->NewTexels);
 				}
-				if (C.X1 < 0) continue;
 				Affine A;
-				if (!A.Build(C.Frame, W)) continue;
-				int I0, I1, J0, J1;
-				A.WindowBox(C.X0, C.Y0, C.X1, C.Y1, N, I0, I1, J0, J1);
-				if (I0 >= I1 || J0 >= J1) continue;
-				Grow(I0, I1, J0, J1);
-				for (int J = J0; J < J1; ++J)
+				if (!A.Build(C.Frame, W)) { Dirty.Add(C.Win); C.Win = WinRect{}; continue; }
+				if (bChanged) Dirty.Add(BoxOf(A, DX0 - 1, DY0 - 1, DX1 + 1, DY1 + 1, N));
+				C.Win = C.X1 < 0 ? WinRect{} : BoxOf(A, C.X0, C.Y0, C.X1, C.Y1, N);
+				Box.Add(C.Win);
+			}
+			for (auto It = P->TraceTiles.begin(); It != P->TraceTiles.end();)
+			{
+				if (It->second.bSeen) { ++It; continue; }
+				Dirty.Add(It->second.Win);
+				It = P->TraceTiles.erase(It);
+			}
+		}
+		else
+		{
+			for (auto& E : P->TraceTiles) Dirty.Add(E.second.Win);
+			P->TraceTiles.clear();
+		}
+
+		if (bFull) Dirty = Box;
+		Dirty = Dirty.Intersect(All);
+		const WinRect OutBox = Box.Grow(1, N);
+		BoxI0 = OutBox.I0; BoxJ0 = OutBox.J0; BoxI1 = OutBox.I1; BoxJ1 = OutBox.J1;
+		auto Finish = [&]()
+		{
+			WindowStats St = P->Totals;
+			St.Tiles = MaskTilesWithContent;
+			return St;
+		};
+		if (Dirty.Empty()) return Finish();
+
+		// 3. On efface la zone qui a changé (et on retire ses texels des comptes).
+		for (int J = Dirty.J0; J < Dirty.J1; ++J)
+		{
+			for (int I = Dirty.I0; I < Dirty.I1; ++I)
+			{
+				uint8_t* D = Out.data() + (size_t(J) * size_t(N) + size_t(I)) * 4;
+				if (!bFull)
 				{
-					for (int I = I0; I < I1; ++I)
+					if (D[0]) --P->Totals.TouchedTexels;
+					if (D[2]) --P->Totals.TracedTexels;
+					if (D[2] & 8u) --P->Totals.PredictedTexels;
+				}
+				D[0] = D[1] = D[2] = D[3] = 0;
+				P->Depth0[size_t(J) * size_t(N) + size_t(I)] = 0;
+			}
+		}
+		uint8_t* Depth = P->Depth0.data();
+
+		// 4. Masque : R = part touchée (bilinéaire dans la tuile), profondeur (plus proche).
+		for (auto& E : P->MaskTiles)
+		{
+			const CachedMaskTile& C = E.second;
+			const WinRect R = C.Win.Intersect(Dirty);
+			if (R.Empty() || C.Removal.empty()) continue;
+			Affine A;
+			if (!A.Build(C.Frame, W)) continue;
+			const uint8_t* Rem = C.Removal.data();
+			auto At = [&](int Px, int Py, int Ch) -> double
+			{
+				return (Px >= 0 && Py >= 0 && Px < TS && Py < TS) ? double(Rem[(size_t(Py) * TS + size_t(Px)) * 2 + size_t(Ch)]) : 0.0;
+			};
+			for (int J = R.J0; J < R.J1; ++J)
+			{
+				for (int I = R.I0; I < R.I1; ++I)
+				{
+					const double Xf = A.X00 + A.Ax * (I + 0.5) + A.Bx * (J + 0.5) - 0.5;
+					const double Yf = A.Y00 + A.Ay * (I + 0.5) + A.By * (J + 0.5) - 0.5;
+					const int X = int(std::floor(Xf)), Y = int(std::floor(Yf));
+					if (X < -1 || Y < -1 || X >= TS || Y >= TS) continue;
+					const double Fx = Xf - X, Fy = Yf - Y;
+					const double Cov = (At(X, Y, 0) * (1.0 - Fx) + At(X + 1, Y, 0) * Fx) * (1.0 - Fy) + (At(X, Y + 1, 0) * (1.0 - Fx) + At(X + 1, Y + 1, 0) * Fx) * Fy;
+					if (Cov <= 0.0) continue;
+					const int NX = int(std::floor(Xf + 0.5)), NY = int(std::floor(Yf + 0.5));
+					const double Dp = At(NX, NY, 1);
+					uint8_t* D = Out.data() + (size_t(J) * size_t(N) + size_t(I)) * 4;
+					uint8_t& G = Depth[size_t(J) * size_t(N) + size_t(I)];
+					const uint8_t C8 = static_cast<uint8_t>(std::min(255.0, Cov + 0.5));
+					if (C8 > D[0]) D[0] = C8;
+					if (Dp > G) G = static_cast<uint8_t>(Dp);
+				}
+			}
+		}
+
+		// 5. Traces : B = outil, prédit, quarts par passage ; A = sens. Prédiction ajoutée à R et à la profondeur.
+		for (auto& E : P->TraceTiles)
+		{
+			const CachedTraceTile& C = E.second;
+			const WinRect R = C.Win.Intersect(Dirty);
+			if (R.Empty() || C.Texels.empty()) continue;
+			Affine A;
+			if (!A.Build(C.Frame, W)) continue;
+			for (int J = R.J0; J < R.J1; ++J)
+			{
+				for (int I = R.I0; I < R.I1; ++I)
+				{
+					const double Xf = A.X00 + A.Ax * (I + 0.5) + A.Bx * (J + 0.5);
+					const double Yf = A.Y00 + A.Ay * (I + 0.5) + A.By * (J + 0.5);
+					const int X = int(std::floor(Xf)), Y = int(std::floor(Yf));
+					if (X < 0 || Y < 0 || X >= TS || Y >= TS) continue;
+					const uint16_t V = C.Texels[size_t(Y) * TS + size_t(X)];
+					if (V == 0) continue;
+					const ToolId Tool = TraceTool(V);
+					const int Q = Traces->QuartersPerPass(Tool);
+					uint8_t* D = Out.data() + (size_t(J) * size_t(N) + size_t(I)) * 4;
+					// Les carrés des tuiles se chevauchent (marges) et chaque passage
+					// y est posé à l'identique : le premier qui écrit suffit.
+					if (D[2] != 0) continue;
+					D[2] = static_cast<uint8_t>(unsigned(Tool) | (TraceIsPredicted(V) ? 8u : 0u) | (unsigned(Q) << 4));
+					D[3] = TraceDirection(V);
+					if (TraceIsPredicted(V))
 					{
-						const double Xf = A.X00 + A.Ax * (I + 0.5) + A.Bx * (J + 0.5);
-						const double Yf = A.Y00 + A.Ay * (I + 0.5) + A.By * (J + 0.5);
-						const int X = int(std::floor(Xf)), Y = int(std::floor(Yf));
-						if (X < 0 || Y < 0 || X >= TS || Y >= TS) continue;
-						const uint16_t V = C.Texels[size_t(Y) * TS + size_t(X)];
-						if (V == 0) continue;
-						const ToolId Tool = TraceTool(V);
-						const int Q = Traces->QuartersPerPass(Tool);
-						uint8_t* D = Out.data() + (size_t(J) * size_t(N) + size_t(I)) * 4;
-						// Les carrés des tuiles se chevauchent (marges) et chaque passage
-						// y est posé à l'identique : le premier qui écrit suffit.
-						if (D[2] != 0) continue;
-						D[2] = static_cast<uint8_t>(unsigned(Tool) | (TraceIsPredicted(V) ? 8u : 0u) | (unsigned(Q) << 4));
-						D[3] = TraceDirection(V);
-						if (TraceIsPredicted(V))
+						// Ce que l'hôte va confirmer : la couche descend de Q quarts par passage en vol.
+						uint8_t& G = Depth[size_t(J) * size_t(N) + size_t(I)];
+						const int More = TracePending(V) * Q * 64;
+						D[0] = 255;
+						G = static_cast<uint8_t>(std::min(255, int(G) + More));
+					}
+				}
+			}
+		}
+
+		// 6. Comptes de la zone refaite.
+		for (int J = Dirty.J0; J < Dirty.J1; ++J)
+		{
+			for (int I = Dirty.I0; I < Dirty.I1; ++I)
+			{
+				const uint8_t* D = Out.data() + (size_t(J) * size_t(N) + size_t(I)) * 4;
+				if (D[0]) ++P->Totals.TouchedTexels;
+				if (D[2]) ++P->Totals.TracedTexels;
+				if (D[2] & 8u) ++P->Totals.PredictedTexels;
+			}
+		}
+
+		// 7. Profondeur étendue d'un texel autour des texels touchés (la paroi
+		//    garde la hauteur du fond, au lieu de tomber vers 0 par l'interpolation).
+		const WinRect R1 = Dirty.Grow(1, N);
+		for (int J = R1.J0; J < R1.J1; ++J)
+		{
+			for (int I = R1.I0; I < R1.I1; ++I)
+			{
+				uint8_t Best = Depth[size_t(J) * size_t(N) + size_t(I)];
+				if (Best == 0)
+				{
+					for (int DJ = -1; DJ <= 1; ++DJ)
+					{
+						for (int DI = -1; DI <= 1; ++DI)
 						{
-							// Ce que l'hôte va confirmer : la couche descend de Q quarts par passage en vol.
-							const int More = TracePending(V) * Q * 64;
-							D[0] = 255;
-							D[1] = static_cast<uint8_t>(std::min(255, int(D[1]) + More));
-							++St.PredictedTexels;
+							const int II = I + DI, JJ = J + DJ;
+							if (II < 0 || JJ < 0 || II >= N || JJ >= N) continue;
+							Best = std::max(Best, Depth[size_t(JJ) * size_t(N) + size_t(II)]);
 						}
 					}
 				}
-			}
-			for (auto It = P->TraceTiles.begin(); It != P->TraceTiles.end();) It = It->second.bSeen ? std::next(It) : P->TraceTiles.erase(It);
-		}
-
-		// 3. Profondeur étendue d'un texel autour des texels touchés (la paroi
-		//    garde la hauteur du fond, au lieu de tomber vers 0 par l'interpolation).
-		if (BoxI0 >= BoxI1 || BoxJ0 >= BoxJ1) { BoxI0 = BoxJ0 = BoxI1 = BoxJ1 = 0; return St; }
-		BoxI0 = std::max(0, BoxI0 - 1); BoxJ0 = std::max(0, BoxJ0 - 1);
-		BoxI1 = std::min(N, BoxI1 + 1); BoxJ1 = std::min(N, BoxJ1 + 1);
-		const int BW = BoxI1 - BoxI0, BH = BoxJ1 - BoxJ0;
-		std::vector<uint8_t>& G = P->DepthCopy;
-		G.assign(size_t(BW) * size_t(BH), uint8_t(0));
-		for (int J = 0; J < BH; ++J)
-		{
-			for (int I = 0; I < BW; ++I) G[size_t(J) * size_t(BW) + size_t(I)] = Out[((size_t(J + BoxJ0)) * size_t(N) + size_t(I + BoxI0)) * 4 + 1];
-		}
-		for (int J = 0; J < BH; ++J)
-		{
-			for (int I = 0; I < BW; ++I)
-			{
-				uint8_t* D = Out.data() + ((size_t(J + BoxJ0)) * size_t(N) + size_t(I + BoxI0)) * 4;
-				if (D[0]) ++St.TouchedTexels;
-				if (D[2]) ++St.TracedTexels;
-				if (G[size_t(J) * size_t(BW) + size_t(I)] != 0) continue;
-				uint8_t Best = 0;
-				for (int DJ = -1; DJ <= 1; ++DJ)
-				{
-					for (int DI = -1; DI <= 1; ++DI)
-					{
-						const int II = I + DI, JJ = J + DJ;
-						if (II < 0 || JJ < 0 || II >= BW || JJ >= BH) continue;
-						Best = std::max(Best, G[size_t(JJ) * size_t(BW) + size_t(II)]);
-					}
-				}
-				D[1] = Best;
+				Out[(size_t(J) * size_t(N) + size_t(I)) * 4 + 1] = Best;
 			}
 		}
-		return St;
+		DirtyI0 = R1.I0; DirtyJ0 = R1.J0; DirtyI1 = R1.I1; DirtyJ1 = R1.J1;
+		return Finish();
 	}
 }

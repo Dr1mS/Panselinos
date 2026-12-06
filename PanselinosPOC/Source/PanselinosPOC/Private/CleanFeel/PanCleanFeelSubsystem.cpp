@@ -4,6 +4,9 @@
 
 #include "CleanFeel/PanCleanFeel.h"
 #include "Cleanliness/PanCleanliness.h"
+#include "CleaningTools/PanPlayerTools.h"
+#include "Components/StaticMeshComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "CesiumGeoreference.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -35,7 +38,6 @@ namespace
 	constexpr double kWindowSizeM = 64.0;   // comme la fenêtre proche d'E0-2 (4 cm par texel)
 	constexpr int32 kWindowTexels = 1600;
 	constexpr double kRecenterM = 16.0;
-	constexpr double kWindowIntervalS = 0.05; // 20 Hz : le creusé suit la brosse sans attendre
 	constexpr double kOriginStepCm = 204800.0; // 2 048 m : le bruit du bord (période 6,4 m / 2,56 m) n'y bouge pas
 	constexpr double kDustDensityGPerCm2 = 0.01; // 100 g/m² (Data/Balance/ere0.json), pour estimer la poussière d'un passage prédit
 
@@ -45,6 +47,12 @@ namespace
 	TAutoConsoleVariable<float> CVarDepthCm(
 		TEXT("pan.Nettoyage.ProfondeurCm"), 3.f,
 		TEXT("Profondeur visible du sol nettoyé, en cm (0 à 10 ; 3 = choix d'Adrien du 6 décembre)."),
+		ECVF_Default);
+
+	// Outil en 3D sous le curseur (remplace le cercle de portée). Formes : Proposition.
+	TAutoConsoleVariable<int32> CVarTool3D(
+		TEXT("pan.Nettoyage.Outil3D"), 1,
+		TEXT("1 = outil en 3D sous le curseur (brosse, balayette...), 0 = caché."),
 		ECVF_Default);
 }
 
@@ -72,6 +80,7 @@ void UPanCleanFeelSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	DC.Seed = uint32(FPlatformTime::Cycles());
 	Dust = std::make_unique<Pan::CleanFeel::DustSim>(DC);
 	ContactCalc = std::make_unique<Pan::CleanFeel::ContactFeel>();
+	ToolPose = std::make_unique<Pan::CleanFeel::ToolModel>();
 	FeelTexture = LoadObject<UTexture2D>(nullptr, TEXT("/Game/CleanFeel/T_CleanFeel.T_CleanFeel"));
 	MoonParameters = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Regolith/MPC_Lune.MPC_Lune"));
 	float DepthFromCommandLine = 0.f;
@@ -93,6 +102,14 @@ void UPanCleanFeelSubsystem::Deinitialize()
 		GrainActor->Destroy();
 		GrainActor = nullptr;
 	}
+	if (ToolActor)
+	{
+		ToolActor->Destroy();
+		ToolActor = nullptr;
+	}
+	ToolMeshes.Reset();
+	ToolMaterials.Reset();
+	LocalTools = nullptr;
 	Super::Deinitialize();
 }
 
@@ -104,7 +121,15 @@ TStatId UPanCleanFeelSubsystem::GetStatId() const
 void UPanCleanFeelSubsystem::SetMask(const Pan::Cleanliness::CleanlinessAuthority* InMask)
 {
 	Mask = InMask;
-	bWindowDirty = true;
+	// Autre masque : la fenêtre repart de zéro (ses relevés de tuiles ne valent plus).
+	Window = std::make_unique<Pan::CleanFeel::FeelWindow>();
+	bWindowReset = true;
+}
+
+void UPanCleanFeelSubsystem::SetLocalTools(const Pan::CleaningTools::PlayerTools* Tools)
+{
+	LocalTools = Tools;
+	if (!Tools && Traces) Traces->SetDraft(nullptr);
 }
 
 void UPanCleanFeelSubsystem::SetQuartersPerPass(ToolId Tool, int32 Quarters)
@@ -118,7 +143,8 @@ void UPanCleanFeelSubsystem::SetQuartersPerPass(ToolId Tool, int32 Quarters)
 		if (K != T && Traces) TC.QuartersPerPass[K] = uint8(Traces->QuartersPerPass(ToolId(K)));
 	}
 	Traces = std::make_unique<Pan::CleanFeel::TraceLayer>(TC);
-	bWindowDirty = true;
+	Window = std::make_unique<Pan::CleanFeel::FeelWindow>();
+	bWindowReset = true;
 }
 
 void UPanCleanFeelSubsystem::SetDustVisibility(float Value)
@@ -132,7 +158,6 @@ void UPanCleanFeelSubsystem::OnLocalStroke(const CleanStroke& Stroke)
 	const Pan::CleanFeel::StampResult R = Traces->StampPredicted(Stroke, ClockMs, Mask);
 	SweptTexels += R.Texels;
 	DirtyTexels += R.DirtyTexels;
-	bWindowDirty = true;
 	// Grains tout de suite, d'après ce que cette machine sait du sol (la vraie
 	// masse arrive avec la réponse de l'hôte, mais l'œil n'attend pas).
 	if (Dust && R.Texels > 0)
@@ -149,7 +174,6 @@ void UPanCleanFeelSubsystem::OnStrokeConfirmed(const CleanStroke& Stroke, const 
 {
 	if (!Traces || !Result.IsAccepted()) return;
 	Traces->StampConfirmed(Stroke);
-	bWindowDirty = true;
 	if (Dust && Stroke.Id.Player != LocalPlayer && Result.DustG > 0)
 	{
 		Dust->EmitForStroke(Stroke.Tool, Stroke.From, Stroke.To, Stroke.Up, Stroke.WidthMm, double(Result.DustG), ClockS);
@@ -160,7 +184,6 @@ void UPanCleanFeelSubsystem::OnStrokeRejected(CommandId Stroke)
 {
 	if (!Traces) return;
 	Traces->Reject(Stroke);
-	bWindowDirty = true;
 }
 
 void UPanCleanFeelSubsystem::SetPlayerState(ToolId Tool, bool bActive, MassG ReserveG, MassG CapacityG, AreaCm2 CleanedCm2)
@@ -184,6 +207,15 @@ void UPanCleanFeelSubsystem::Tick(float DeltaTime)
 	ClockMs = int64(ClockS * 1000.0);
 	if (!Traces) return;
 	Traces->Expire(ClockMs);
+
+	// Passage en cours de la tête (pas encore envoyé) : creusé dès cette trame.
+	// Les sous-systèmes « tickables » passent après les acteurs : la tête a déjà
+	// avancé pour cette trame quand on la lit.
+	{
+		CleanStroke Draft;
+		if (LocalTools && LocalTools->PendingStroke(Draft)) Traces->SetDraft(&Draft);
+		else Traces->SetDraft(nullptr);
+	}
 
 	// Son : ce que la tête a trouvé depuis la trame précédente.
 	Pan::CleanFeel::ContactInput In;
@@ -213,9 +245,10 @@ void UPanCleanFeelSubsystem::Tick(float DeltaTime)
 	if (!Pawn || !EnsureView()) return;
 	const FVector Up = FPanMoon::UpAt(Georeference, Pawn->GetActorLocation());
 	const FVector Feet = Pawn->GetActorLocation() - Up * Pawn->GetSimpleCollisionHalfHeight();
-	SinceWindowS += DeltaTime;
-	UpdateWindow(Georeference->TransformUnrealPositionToEarthCenteredEarthFixed(Feet), false);
+	const FVector FeetEcef = Georeference->TransformUnrealPositionToEarthCenteredEarthFixed(Feet);
+	UpdateWindow(FeetEcef, false);
 	UpdateGrains(ClockS);
+	UpdateTool(FeetEcef, DeltaTime);
 }
 
 void UPanCleanFeelSubsystem::UpdateWindow(const FVector& FeetEcef, bool bForce)
@@ -233,10 +266,10 @@ void UPanCleanFeelSubsystem::UpdateWindow(const FVector& FeetEcef, bool bForce)
 		bWinValid = true;
 		bRecentered = true;
 	}
-	if (!bForce && !bRecentered && (!bWindowDirty && SinceWindowS < 0.5)) return;  // rien de neuf (on relit quand même à 2 Hz : passages des autres)
-	if (!bForce && !bRecentered && SinceWindowS < kWindowIntervalS) return;
-	SinceWindowS = 0.0;
-	bWindowDirty = false;
+	// À chaque trame : Fill ne refait que les texels des tuiles changées depuis
+	// l'appel précédent (journal des tuiles), quelques centièmes de ms d'habitude.
+	const bool bAll = bForce || bRecentered || bWindowReset;
+	bWindowReset = false;
 
 	Pan::CleanFeel::WindowFrame W;
 	W.Origin = ToVec(WinOrigin);
@@ -246,12 +279,11 @@ void UPanCleanFeelSubsystem::UpdateWindow(const FVector& FeetEcef, bool bForce)
 	W.Texels = kWindowTexels;
 	Window->Fill(Mask, Traces.get(), W, WinData);
 
-	// Envoi : seulement la boîte des texels non nuls (et l'ancienne, effacée).
-	const int32 I0 = bRecentered ? 0 : FMath::Min(LastBox[0], Window->BoxI0);
-	const int32 J0 = bRecentered ? 0 : FMath::Min(LastBox[1], Window->BoxJ0);
-	const int32 I1 = bRecentered ? kWindowTexels : FMath::Max(LastBox[2], Window->BoxI1);
-	const int32 J1 = bRecentered ? kWindowTexels : FMath::Max(LastBox[3], Window->BoxJ1);
-	LastBox[0] = Window->BoxI0; LastBox[1] = Window->BoxJ0; LastBox[2] = Window->BoxI1; LastBox[3] = Window->BoxJ1;
+	// Envoi : seulement le rectangle réécrit (tout, si la fenêtre a bougé).
+	const int32 I0 = bAll ? 0 : Window->DirtyI0;
+	const int32 J0 = bAll ? 0 : Window->DirtyJ0;
+	const int32 I1 = bAll ? kWindowTexels : Window->DirtyI1;
+	const int32 J1 = bAll ? kWindowTexels : Window->DirtyJ1;
 	if (I1 > I0 && J1 > J0)
 	{
 		const int32 W4 = (I1 - I0) * 4;
@@ -264,6 +296,8 @@ void UPanCleanFeelSubsystem::UpdateWindow(const FVector& FeetEcef, bool bForce)
 		FeelTexture->UpdateTextureRegions(0, 1, Region, uint32(W4), 4, Copy,
 			[](uint8* Data, const FUpdateTextureRegion2D* Regions) { FMemory::Free(Data); delete Regions; });
 	}
+
+	if (!bAll) return;  // le repère du matériau ne change qu'au recentrage
 
 	// Repère pour le matériau (cm, Unreal), origine coupée Hi / Lo comme E0-2.
 	const FVector OriginU = Georeference->TransformEarthCenteredEarthFixedPositionToUnreal(WinOrigin);
@@ -326,5 +360,91 @@ void UPanCleanFeelSubsystem::UpdateGrains(double NowS)
 		Grains->BatchUpdateInstancesTransforms(0, Xf, true, true, true);
 		for (int32 K = 0; K < Count; ++K) Grains->SetCustomDataValue(K, 0, float(Now[K].Shade) / 255.f, false);
 		Grains->MarkRenderStateDirty();
+	}
+}
+
+void UPanCleanFeelSubsystem::UpdateTool(const FVector& FeetEcef, float DeltaTime)
+{
+	using namespace Pan::CleanFeel;
+	UWorld* World = GetWorld();
+	const ToolId Tool = LocalTools ? LocalTools->Equipped() : ToolId::None;
+	const bool bShow = World && Georeference && ToolPose && Tool != ToolId::None && CVarTool3D.GetValueOnGameThread() != 0;
+	if (!bShow)
+	{
+		if (ToolActor) ToolActor->SetActorHiddenInGame(true);
+		return;
+	}
+	if (Tool != ShownTool)
+	{
+		ToolPose = std::make_unique<ToolModel>();  // autre outil : pose repartie de zéro
+		ShownTool = Tool;
+	}
+	const Pan::CleaningTools::ToolHead& Head = LocalTools->Head();
+	const ToolSpec Spec = LocalTools->Catalog().Effective(Tool);
+	ToolModelInput In;
+	In.Tool = Tool;
+	In.WidthMm = Spec.WidthMm;
+	In.HeadPos = Head.HeadPosition();
+	if (In.HeadPos.X == 0.0 && In.HeadPos.Y == 0.0 && In.HeadPos.Z == 0.0) In.HeadPos = ToVec(FeetEcef);  // pas encore de curseur
+	Vec3d E, N, U;
+	LocalFrameAt(In.HeadPos, E, N, U);
+	In.Up = U;
+	In.Feet = ToVec(FeetEcef);
+	In.bWorking = Head.IsWorking();
+	In.MaxSpeedMps = double(Spec.HeadSpeedMmPerS) * double(FMath::Max<uint32>(1, LocalTools->Catalog().Balance().PassesPerRow(Tool))) / 1000.0;
+	ToolPose->Update(In, double(DeltaTime));
+	const std::vector<ToolPart>& Parts = ToolPose->Parts();
+
+	if (!ToolActor)
+	{
+		FActorSpawnParameters Params;
+		Params.ObjectFlags |= RF_Transient;
+		ToolActor = World->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity, Params);
+		if (!ToolActor) return;
+		USceneComponent* Root = NewObject<USceneComponent>(ToolActor, TEXT("PanToolRoot"));
+		ToolActor->SetRootComponent(Root);
+		Root->RegisterComponent();
+	}
+	if (!ToolCube) ToolCube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	if (!ToolCylinder) ToolCylinder = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	if (!ToolShapeMaterial) ToolShapeMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	UMaterialInterface* const ShapeMat = ToolShapeMaterial;
+	while (ToolMeshes.Num() < int32(Parts.size()))
+	{
+		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(ToolActor);
+		C->SetMobility(EComponentMobility::Movable);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetCastShadow(true);
+		C->SetupAttachment(ToolActor->GetRootComponent());
+		C->RegisterComponent();
+		UMaterialInstanceDynamic* M = ShapeMat ? UMaterialInstanceDynamic::Create(ShapeMat, C) : nullptr;
+		if (M) C->SetMaterial(0, M);
+		ToolMeshes.Add(C);
+		ToolMaterials.Add(M);
+	}
+	ToolActor->SetActorHiddenInGame(false);
+	for (int32 K = 0; K < ToolMeshes.Num(); ++K)
+	{
+		UStaticMeshComponent* C = ToolMeshes[K];
+		if (K >= int32(Parts.size()))
+		{
+			C->SetVisibility(false);
+			continue;
+		}
+		const ToolPart& P = Parts[size_t(K)];
+		UStaticMesh* Mesh = P.Kind == ToolPart::Shape::Box ? ToolCube.Get() : ToolCylinder.Get();
+		if (C->GetStaticMesh() != Mesh) C->SetStaticMesh(Mesh);
+		// Cube et cylindre de base : 100 cm, centrés (cylindre : rayon 50 cm, axe Z).
+		const FVector Pos = Georeference->TransformEarthCenteredEarthFixedPositionToUnreal(FromVec(P.Center));
+		const FVector AX = Georeference->TransformEarthCenteredEarthFixedDirectionToUnreal(FromVec(P.AxisX)).GetSafeNormal();
+		const FVector AZ = Georeference->TransformEarthCenteredEarthFixedDirectionToUnreal(FromVec(P.AxisZ)).GetSafeNormal();
+		const FQuat Rot = FRotationMatrix::MakeFromZX(AZ, AX).ToQuat();
+		const FVector Scale(2.0 * P.HalfM.X, 2.0 * P.HalfM.Y, 2.0 * P.HalfM.Z);
+		C->SetWorldTransform(FTransform(Rot, Pos, Scale));
+		C->SetVisibility(true);
+		if (UMaterialInstanceDynamic* M = ToolMaterials[K])
+		{
+			M->SetVectorParameterValue(TEXT("Color"), FLinearColor::FromSRGBColor(FColor(P.R, P.G, P.B)));
+		}
 	}
 }

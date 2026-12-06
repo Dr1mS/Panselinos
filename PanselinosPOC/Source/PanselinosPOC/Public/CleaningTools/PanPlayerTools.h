@@ -58,6 +58,10 @@ namespace Pan::CleaningTools
 		const ToolCatalog& Catalog() const { return Tools; }
 		ToolCatalog& MutableCatalog() { return Tools; }
 		const ToolHead& Head() const { return HeadState; }
+		/** Passage en cours de la tête, pas encore envoyé, en CleanStroke
+		 *  (Id.Seq = 0 : jamais envoyé, seulement pour creuser le rendu à chaque
+		 *  trame, voir Pan::CleanFeel::TraceLayer::SetDraft). */
+		bool PendingStroke(CleanStroke& Out) const;
 		PlayerId Player() const { return Owner; }
 
 		/** Proposition : un outil acheté s'équipe tout seul. */

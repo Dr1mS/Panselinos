@@ -12,6 +12,7 @@
 #include "scenario.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cinttypes>
 #include <cmath>
 #include <cstdio>
@@ -650,6 +651,303 @@ namespace
 	}
 }
 
+namespace
+{
+	/** Fenêtre refaite par morceaux = fenêtre neuve, à travers prédictions,
+	 *  confirmations, refus, brouillons et un recentrage. */
+	void TestIncrementalWindow()
+	{
+		const LocalPlane L = PanTest::MakePlane(kApolloLat, kApolloLon, 0.0);
+		CleanlinessConfig Cfg;
+		Cfg.QuartersPerPass[int(ToolId::Toothbrush)] = 1;
+		CleanlinessAuthority M(Cfg);
+		M.UpdateResidency({ PanTest::At(L, 0.0, 0.0) });
+		TraceConfig TC;
+		TC.QuartersPerPass[int(ToolId::Toothbrush)] = 1;
+		TraceLayer T(TC);
+		FeelWindow FW;
+		std::vector<uint8_t> Win, Win2;
+		WindowFrame W = FrameAround(L, 0.0, 0.0, 16.0, 400);
+		PanGround::PanRng Rng(20261206);
+		uint32_t Seq = 0;
+		std::vector<CleanStroke> InFlight;
+		int Mismatch = 0, Steps = 0;
+		for (int K = 0; K < 240; ++K)
+		{
+			if (K == 150) W = FrameAround(L, 1.0, 0.5, 16.0, 400);  // recentrage
+			const int Op = int(PanTest::RandRange(Rng, 0, 9));
+			const int64_t X0 = PanTest::RandRange(Rng, -5000, 5000), Y0 = PanTest::RandRange(Rng, -5000, 5000);
+			const int64_t X1 = X0 + PanTest::RandRange(Rng, -600, 600), Y1 = Y0 + PanTest::RandRange(Rng, -600, 600);
+			const bool bBrush = PanTest::RandRange(Rng, 0, 2) != 0;
+			const CleanStroke S = Make(L, X0, Y0, X1, Y1, bBrush ? 20 : 250, bBrush ? ToolId::Toothbrush : ToolId::HandBroom, ++Seq);
+			if (Op <= 3) { T.StampPredicted(S, K * 16, &M); InFlight.push_back(S); }
+			else if (Op <= 5 && !InFlight.empty())
+			{
+				const CleanStroke C = InFlight.front();
+				InFlight.erase(InFlight.begin());
+				if (M.ApplyStroke(C, OpenLimits()).IsAccepted()) T.StampConfirmed(C);
+				else T.Reject(C.Id);
+			}
+			else if (Op == 6 && !InFlight.empty()) { T.Reject(InFlight.back().Id); InFlight.pop_back(); }
+			else if (Op == 7) { CleanStroke D = S; D.Id.Seq = 0; T.SetDraft(&D); }
+			else if (Op == 8) T.SetDraft(nullptr);
+			else T.Expire(K * 16);
+			const WindowStats A = FW.Fill(&M, &T, W, Win);
+			FeelWindow Fresh;
+			const WindowStats B = Fresh.Fill(&M, &T, W, Win2);
+			++Steps;
+			if (Win != Win2 || A.TouchedTexels != B.TouchedTexels || A.TracedTexels != B.TracedTexels || A.PredictedTexels != B.PredictedTexels || A.Tiles != B.Tiles)
+			{
+				if (Mismatch == 0)
+				{
+					size_t First = 0;
+					while (First < Win.size() && Win[First] == Win2[First]) ++First;
+					std::printf("  étape %d (op %d) : octet %zu (texel %zu, canal %zu) %d au lieu de %d ; comptes %u/%u %u/%u %u/%u %u/%u ; sale %d,%d-%d,%d\n", K, Op, First, First / 4, First % 4,
+						First < Win.size() ? int(Win[First]) : -1, First < Win.size() ? int(Win2[First]) : -1,
+						A.TouchedTexels, B.TouchedTexels, A.TracedTexels, B.TracedTexels, A.PredictedTexels, B.PredictedTexels, A.Tiles, B.Tiles,
+						FW.DirtyI0, FW.DirtyJ0, FW.DirtyI1, FW.DirtyJ1);
+					const size_t Tx = First / 4;
+					const double XM = W.SizeM * ((double(Tx % W.Texels) + 0.5) / W.Texels) - 8.0, YM = W.SizeM * ((double(Tx / W.Texels) + 0.5) / W.Texels) - 8.0;
+					std::printf("  point %.3f %.3f : trace %04x ; voisins frais", XM, YM, unsigned(TraceAt(T, L, XM, YM)));
+					for (int DJ = -1; DJ <= 1; ++DJ) for (int DI = -1; DI <= 1; ++DI) { const size_t Q = (Tx + size_t(DJ * int(W.Texels) + DI)) * 4; std::printf(" [%d %d %d]", Win2[Q], Win2[Q + 1], Win2[Q + 2]); }
+					std::printf("\n");
+				}
+				++Mismatch;
+			}
+		}
+		std::printf("fenêtre par morceaux : %d étapes, %d différentes d'une fenêtre neuve\n", Steps, Mismatch);
+		CHECK(Mismatch == 0);
+	}
+
+	/** Délai entre le passage du curseur en un point et l'apparition du creux
+	 *  en ce point dans la fenêtre envoyée au GPU, à 60 images par seconde, sur
+	 *  l'hôte (passage appliqué tout de suite).
+	 *  Avant : creux posé par passages de 100 ms, fenêtre envoyée à 20 Hz.
+	 *  Après : brouillon de la tête posé à chaque image, fenêtre refaite à
+	 *  chaque image (seulement ce qui a changé). Il faut ajouter une image pour
+	 *  le GPU (16 ms). */
+	struct LatencyResult { double MeanMs = 0.0, MaxMs = 0.0, FillMs = 0.0, FillMaxMs = 0.0; };
+
+	LatencyResult MeasureLatency(bool bNew, ToolId Tool, LengthMm Width, SpeedMmPerS Speed, uint32_t Passes, double CursorMps)
+	{
+		const LocalPlane L = PanTest::MakePlane(kApolloLat, kApolloLon, 0.0);
+		CleanlinessConfig Cfg;
+		Cfg.QuartersPerPass[int(ToolId::Toothbrush)] = 1;
+		CleanlinessAuthority M(Cfg);
+		M.UpdateResidency({ PanTest::At(L, 0.0, 0.0), PanTest::At(L, 8.0, 0.0) });
+		TraceConfig TC;
+		TC.QuartersPerPass[int(ToolId::Toothbrush)] = 1;
+		TraceLayer T(TC);
+		// Sol déjà bien nettoyé autour (10 m × 6 m à la balayette) : la fenêtre a du travail.
+		uint32_t PreSeq = 100000;
+		for (int Row = 0; Row < 24; ++Row)
+		{
+			const CleanStroke S = Make(L, -6000, 2000 + Row * 250, 4000, 2000 + Row * 250, 250, ToolId::HandBroom, ++PreSeq);
+			for (int K = 0; K < 10; ++K)
+			{
+				CleanStroke P = Make(L, -6000 + K * 1000, 2000 + Row * 250, -5000 + K * 1000, 2000 + Row * 250, 250, ToolId::HandBroom, ++PreSeq);
+				if (M.ApplyStroke(P, OpenLimits()).IsAccepted()) T.StampConfirmed(P);
+			}
+			(void)S;
+		}
+		Pan::CleaningTools::ToolHead Head;
+		Pan::CleaningTools::ToolHeadParams Params = Pan::CleaningTools::DefaultHeadParams(Tool);
+		Params.Mode = Pan::CleaningTools::HeadMode::FollowAim;
+		Params.PassesPerRow = Passes;
+		ToolSpec Spec;
+		Spec.Tool = Tool;
+		Spec.WidthMm = Width;
+		Spec.HeadSpeedMmPerS = Speed;
+		Spec.ReserveCapacityG = 1 << 30;
+		StrokeLimits Lim = OpenLimits();
+		Lim.MaxWidthMm = Width;
+		Lim.MaxHeadSpeedMmPerS = Speed * SpeedMmPerS(Passes);
+		FeelWindow FW;
+		std::vector<uint8_t> Win;
+		const WindowFrame W = FrameAround(L, 0.0, 0.0, 64.0, 1600);
+		FW.Fill(&M, &T, W, Win);
+		uint32_t Seq = 0;
+		LatencyResult R;
+		double Sum = 0.0;
+		int Count = 0;
+		int64_t LastFillMs = -1000;
+		// Points de mesure entre 0,5 s et 1,5 s de geste.
+		std::vector<double> Probes, CursorAt, ShownAt;
+		for (double PX = -2.0 + CursorMps * 0.5; PX < -2.0 + CursorMps * 1.5; PX += 0.01) Probes.push_back(PX);
+		CursorAt.assign(Probes.size(), -1.0);
+		ShownAt.assign(Probes.size(), -1.0);
+		for (int F = 0; F < 120; ++F)  // 2 s
+		{
+			const int64_t NowMs = int64_t(F + 1) * 16;
+			const double X = -2.0 + CursorMps * double(F + 1) * 0.016;
+			Pan::CleaningTools::ToolHeadInput In;
+			In.bAction = true;
+			In.Feet = PanTest::At(L, X - 0.6, -0.5);
+			In.Facing = L.East;
+			In.bHasAim = true;
+			In.Aim = PanTest::At(L, X, 0.0);
+			std::vector<Pan::CleaningTools::HeadStroke> Out;
+			Head.Tick(In, Spec, Params, 16, Out);
+			for (const auto& H : Out)
+			{
+				CleanStroke S;
+				S.Id = CommandId{ 1, ++Seq };
+				S.Tool = Tool;
+				S.From = H.From; S.To = H.To; S.Up = H.Up;
+				S.WidthMm = H.WidthMm;
+				S.DurationMs = H.DurationMs;
+				S.TimeMs = NowMs;
+				T.StampPredicted(S, NowMs, &M);
+				if (M.ApplyStroke(S, Lim).IsAccepted()) T.StampConfirmed(S);
+			}
+			if (bNew)
+			{
+				Pan::CleaningTools::HeadStroke H;
+				if (Head.PendingStroke(H))
+				{
+					CleanStroke D;
+					D.Id = CommandId{ 1, 0 };
+					D.Tool = Tool;
+					D.From = H.From; D.To = H.To; D.Up = H.Up;
+					D.WidthMm = H.WidthMm;
+					D.DurationMs = H.DurationMs;
+					T.SetDraft(&D);
+				}
+				else T.SetDraft(nullptr);
+			}
+			if (bNew || NowMs - LastFillMs >= 50)
+			{
+				LastFillMs = NowMs;
+				const auto T0 = std::chrono::steady_clock::now();
+				FW.Fill(&M, &T, W, Win);
+				const double Ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - T0).count();
+				R.FillMs += Ms;
+				R.FillMaxMs = std::max(R.FillMaxMs, Ms);
+			}
+			// Points de mesure tous les 1 cm le long du chemin : instant où le
+			// curseur y passe, puis instant où la fenêtre y montre un creux.
+			for (size_t K = 0; K < Probes.size(); ++K)
+			{
+				const double PX = Probes[K];
+				if (CursorAt[K] < 0 && X >= PX) CursorAt[K] = double(NowMs);
+				if (ShownAt[K] < 0)
+				{
+					const uint8_t* D = WinAt(Win, W, L, PX, 0.0);
+					if (D[0] >= 64 && D[1] > 0) ShownAt[K] = double(NowMs);  // seuil du bord dans le shader : 0,25
+				}
+			}
+		}
+		for (size_t K = 0; K < Probes.size(); ++K)
+		{
+			if (CursorAt[K] < 0 || ShownAt[K] < 0) continue;
+			const double Ms = std::max(0.0, ShownAt[K] - CursorAt[K]);
+			Sum += Ms;
+			++Count;
+			R.MaxMs = std::max(R.MaxMs, Ms);
+		}
+		R.MeanMs = Count ? Sum / Count : 0.0;
+		R.FillMs /= bNew ? 120.0 : 40.0;
+		return R;
+	}
+
+	/** Outil en 3D : posé au sol sous la tête, à la largeur de l'outil, en
+	 *  travers du mouvement, manche vers le joueur, levé quand on ne frotte pas. */
+	/** FollowAim : sans clic, la tête survole le curseur (l'outil en 3D le suit avant de frotter). */
+	void TestHover()
+	{
+		const LocalPlane L = PanTest::MakePlane(kApolloLat, kApolloLon, 0.0);
+		Pan::CleaningTools::ToolHead Head;
+		Pan::CleaningTools::ToolHeadParams Params = Pan::CleaningTools::DefaultHeadParams(ToolId::Toothbrush);
+		Params.Mode = Pan::CleaningTools::HeadMode::FollowAim;
+		ToolSpec Spec;
+		Spec.Tool = ToolId::Toothbrush;
+		Spec.WidthMm = 20;
+		Spec.HeadSpeedMmPerS = 100;
+		Spec.ReserveCapacityG = 1000;
+		Pan::CleaningTools::ToolHeadInput In;
+		In.Feet = PanTest::At(L, 0.0, 0.0);
+		In.Facing = L.East;
+		In.bHasAim = true;
+		std::vector<Pan::CleaningTools::HeadStroke> Out;
+		for (int F = 0; F < 10; ++F)
+		{
+			In.Aim = PanTest::At(L, 0.5 + 0.01 * F, 0.2);
+			Head.Tick(In, Spec, Params, 16, Out);
+		}
+		const Vec3d D = Sub(Head.HeadPosition(), In.Aim);
+		CHECK(Dot(D, D) < 1e-12);
+		CHECK(!Head.IsWorking() && Out.empty());
+		std::printf("survol : la tête suit le curseur sans clic (%s)\n", Dot(D, D) < 1e-12 ? "ok" : "ÉCHEC");
+	}
+
+	void TestToolModel()
+	{
+		const LocalPlane L = PanTest::MakePlane(kApolloLat, kApolloLon, 0.0);
+		const Vec3d Up = L.Up;
+		ToolModel TM;
+		ToolModelInput In;
+		In.Tool = ToolId::Toothbrush;
+		In.WidthMm = 20;
+		In.Up = Up;
+		In.Feet = PanTest::At(L, -0.6, 0.0);
+		In.bWorking = true;
+		In.MaxSpeedMps = 0.4;
+		// Frotte vers le nord à 30 cm/s pendant 0,5 s.
+		for (int F = 0; F <= 30; ++F)
+		{
+			In.HeadPos = PanTest::At(L, 0.0, 0.3 * F * 0.016);
+			TM.Update(In, 0.016);
+		}
+		const auto& P = TM.Parts();
+		CHECK(P.size() == 3);
+		// Poils : largeur 2 cm, en travers du mouvement (axe de largeur ≈ est-ouest), pied au sol.
+		CHECK(std::fabs(P[0].HalfM.Y - 0.010) < 1e-9);
+		const double Across = std::fabs(Dot(TM.WidthAxis(), L.East));
+		CHECK(Across > 0.95);
+		const Vec3d Foot = Sub(P[0].Center, Scale(P[0].AxisZ, P[0].HalfM.Z));
+		const double FootH = Dot(Sub(Foot, In.HeadPos), Up);
+		CHECK(std::fabs(FootH) < 0.002);
+		// Poils couchés : le haut avance dans le sens du mouvement (nord).
+		CHECK(Dot(P[0].AxisZ, L.North) > 0.1);
+		const double ShearDeg = std::acos(std::min(1.0, Dot(P[0].AxisZ, Up))) * 180.0 / 3.14159265358979;
+		// Manche vers le joueur (à l'ouest), relevé.
+		CHECK(Dot(P[2].AxisZ, L.East) < -0.5 && Dot(P[2].AxisZ, Up) > 0.2);
+		// Relâché : la tête se lève (≈ 3 cm) et les poils se redressent.
+		In.bWorking = false;
+		for (int F = 0; F < 30; ++F) TM.Update(In, 0.016);
+		const Vec3d Foot2 = Sub(TM.Parts()[0].Center, Scale(TM.Parts()[0].AxisZ, TM.Parts()[0].HalfM.Z));
+		const double Lifted = Dot(Sub(Foot2, In.HeadPos), Up);
+		CHECK(Lifted > 0.025 && Lifted < 0.031);
+		CHECK(Dot(TM.Parts()[0].AxisZ, Up) > 0.999);
+		// Balayette : 25 cm de large.
+		In.Tool = ToolId::HandBroom;
+		In.WidthMm = 250;
+		TM.Update(In, 0.016);
+		CHECK(std::fabs(TM.Parts()[0].HalfM.Y - 0.125) < 1e-9);
+		std::printf("outil en 3D : brosse de 2 cm en travers du geste, poils couchés de %.0f°, levée de %.1f cm au repos\n",
+			ShearDeg, Lifted * 100.0);
+	}
+
+	void TestLatency()
+	{
+		struct Case { const char* Name; ToolId Tool; LengthMm W; SpeedMmPerS V; uint32_t Passes; double Mps; };
+		const Case Cases[] = {
+			{ "brosse à 30 cm/s", ToolId::Toothbrush, 20, 100, 4, 0.30 },
+			{ "brosse balayée à 1,5 m/s", ToolId::Toothbrush, 20, 100, 4, 1.5 },
+			{ "balayette à 15 cm/s", ToolId::HandBroom, 250, 200, 1, 0.15 },
+		};
+		for (const Case& C : Cases)
+		{
+			const LatencyResult Old = MeasureLatency(false, C.Tool, C.W, C.V, C.Passes, C.Mps);
+			const LatencyResult New = MeasureLatency(true, C.Tool, C.W, C.V, C.Passes, C.Mps);
+			std::printf("délai curseur -> creux dans la fenêtre, %s : avant %.0f ms en moyenne (%.0f au pire), après %.0f ms (%.0f au pire) ; fenêtre %.2f ms par envoi (%.2f au pire)\n",
+				C.Name, Old.MeanMs, Old.MaxMs, New.MeanMs, New.MaxMs, New.FillMs, New.FillMaxMs);
+			CHECK(New.MeanMs <= Old.MeanMs);
+			CHECK(New.MaxMs <= 16.0);  // au plus une image
+		}
+	}
+}
+
 int main()
 {
 	TestDirection();
@@ -659,6 +957,10 @@ int main()
 	TestContact();
 	TestChain();
 	TestFollow();
+	TestIncrementalWindow();
+	TestLatency();
+	TestHover();
+	TestToolModel();
 	if (GFailures)
 	{
 		std::printf("%d échec(s)\n", GFailures);
