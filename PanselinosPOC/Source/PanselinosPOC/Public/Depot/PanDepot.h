@@ -90,6 +90,8 @@ namespace Pan::Depot
 			IEconomyAuthority& Economy, IGameEventSink* Events);
 
 		bool IsInReach(const Vec3d& PlayerFeet) const;
+		/** Recale la position (dépôt reposé sur le sol chargé) sans toucher au stock. */
+		void SetPosition(const Vec3d& Where) { Cfg.Position = Where; }
 		const DepotConfig& Config() const { return Cfg; }
 		MassG StockG() const { return Stock; }
 		MassG LotG() const { return Lot; }

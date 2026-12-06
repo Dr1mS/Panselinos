@@ -39,6 +39,33 @@ namespace Pan::Depot
 		const double ViewWidthM = 2.0 * DistanceM * PanGround::DetMath::Tan(HalfFovRad);
 		return ViewWidthM * MinPixels / ScreenWidthPx;
 	}
+
+	BeamTube MakeBeamTube(int Sides)
+	{
+		BeamTube T;
+		if (Sides < 3) Sides = 3;
+		const double TwoPi = 2.0 * 3.14159265358979323846;
+		// Une colonne de plus que de côtés : la couture a ses propres U (0 et 1).
+		for (int I = 0; I <= Sides; ++I)
+		{
+			const double A = TwoPi * double(I % Sides) / double(Sides);
+			const double C = PanGround::DetMath::Cos(A), S = PanGround::DetMath::Sin(A);
+			for (int Level = 0; Level < 2; ++Level)
+			{
+				T.Positions.push_back(Vec3d{ 0.5 * C, 0.5 * S, double(Level) });
+				T.Normals.push_back(Vec3d{ C, S, 0.0 });
+				T.U.push_back(double(I) / double(Sides));
+				T.V.push_back(Level == 0 ? 1.0 : 0.0);
+			}
+		}
+		for (int I = 0; I < Sides; ++I)
+		{
+			const int32_t B0 = 2 * I, T0 = 2 * I + 1, B1 = 2 * I + 2, T1 = 2 * I + 3;
+			// Faces tournées vers l'extérieur (le matériau est à deux faces de toute façon).
+			T.Triangles.insert(T.Triangles.end(), { B0, T1, T0, B0, B1, T1 });
+		}
+		return T;
+	}
 }
 
 PAN_FP_STRICT_END

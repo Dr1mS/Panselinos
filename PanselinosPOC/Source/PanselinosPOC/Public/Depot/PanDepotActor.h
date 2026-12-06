@@ -5,7 +5,10 @@
 // machines, l'acteur ne sert qu'à l'affichage et à la portée. Le pylône est un
 // faisceau de kPylonHeightM (100 m, Proposition) dont la largeur suit la
 // distance à la caméra locale pour garder kPylonMinPixels à l'écran
-// (document de gameplay : visible au-delà de l'horizon).
+// (document de gameplay : visible au-delà de l'horizon). Le faisceau est un tube
+// ouvert construit par MakeBeamTube (pas le cylindre du moteur : ses couvercles
+// émissifs donnaient une ellipse jaune). Le dépôt se repose sur le sol chargé
+// (tracé toutes les 2 s) : la hauteur posée dans la carte peut être fausse.
 //
 // Assets : formes de base du moteur et matériau M_PanDepotBeam créé par
 // tools/cleaningtools/cleaningtools_integrate.py (aucun .uasset fait à la main).
@@ -19,6 +22,7 @@
 
 class ACesiumGeoreference;
 class UPointLightComponent;
+class UProceduralMeshComponent;
 class UStaticMeshComponent;
 
 UCLASS()
@@ -29,6 +33,7 @@ class PANSELINOSPOC_API APanDepotActor : public AActor
 public:
 	APanDepotActor();
 
+	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 
@@ -49,17 +54,23 @@ public:
 		Pan::CleaningTools::Reserve& PlayerReserve, Pan::Contracts::IGameEventSink* Events);
 
 	const Pan::Depot::Depot* GetCore() const { return Core.Get(); }
+	/** Accès en écriture pour la session d'hôte (E0-10), sans const_cast. */
+	Pan::Depot::Depot* GetMutableCore() { return Core.Get(); }
 
 private:
 	bool ToMoonFixed(const FVector& Unreal, Pan::Contracts::Vec3d& Out) const;
 	void UpdateBeamWidth();
+	void BuildBeam();
+	/** Pose le dépôt sur le sol (statique) sous lui ; vrai si le sol a été trouvé. */
+	bool SnapToGround();
 
 	TUniquePtr<Pan::Depot::Depot> Core;
 	Pan::Contracts::IEconomyAuthority* Economy = nullptr;
+	double SnapTimerS = 0.0;
 
 	UPROPERTY(Transient) TObjectPtr<ACesiumGeoreference> Georeference;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<USceneComponent> Root;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Base;
-	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Beam;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UProceduralMeshComponent> Beam;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UPointLightComponent> TopLight;
 };

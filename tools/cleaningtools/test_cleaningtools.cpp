@@ -548,6 +548,13 @@ namespace
 		Eco.bRefuseAll = false;
 		const UnloadResult Later = Dep.Unload(UnloadRequest{ CommandId{ 9, Seq++ }, Dc.Depot, 0 }, kOrigin, R, Eco, &Log);
 		Check(Later.SoldG == ((Before + 3000) / 1000) * 1000, "le stock part au dépôt suivant");
+
+		// Dépôt reposé sur le sol : la portée suit, le stock ne bouge pas.
+		const MassG StockKept = Dep.StockG();
+		const Vec3d Lower = Offset(kOrigin, Up, -10.0);
+		Check(!Dep.IsInReach(Offset(Lower, East, 2.0)), "avant recalage : joueur 10 m plus bas hors de portée");
+		Dep.SetPosition(Lower);
+		Check(Dep.IsInReach(Offset(Lower, East, 2.0)) && Dep.StockG() == StockKept, "après recalage : à portée, stock intact");
 	}
 
 	void TestToolsAndInputs()
@@ -607,6 +614,29 @@ namespace
 		Check(std::fabs(Back - kPylonHeightM) < 1e-6, "hauteur visible et distance maximale cohérentes", std::to_string(Back));
 		const double W = BeamWidthForPixelsM(3000.0, 90.0, 2560.0);
 		Check(W > 6.0 && W < 8.0, "faisceau de ~7 m à 3 km pour 3 px en 1440p", std::to_string(W));
+
+		// Tube du faisceau : pas de couvercle (l'ellipse jaune du 6 décembre 2026 venait des
+		// couvercles émissifs du cylindre du moteur), V = 1 au pied et 0 au sommet.
+		const BeamTube T = MakeBeamTube(12);
+		Check(T.Positions.size() == 26 && T.Triangles.size() == 72, "tube à 12 côtés : 26 sommets, 24 triangles");
+		bool bNoCap = true, bVOk = true, bInRange = true;
+		for (size_t I = 0; I + 2 < T.Triangles.size(); I += 3)
+		{
+			const Vec3d& A = T.Positions[size_t(T.Triangles[I])];
+			const Vec3d& B = T.Positions[size_t(T.Triangles[I + 1])];
+			const Vec3d& C = T.Positions[size_t(T.Triangles[I + 2])];
+			if (A.Z == B.Z && B.Z == C.Z) bNoCap = false;  // triangle horizontal = couvercle
+		}
+		for (size_t I = 0; I < T.Positions.size(); ++I)
+		{
+			const Vec3d& P = T.Positions[I];
+			if (!((P.Z == 0.0 && T.V[I] == 1.0) || (P.Z == 1.0 && T.V[I] == 0.0))) bVOk = false;
+			if (std::fabs(P.X * P.X + P.Y * P.Y - 0.25) > 1e-12 || T.Normals[I].Z != 0.0) bInRange = false;
+		}
+		for (int32_t Index : T.Triangles) if (Index < 0 || size_t(Index) >= T.Positions.size()) bInRange = false;
+		Check(bNoCap, "faisceau sans couvercle");
+		Check(bVOk, "V = 1 au pied, 0 au sommet (fondu de M_PanDepotBeam)");
+		Check(bInRange, "tube de rayon 0,5, normales horizontales, indices valides");
 	}
 
 	/** Scénario fixe pour l'empreinte : 4 joueurs, tous les outils, regards variés. */

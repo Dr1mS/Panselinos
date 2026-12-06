@@ -45,6 +45,34 @@ Schéma de commandes proposé par le document de gameplay, figé dans `Public/Cl
 
 Si une de ces touches est déjà prise par la balade du POC (vol, rover), le fil POC choisit ; seul compte que l'ère 0 tienne en 8 touches et qu'aucun outil n'ait de touche à lui.
 
+## Correctif du 6 décembre 2026 : faisceau en ellipse
+
+Constat du fil POC (`docs/captures/2026-12-06_soleil/pylone_depot_ellipse.png`) : au lieu d'une colonne, une ellipse jaune aplatie au-dessus de l'horizon. C'est un disque horizontal vu presque de profil (rapport ~6:1, donc vu à ~10° sous son plan) : un **couvercle** du cylindre `/Engine/BasicShapes/Cylinder`, rendu émissif par le matériau additif, alors que les flancs, eux, ne s'affichaient pas. Cause probable, non vérifiée faute d'éditeur dans le cloud : le fondu de `M_PanDepotBeam` lit la coordonnée V, et l'UV des flancs du cylindre du moteur ne va pas de 0 à 1 le long de la hauteur comme le lot le supposait. La capture `11_soleil` est prise depuis l'étage de descente, à ~150 m du dépôt, face au Soleil : le socle, à contre-jour, se confond avec le ciel noir.
+
+Correctif (branche du lot E0-3) :
+
+1. Le faisceau est un **tube ouvert** construit par le lot (`Pan::Depot::MakeBeamTube`, 12 côtés, `UProceduralMeshComponent`, module déjà listé dans `Build.cs`) : aucun couvercle, V = 1 au pied et 0 au sommet. Le matériau `M_PanDepotBeam` déjà créé sur le PC reste bon : **pas besoin de relancer le script d'assets**.
+2. Le dépôt **se repose sur le sol statique** sous lui (tracé `ECC_WorldStatic` toutes les 2 s, en ignorant joueurs et objets) et recale la position du cœur (`Depot::SetPosition`, stock intact). La hauteur posée par `tools/slice/make_vs_ere0.py` (593,6 m) n'a plus à être exacte.
+3. `APanDepotActor::GetMutableCore()` pour la session d'hôte (E0-10), à la place du `const_cast`.
+4. Les correctifs du fil POC (largeur au point le plus proche de l'axe, regard de la caméra, directions Cesium normalisées) sont gardés tels quels.
+
 ## Captures attendues à l'intégration
 
 Le lot ne voit rien dans le cloud. À l'intégration, avec le premier geste (E0-2) : le sillon de chaque outil au sol, soleil à 8° ; le pylône vu du dépôt, à 1 km et à 3 km.
+
+Pour le pylône, proposition d'ajout au banc de captures (`UPanCaptureSubsystem::BuildViewpoints`, classe du POC, donc à poser par le fil POC), sous une option `-PanCaptureDepot`, avant le bloc `-PanCaptureSky`. Le dépôt est à 150 m à l'est de l'étage de descente (`make_vs_ere0.py`) ; les caméras sont au **nord** du dépôt, regard vers le sud, pour que le Soleil levé à l'est éclaire le socle de côté au lieu de le mettre à contre-jour :
+
+```cpp
+	// -PanCaptureDepot (lot E0-3) : pylône du dépôt vu de près, à 1 km et à 3 km, depuis le nord.
+	if (FParse::Param(FCommandLine::Get(), TEXT("PanCaptureDepot")))
+	{
+		const double DepotLat = Apollo11Lat;      // 0,67416
+		const double DepotLon = 23.478087;        // 150 m à l'est de l'étage de descente
+		Add(TEXT("20_depot_15m"), 0.674655, DepotLon, 1.8, true, DepotLat, DepotLon, 8.0, false, 90.f);
+		Add(TEXT("21_depot_1km"), 0.707138, DepotLon, 1.8, true, DepotLat, DepotLon, 50.0, false, 60.f);
+		Add(TEXT("22_depot_3km"), 0.773094, DepotLon, 1.8, true, DepotLat, DepotLon, 60.0, false, 60.f);
+		return;
+	}
+```
+
+Attendu : à 15 m, le socle éclairé de côté et une colonne ambrée qui monte hors du cadre, plus vive au pied ; à 1 km, une colonne fine (~3 px) de toute sa hauteur au-dessus du sol ; à 3 km, le pied caché par l'horizon (2,4 km pour un œil à 1,7 m), le reste de la colonne visible. Captures à ranger dans `docs/captures/<date>_depot/`.

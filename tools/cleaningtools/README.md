@@ -35,7 +35,7 @@ ctest --test-dir build/cleaningtools --output-on-failure
 
 Sous Windows : `powershell -ExecutionPolicy Bypass -File tools/cleaningtools/check_msvc.ps1` (MSVC en `/fp:precise` puis `/fp:fast /arch:AVX2`).
 
-Résultat attendu (157 vérifications, g++ 13 et clang 18, en C++17 et en C++20 (`-DPAN_CXX_STANDARD=20`, la norme d'Unreal 5), Release et Debug, clang aussi en `-DPAN_FAST_FP=ON`, g++ avec ASan et UBSan) :
+Résultat attendu (164 vérifications, g++ 13 et clang 18, en C++17 et en C++20 (`-DPAN_CXX_STANDARD=20`, la norme d'Unreal 5), Release et Debug, clang aussi en `-DPAN_FAST_FP=ON`, g++ avec ASan et UBSan) :
 
 ```
   brosse_a_dents     débit 0.0020 m²/s (GDD 0.0020), 100.00 % du GDD, 600 passages, 1 ré-ancrages
@@ -45,7 +45,7 @@ Résultat attendu (157 vérifications, g++ 13 et clang 18, en C++17 et en C++20 
   balayette, pas à 70 % de l'idéal : 91.7 % du GDD, 2 ré-ancrages
   balayette, pas à 130 % de l'idéal : 100.0 % du GDD, 3 ré-ancrages
 empreinte outils 2c9bcd048cfa9ea2
-157 vérifications, 0 échecs
+164 vérifications, 0 échecs
 OK
 ```
 
@@ -74,7 +74,7 @@ Le GDD fixe les outils, leurs débits, la boucle micro et courte et les trois mo
 6. **8 touches en ère 0** : Z Q S D, Espace, clic gauche, E, Tab. L'action secondaire (clic droit) n'est liée qu'à partir de l'ère 1, sinon on compte 9 touches (voir « Questions »).
 7. **Conditionnement en lots au dépôt** (GDD §3.2 : « dépôt → conditionnement → vente ») : la poussière part par lots dont le prix tombe juste (1000 / pgcd(prix, 1000) g : 100 g à 10 Crédits/kg). Le reste attend au dépôt et part avec le dépôt suivant. Chaque vente rapporte donc exactement prix × quantité, quel que soit l'arrondi de E0-4, et rien n'est perdu.
 8. **« Vider au dépôt » voyage sur le canal « transactions »** du joueur, et la vente porte le même `CommandId`. Un dépôt sous un lot ne produit pas de vente : E0-4 voit alors un trou dans la séquence.
-9. **Dépôt** : portée d'interaction 4 m ; socle de 3 × 3 × 1,2 m ; faisceau ambré de 100 m de haut, visible jusqu'à ~20 km, dont la largeur suit la distance pour garder 3 pixels à l'écran.
+9. **Dépôt** : portée d'interaction 4 m ; socle de 3 × 3 × 1,2 m ; faisceau ambré de 100 m de haut, visible jusqu'à ~20 km, dont la largeur suit la distance pour garder 3 pixels à l'écran. Le faisceau est un tube ouvert construit par le lot (sans couvercle, correctif du 6 décembre 2026, voir INTEGRATION.md), et le dépôt se repose seul sur le sol chargé.
 10. **Lecteur JSON maison** (200 lignes, entiers exacts) plutôt que `FJsonObject`, pour que le cœur se charge et se teste hors moteur, et que le simulateur E0-5 l'utilise tel quel.
 
 ## Ce que le lot attend des autres

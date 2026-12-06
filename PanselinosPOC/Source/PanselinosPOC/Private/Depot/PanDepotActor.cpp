@@ -15,6 +15,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInterface.h"
 #include "PanMoon.h"
+#include "ProceduralMeshComponent.h"
 #include "UObject/ConstructorHelpers.h"
 
 using namespace Pan::Contracts;
@@ -27,7 +28,6 @@ APanDepotActor::APanDepotActor()
 	SetRootComponent(Root);
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderMesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	// Créé par tools/cleaningtools/cleaningtools_integrate.py ; absent avant l'intégration.
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> BeamMaterial(TEXT("/Game/CleaningTools/M_PanDepotBeam.M_PanDepotBeam"));
 
@@ -38,16 +38,17 @@ APanDepotActor::APanDepotActor()
 	Base->SetRelativeScale3D(FVector(3.0, 3.0, 1.2));
 	Base->SetRelativeLocation(FVector(0.0, 0.0, 60.0));
 
-	// Faisceau : cylindre de 1 m étiré à kPylonHeightM, sans collision ni ombre.
-	Beam = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Faisceau"));
+	// Faisceau : tube ouvert de 1 m (rayon 50 cm, haut de 100 cm, pied à l'origine) étiré à
+	// kPylonHeightM, sans collision ni ombre. Maillage construit par BuildBeam.
+	Beam = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Faisceau"));
 	Beam->SetupAttachment(Root);
-	if (CylinderMesh.Succeeded()) Beam->SetStaticMesh(CylinderMesh.Object);
-	if (BeamMaterial.Succeeded()) Beam->SetMaterial(0, BeamMaterial.Object);
 	Beam->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Beam->SetCastShadow(false);
+	Beam->bUseAsyncCooking = false;
 	const double HeightCm = Pan::Depot::kPylonHeightM * 100.0;
 	Beam->SetRelativeScale3D(FVector(0.5, 0.5, Pan::Depot::kPylonHeightM));
-	Beam->SetRelativeLocation(FVector(0.0, 0.0, 0.5 * HeightCm));
+	Beam->SetRelativeLocation(FVector::ZeroVector);
+	if (BeamMaterial.Succeeded()) Beam->SetMaterial(0, BeamMaterial.Object);
 
 	TopLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("Feu"));
 	TopLight->SetupAttachment(Root);
@@ -55,6 +56,44 @@ APanDepotActor::APanDepotActor()
 	TopLight->SetIntensity(20000.0f);
 	TopLight->SetAttenuationRadius(5000.0f);
 	TopLight->SetLightColor(FLinearColor(1.0f, 0.75f, 0.3f));
+}
+
+void APanDepotActor::BuildBeam()
+{
+	const Pan::Depot::BeamTube Tube = Pan::Depot::MakeBeamTube(12);
+	TArray<FVector> Vertices;
+	TArray<FVector> Normals;
+	TArray<FVector2D> UV0;
+	TArray<int32> Triangles;
+	for (size_t I = 0; I < Tube.Positions.size(); ++I)
+	{
+		// Unités du tube (rayon 0,5, hauteur 1) -> cm : diamètre 100, hauteur 100.
+		Vertices.Add(FVector(Tube.Positions[I].X * 100.0, Tube.Positions[I].Y * 100.0, Tube.Positions[I].Z * 100.0));
+		Normals.Add(FVector(Tube.Normals[I].X, Tube.Normals[I].Y, Tube.Normals[I].Z));
+		UV0.Add(FVector2D(Tube.U[I], Tube.V[I]));
+	}
+	for (int32 Index : Tube.Triangles) Triangles.Add(Index);
+	Beam->CreateMeshSection_LinearColor(0, Vertices, Triangles, Normals, UV0, TArray<FLinearColor>(), TArray<FProcMeshTangent>(), false);
+}
+
+bool APanDepotActor::SnapToGround()
+{
+	if (!Georeference || !GetWorld()) return false;
+	const FVector Here = GetActorLocation();
+	const FVector Up = FPanMoon::UpAt(Georeference, Here);
+	// Sol statique seulement (tuiles Cesium, patch de sol) : ni les joueurs ni les objets posés.
+	FHitResult Hit;
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(PanDepotGround), true, this);
+	const FCollisionObjectQueryParams Objects(ECC_WorldStatic);
+	if (!GetWorld()->LineTraceSingleByObjectType(Hit, Here + Up * 20000.0, Here - Up * 20000.0, Objects, Query)) return false;
+	if (FVector::Dist(Hit.ImpactPoint, Here) > 5.0)
+	{
+		SetActorLocation(Hit.ImpactPoint);
+		SetActorRotation(FRotationMatrix::MakeFromZX(Up, GetActorForwardVector()).Rotator());
+		Pan::Contracts::Vec3d P;
+		if (Core && ToMoonFixed(Hit.ImpactPoint, P)) Core->SetPosition(P);
+	}
+	return true;
 }
 
 bool APanDepotActor::ToMoonFixed(const FVector& Unreal, Vec3d& Out) const
@@ -65,9 +104,16 @@ bool APanDepotActor::ToMoonFixed(const FVector& Unreal, Vec3d& Out) const
 	return true;
 }
 
+void APanDepotActor::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+	BuildBeam();
+}
+
 void APanDepotActor::BeginPlay()
 {
 	Super::BeginPlay();
+	BuildBeam();
 	Georeference = FPanMoon::Find(GetWorld());
 	if (Georeference)
 	{
@@ -83,6 +129,7 @@ void APanDepotActor::BeginPlay()
 	Cfg.InteractRadiusM = InteractRadiusM;
 	Cfg.PricePerKg = UPanCleaningToolComponent::LoadToolBalance().RawDustPricePerKg;
 	Core = MakeUnique<Pan::Depot::Depot>(Cfg);
+	SnapToGround();
 }
 
 bool APanDepotActor::IsInReach(const FVector& PlayerLocation) const
@@ -108,6 +155,13 @@ Pan::Depot::UnloadResult APanDepotActor::HostUnload(const CommandId& Id, int64 N
 void APanDepotActor::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	// Le sol se charge (Cesium) et le patch se reconstruit autour du joueur : on retrace toutes les 2 s.
+	SnapTimerS -= DeltaSeconds;
+	if (SnapTimerS <= 0.0)
+	{
+		SnapTimerS = 2.0;
+		SnapToGround();
+	}
 	UpdateBeamWidth();
 }
 
