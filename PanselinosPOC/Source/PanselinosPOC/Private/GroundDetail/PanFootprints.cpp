@@ -136,6 +136,16 @@ namespace Pan::GroundDetail
 		return true;
 	}
 
+	bool FootprintCenterAtRadius(const MaskTileFrame& Frame, const Footprint& Print, double RadiusM, Vec3d& OutCenter)
+	{
+		Vec3d C;
+		if (!FootprintCenter(Frame, Print, C) || !(RadiusM > 0.0)) return false;
+		const V3 D = ToV(C);
+		if (!(Length(D) > 0.0)) return false;
+		OutCenter = ToC(Mul(Normalize(D), RadiusM));
+		return true;
+	}
+
 	double FootprintYawRad(const Footprint& Print) { return double(Print.Yaw) * (DetMath::kTwoPi / 256.0); }
 	double FootprintDepthM(const Footprint& Print) { return double(Print.DepthQ) * kFootprintDepthUnitM; }
 
@@ -274,6 +284,8 @@ namespace Pan::GroundDetail
 				Prints.resize(Kept);
 				++It->second.Revision;
 				Erased += TileErased;
+				// Une tuile vide disparaît : hôte et joueur arrivé (instantané vide) gardent le même état.
+				if (Prints.empty() && It->second.Trample.empty()) Tiles.erase(It);
 			}
 		}
 		return Erased;
@@ -314,11 +326,16 @@ namespace Pan::GroundDetail
 	bool FootprintStore::ExportTile(MaskTileId Tile, std::vector<uint8_t>& Out) const
 	{
 		Out.clear();
-		const auto It = Tiles.find(Tile);
-		if (It == Tiles.end()) return false;
 		const uint8_t Magic[4] = { 'P', 'F', 'T', '1' };
 		Out.insert(Out.end(), Magic, Magic + 4);
 		PutU64(Out, Tile);
+		const auto It = Tiles.find(Tile);
+		if (It == Tiles.end())
+		{
+			PutU32(Out, 0);
+			Out.push_back(0);
+			return true;
+		}
 		PutU32(Out, uint32_t(It->second.Prints.size()));
 		for (const Footprint& F : It->second.Prints) PutPrint(Out, F);
 		Out.push_back(It->second.Trample.empty() ? 0 : 1);
@@ -336,6 +353,11 @@ namespace Pan::GroundDetail
 		const bool bTrample = Data[Need - 1] != 0;
 		const size_t TrampleBytes = size_t(kTrampleCellsPerSide) * kTrampleCellsPerSide;
 		if (Data.size() != Need + (bTrample ? TrampleBytes : 0)) return false;
+		if (Count == 0 && !bTrample)
+		{
+			Tiles.erase(Tile);
+			return true;
+		}
 		TileData& T = Tiles[Tile];
 		T.Prints.clear();
 		for (uint32_t I = 0; I < Count; ++I) T.Prints.push_back(GetPrint(Data.data() + 16 + size_t(I) * kFootprintWireBytes));
@@ -343,6 +365,17 @@ namespace Pan::GroundDetail
 		if (bTrample) T.Trample.assign(Data.begin() + std::ptrdiff_t(Need), Data.end());
 		++T.Revision;
 		return true;
+	}
+
+	void FootprintStore::ReleaseTile(MaskTileId Tile) { Tiles.erase(Tile); }
+
+	uint64_t FootprintStore::TileHash(MaskTileId Tile) const
+	{
+		const auto It = Tiles.find(Tile);
+		if (It == Tiles.end()) return 0;
+		std::vector<uint8_t> B;
+		ExportTile(Tile, B);
+		return HashBytes(kFnvOffset, B.data(), B.size());
 	}
 
 	void FootprintStore::SaveState(std::vector<uint8_t>& Out) const

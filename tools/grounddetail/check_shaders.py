@@ -42,7 +42,7 @@ float4 main(float4 Pos : SV_Position, float2 Uv : TEXCOORD0, float3 L : TEXCOORD
 	const float2 SunUv = MicroShadowSunUv(L, float3(1, 0, 0), float3(0, 1, 0), float2x2(1, 0, 0, 1));
 	const float Lit = MicroShadowLit(H0, S0, H1, S1, Uv, ddx(Uv), ddy(Uv), SunUv, L.z, 0.02);
 	float Opacity, HeightM, AlbedoMul;
-	FootprintShade(Uv - 0.5, 0.015, 1u, Pos.x, Opacity, HeightM, AlbedoMul);
+	FootprintShade(FootprintDecalPos(Uv, float2(0.38, 0.18)), 0.015, 1u, Pos.x, Opacity, HeightM, AlbedoMul);
 	const float S = PebbleCleanScale(1.0, Pos.y);
 	const float3 W = PebbleCleanWpo(L, S);
 	return float4(Lit, Opacity * AlbedoMul + HeightM, PebbleAlbedo(0.12, 1.1, Uv.x) + W.x, 1);

@@ -38,6 +38,16 @@ float FootprintTread(float2 P)
 	return smoothstep(0.30, 0.38, F) * (1.0 - smoothstep(0.62, 0.70, F));
 }
 
+// Décalque différé d'Unreal (DeferredDecal.usf) : UV.x suit le Z local du décalque (orienter
+// le décalque par MakeFromXZ(-Haut, Avant) : Z local = vers la pointe), UV.y suit le Y local
+// (vers la DROITE du pied). Position dans le repère de la semelle pour un décalque de
+// SizeM.x (long) × SizeM.y (large) ; la composante y d'une normale calculée dans ce repère
+// change de signe en espace tangent du décalque (voir tools/grounddetail/footprint_material.py).
+float2 FootprintDecalPos(float2 Uv, float2 SizeM)
+{
+	return float2((Uv.x - 0.5) * SizeM.x, (0.5 - Uv.y) * SizeM.y);
+}
+
 // Sorties :
 //   Opacity    : couverture du décalque (bord doux de 1 cm, effacé là où le sol est nettoyé)
 //   HeightM    : hauteur relative au sol (négative : creux), pour le relief (POM ou normale)

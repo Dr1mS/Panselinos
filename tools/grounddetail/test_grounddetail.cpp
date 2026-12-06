@@ -255,6 +255,23 @@ namespace
 			std::vector<uint8_t> B;
 			if (Host.Mask.ExportTile(T, B)) Client.Mask.ImportTile(B);
 		}
+		// Masque de départ (avant tout passage), pour rejouer le journal depuis le début.
+		struct Snapshot
+		{
+			std::map<MaskTileId, std::vector<uint8_t>> Blobs;
+			bool ExportTile(MaskTileId T, std::vector<uint8_t>& B) const
+			{
+				const auto It = Blobs.find(T);
+				if (It == Blobs.end()) return false;
+				B = It->second;
+				return true;
+			}
+		} Host0;
+		for (MaskTileId T : Tiles)
+		{
+			std::vector<uint8_t> B;
+			if (Host.Mask.ExportTile(T, B)) Host0.Blobs[T] = B;
+		}
 		struct Msg { bool bStroke; FootprintEvent Ev; CleanStroke St; };
 		std::vector<Msg> Log;   // ce que l'hôte diffuse, dans l'ordre
 		int Seq = 0;
@@ -369,6 +386,60 @@ namespace
 		CHECK(Client.Mask.MaskHash() == Host.Mask.MaskHash());
 		CHECK(Client.Prints.StateHash() == Host.Prints.StateHash());
 
+		// Joueur qui arrive en cours de partie : la moitié du journal est déjà jouée. Il reçoit,
+		// pour chaque tuile, le masque PUIS les empreintes (même ordre que TileData de E0-10),
+		// puis la suite du journal. Il doit finir comme l'hôte, tuile par tuile.
+		{
+			Machine Mid, Late;
+			for (MaskTileId T : Tiles)
+			{
+				std::vector<uint8_t> B;
+				if (Host0.ExportTile(T, B)) Mid.Mask.ImportTile(B);
+			}
+			const size_t Half = Log.size() / 2;
+			auto Play = [&](Machine& M, const Msg& E)
+			{
+				if (E.bStroke)
+				{
+					M.Mask.ApplyStroke(E.St, OpenLimits());
+					M.Prints.ApplyStroke(M.Mask, E.St);
+				}
+				else M.Prints.Apply(E.Ev);
+			};
+			for (size_t K = 0; K < Half; ++K) Play(Mid, Log[K]);
+			// Toutes les tuiles touchées par la marche (l'hôte en a chargé d'autres en route).
+			std::set<MaskTileId> All(Tiles.begin(), Tiles.end());
+			std::vector<MaskTileId> W;
+			Host.Prints.TilesWithPrints(W);
+			All.insert(W.begin(), W.end());
+			Mid.Prints.TilesWithPrints(W);
+			All.insert(W.begin(), W.end());
+			for (MaskTileId T : All)
+			{
+				std::vector<uint8_t> B;
+				if (Mid.Mask.ExportTile(T, B)) Late.Mask.ImportTile(B);
+				CHECK(Mid.Prints.ExportTile(T, B));
+				CHECK(Late.Prints.ImportTile(B));
+			}
+			CHECK(Late.Prints.StateHash() == Mid.Prints.StateHash());
+			for (size_t K = Half; K < Log.size(); ++K) Play(Late, Log[K]);
+			bool bTiles = true;
+			for (MaskTileId T : All) if (Late.Prints.TileHash(T) != Host.Prints.TileHash(T)) bTiles = false;
+			std::printf("   joueur arrivé à mi-partie (%zu tuiles) : empreintes %s (%zu)\n", All.size(),
+				Late.Prints.StateHash() == Host.Prints.StateHash() ? "identiques" : "DIFFERENTES", Late.Prints.TotalPrints());
+			CHECK(bTiles);
+			CHECK(Late.Prints.StateHash() == Host.Prints.StateHash());
+			CHECK(Late.Mask.MaskHash() == Host.Mask.MaskHash());
+			// Tuile déchargée puis instantané vide : rien ne reste.
+			Late.Prints.ReleaseTile(Tiles.front());
+			CHECK(Late.Prints.TileHash(Tiles.front()) == 0);
+			std::vector<uint8_t> Empty;
+			FootprintStore None;
+			CHECK(None.ExportTile(Tiles.front(), Empty));
+			CHECK(Late.Prints.ImportTile(Empty));
+			CHECK(Late.Prints.TileHash(Tiles.front()) == 0);
+		}
+
 		// Joueur qui arrive : export / import par tuile, sauvegarde.
 		FootprintStore Late;
 		std::vector<MaskTileId> WithPrints;
@@ -389,7 +460,7 @@ namespace
 		CHECK(!Loaded.LoadState(Save));
 		CHECK(Loaded.StateHash() == Host.Prints.StateHash());
 
-		// Position et cap quantifiés : erreur < 1 mm et < 1,5°.
+		// Position et cap quantifiés : erreur < 1 mm et < 1,5°. Centre ramené au rayon voulu.
 		{
 			FootprintEvent E;
 			const Vec3d W = PanTest::At(L, 0.37, 0.81);
@@ -404,6 +475,10 @@ namespace
 			const double Err = std::sqrt((WX - CX) * (WX - CX) + (WY - CY) * (WY - CY)) * F.TexelSizeM;
 			CHECK(Err < 0.001);
 			CHECK(FootprintDepthM(E.Print) > 0.0119 && FootprintDepthM(E.Print) < 0.0121);
+			Vec3d G;
+			const double RW = std::sqrt(W.X * W.X + W.Y * W.Y + W.Z * W.Z);
+			CHECK(FootprintCenterAtRadius(F, E.Print, RW, G));
+			CHECK(PanTest::Dist(G, W) < 0.002);
 		}
 		return Host.Prints.StateHash();
 	}
@@ -524,6 +599,8 @@ int main()
 	const uint64_t HComp = TestCompaction();
 	TestDust();
 	const uint64_t HHor = TestHorizon();
+	// Patch de test (lot B) : s'il diffère, c'est l'entrée des cailloux qui a changé, pas le semis.
+	Hash("patch_test", Patch.hash);
 	Hash("cailloux", HPeb);
 	Hash("rochers", HRock);
 	Hash("empreintes", HFoot);
@@ -531,6 +608,7 @@ int main()
 	Hash("horizon", HHor);
 #ifndef PAN_SKIP_REFERENCE_HASH
 	// Références : g++ 13 et clang 18 (C++17, C++20, fast-math pour clang) ; MSVC à vérifier sur le PC.
+	CHECK(Patch.hash == 0x3cd1e02d28bd3603ull);
 	CHECK(HPeb == 0xb4ed42f4392a2ddeull);
 	CHECK(HRock == 0x2e43035e7faabbf7ull);
 	CHECK(HFoot == 0x1ba496246b5f2bd0ull);

@@ -1,5 +1,6 @@
 {
-  "_note": "Lot « sol proche » (cailloux, blocs, empreintes, ombre du micro-relief) : empreintes de test_grounddetail, mesurées le 2026-12-06 avec g++ 13 (C++17), clang 18 (C++17, C++20, fast-math). g++ en fast-math ignore les pragmas de flottant strict : « cailloux » y diffère, ce n'est pas une configuration d'Unreal. MSVC à vérifier par le fil POC (check_msvc.ps1).",
+  "_note": "Lot « sol proche » (cailloux, blocs, empreintes, ombre du micro-relief) : empreintes de test_grounddetail, mesurées le 2026-12-06 avec g++ 13 (C++17), clang 18 (C++17, C++20, fast-math avec contraction FMA permise hors pragmas, comme MSVC /fp:fast). g++ en fast-math ignore les pragmas de flottant strict : le patch de test du lot B (« patch_test »), donc « cailloux », y diffère, ce n'est pas une configuration d'Unreal. MSVC à vérifier par le fil POC (check_msvc.ps1).",
+  "grounddetail/patch_test": "3cd1e02d28bd3603",
   "grounddetail/cailloux": "b4ed42f4392a2dde",
   "grounddetail/rochers": "2e43035e7faabbf7",
   "grounddetail/empreintes": "1ba496246b5f2bd0",

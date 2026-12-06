@@ -28,7 +28,12 @@ if(MSVC)
   endif()
 else()
   set(PAN_STRICT_WARNINGS -Wall -Wextra -Wshadow -Wpedantic -Wconversion -Wsign-conversion -Wold-style-cast -Werror)
-  if(PAN_FAST_FP)
+  if(PAN_FAST_FP AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    # Comme MSVC en /fp:fast : contraction FMA permise partout où un pragma ne l'interdit
+    # pas (-ffp-contract=on respecte les pragmas, « fast » les ignorerait). C'est ce qui a
+    # attrapé les fonctions inline de PanGroundDetailCommon.h hors du flottant strict.
+    set(PAN_FP_FLAGS -ffast-math -ffp-contract=on -march=native)
+  elseif(PAN_FAST_FP)
     set(PAN_FP_FLAGS -ffast-math -ffp-contract=off -march=native)
   else()
     set(PAN_FP_FLAGS -ffp-contract=off -fno-fast-math)

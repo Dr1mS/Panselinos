@@ -4,6 +4,7 @@
 //   export_rocks <dossier> [sous-divisions des blocs, défaut 4]
 #include "GroundDetail/PanRockMesh.h"
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -35,10 +36,23 @@ int main(int Argc, char** Argv)
 				std::fprintf(F, "v %.6f %.6f %.6f\n", double(M.Positions[3 * I]), double(M.Positions[3 * I + 1]), double(M.Positions[3 * I + 2]));
 			for (size_t I = 0; I < NV; ++I)
 				std::fprintf(F, "vn %.6f %.6f %.6f\n", double(M.Normals[3 * I]), double(M.Normals[3 * I + 1]), double(M.Normals[3 * I + 2]));
+			// UV : projection selon l'axe dominant de la normale (cube), 1 UV = 1 diamètre. Le matériau
+			// des cailloux travaille en coordonnées du monde ; ces UV évitent l'ensure d'Interchange
+			// sur un maillage sans UV et servent aux lightmaps si besoin.
+			for (size_t I = 0; I < NV; ++I)
+			{
+				const double PX = double(M.Positions[3 * I]), PY = double(M.Positions[3 * I + 1]), PZ = double(M.Positions[3 * I + 2]);
+				const double AX = std::fabs(double(M.Normals[3 * I])), AY = std::fabs(double(M.Normals[3 * I + 1])), AZ = std::fabs(double(M.Normals[3 * I + 2]));
+				double U, Vv;
+				if (AZ >= AX && AZ >= AY) { U = PX; Vv = PY; }
+				else if (AX >= AY) { U = PY; Vv = PZ; }
+				else { U = PX; Vv = PZ; }
+				std::fprintf(F, "vt %.6f %.6f\n", U + 0.5, Vv + 0.5);
+			}
 			for (size_t T = 0; T + 2 < M.Indices.size(); T += 3)
 			{
 				const unsigned A = M.Indices[T] + 1u, B = M.Indices[T + 1] + 1u, C = M.Indices[T + 2] + 1u;
-				std::fprintf(F, "f %u//%u %u//%u %u//%u\n", A, A, B, B, C, C);
+				std::fprintf(F, "f %u/%u/%u %u/%u/%u %u/%u/%u\n", A, A, A, B, B, B, C, C, C);
 			}
 			std::fclose(F);
 			std::printf("%s : %zu sommets, %zu triangles, hauteur %.2f\n", Path.c_str(), NV, M.Indices.size() / 3, double(M.HeightM));
