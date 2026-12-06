@@ -8,7 +8,7 @@ Proposition détaillée (coûts, réseau, maquettes) : https://claude.ai/artifac
 
 1. **Profondeur : 1 cm** pour la couche entière.
 2. **Elle dépend de l'outil** : la brosse à dents doit repasser plusieurs fois au même endroit pour enlever le centimètre ; les autres outils l'enlèvent d'un coup.
-3. **Aussi en jeu** : chaque passage de brosse ramasse 1/4 de la poussière ; les m² ne comptent qu'une fois le centimètre entier enlevé.
+3. **Aussi en jeu** : chaque passage de brosse ramasse 1/4 de la poussière. D'abord les m² ne comptaient qu'une fois le centimètre entier enlevé ; le soir, Adrien a corrigé : « faut pas que 1/4 ne rapporte 0 m² » : **chaque passage rapporte 1/4 de son aire**, et on garde 4 passages même en marchant.
 4. **Garder le débit du GDD** : la brosse frotte 4 fois chaque endroit à 40 cm/s (voir Choix).
 
 Après l'essai sur son PC (6 décembre, 17 h) :
@@ -51,7 +51,7 @@ Le centimètre lui-même est dans le masque d'E0-1 (couche entamée, `tools/clea
 
 ## Sol nettoyé « blanc-gris »
 
-Dans la fenêtre de 64 m, `CleanFeelRecolor` remplace la couleur du régolithe par un fond uniforme (albédo 0,22, contre ~0,12 pour le sol sale) qui ne garde que 15 % de la texture d'origine (Proposition, réglable : `FloorAlbedo`, `FloorTexture`). La couche entamée (brosse pas encore repassée 4 fois) reste plus grise : le fond n'est pleinement blanc-gris que quand le centimètre entier est enlevé, c'est-à-dire quand les m² comptent.
+Dans la fenêtre de 64 m, `CleanFeelRecolor` remplace la couleur du régolithe par un fond uniforme (albédo 0,22, contre ~0,12 pour le sol sale) qui ne garde que 15 % de la texture d'origine (Proposition, réglable : `FloorAlbedo`, `FloorTexture`). La couche entamée (brosse pas encore repassée 4 fois) reste plus grise : le fond n'est pleinement blanc-gris que quand le centimètre entier est enlevé (chaque quart a déjà rapporté sa part des m²).
 
 Au-delà de 32 m, c'est le masque d'E0-2 qui colore (`Regolith_CleanDarken = 0,35`, sol plus sombre). Pour que le sol nettoyé soit aussi plus clair au loin, il faut un changement dans `Shaders/Regolith/Regolith.ush` (fichier du fil POC) : `saturate(P.CleanDarken)` -> `clamp(P.CleanDarken, -1.0, 1.0)` à la ligne qui applique `CleanDarken`, et `Regolith_CleanDarken = -0,8` dans `regolith_integrate.py`. Voir INTEGRATION.md.
 

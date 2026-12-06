@@ -121,10 +121,11 @@ namespace Pan::Cleanliness
 		 *  jeu ») : quarts de la couche de poussière qu'un passage de l'outil
 		 *  retire, indexé par ToolId (1 à 4). 4 = la couche part d'un coup (comme
 		 *  en version 1). Avec 1, il faut 4 passages au même endroit : chacun
-		 *  rapporte un quart de la poussière, et l'aire ne compte (CleanedCm2,
-		 *  masque, cellules) qu'au passage qui finit la couche. Proposition :
-		 *  brosse à dents = 1, les autres = 4, la colle le lit dans
-		 *  Data/Balance/ (champ quarts_par_passage, à ajouter par E0-5). */
+		 *  rapporte un quart de la poussière et un quart de l'aire (CleanedCm2,
+		 *  cellules ; décision d'Adrien du 6 décembre au soir : « faut pas que
+		 *  1/4 ne rapporte 0 m² ») ; le bit du masque ne passe à propre qu'au
+		 *  passage qui finit la couche. Brosse à dents = 1, les autres = 4 : la
+		 *  colle le lit dans Data/Balance/ (layer_quarters_per_pass). */
 		uint8_t QuartersPerPass[kMaxToolValue + 1] = { 4, 4, 4, 4, 4 };
 	};
 

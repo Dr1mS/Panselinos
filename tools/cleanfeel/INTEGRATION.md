@@ -10,11 +10,11 @@ Dans `APanCleaningNet::BeginPlay`, avant de créer l'autorité :
 for (int T = 0; T < Pan::Contracts::kNumEra0Tools; ++T) Cfg.QuartersPerPass[T + 1] = uint8(Balance.QuartersPerPass[T]); // ToolBalance lu de ere0.json : brosse = 1
 ```
 
-Tant que ce n'est pas fait, tout reste comme avant (couche entière en un passage). **Toutes les machines** doivent avoir la même valeur (elle entre dans l'état partagé). Revérifier les empreintes d'E0-1 sous MSVC (`tools/cleanliness/check_msvc.ps1`) : `masque=0614e9f316d6e76c` (inchangée) et la nouvelle `passages=fd38d6f79ce3d171`.
+Tant que ce n'est pas fait, tout reste comme avant (couche entière en un passage). **Toutes les machines** doivent avoir la même valeur (elle entre dans l'état partagé). Revérifier les empreintes d'E0-1 sous MSVC (`tools/cleanliness/check_msvc.ps1`) : `masque=0614e9f316d6e76c` (inchangée) et la nouvelle `passages=a4b07b0dfb2246a4`.
 
 ## 2. Tête d'outil (E0-3) : 4 passages par rang (décidé par Adrien : garder le débit du GDD)
 
-Fait dans cette PR : `Data/Balance/ere0.json` donne `"layer_quarters_per_pass": 1` à la brosse ; `head_speed_mm_s` reste 100 (le débit du GDD, largeur × vitesse, partout : visière, simulateur, Matrice). `PlayerTools` règle `PassesPerRow` = 4 et la tête va 4 fois plus vite (40 cm/s) ; `ToolHost::LimitsFor` relève d'autant le plafond de vitesse envoyé au masque. Le schéma (`docs/contrats/schemas/balance_ere0.schema.json`) et `PanEconomyCatalog` (E0-4) acceptent le nouveau champ. L'empreinte de la coop (E0-10) change : `coop=67338c53a0345623` (g++, clang C++20, clang fast-math), à revérifier sous MSVC (`tools/coop/check_msvc.ps1`).
+Fait dans cette PR : `Data/Balance/ere0.json` donne `"layer_quarters_per_pass": 1` à la brosse ; `head_speed_mm_s` reste 100 (le débit du GDD, largeur × vitesse, partout : visière, simulateur, Matrice). `PlayerTools` règle `PassesPerRow` = 4 et la tête va 4 fois plus vite (40 cm/s) ; `ToolHost::LimitsFor` relève d'autant le plafond de vitesse envoyé au masque. Le schéma (`docs/contrats/schemas/balance_ere0.schema.json`) et `PanEconomyCatalog` (E0-4) acceptent le nouveau champ. L'empreinte de la coop (E0-10) change : `coop=4d33618d39e72762` (g++, clang C++20, clang fast-math), à revérifier sous MSVC (`tools/coop/check_msvc.ps1`).
 
 ## 2 bis. La tête suit le curseur, aussi en marchant (demande d'Adrien après l'essai)
 
@@ -76,4 +76,4 @@ Réglages : `MPC_Lune.CleanFeelDepthCm` (1), `CleanFeelRelief` (0 coupe le relie
 
 ## 5. Essai
 
-Lancer avec `-RenderOffscreen` (préférence d'Adrien), viser le sol avec le curseur et frotter à la brosse au même endroit (puis en marchant) : la bande doit descendre d'un cran à chaque aller ou retour, les m² n'arriver qu'au 4e ; regarder la paroi au soleil rasant (ombre de ~5 cm à 11°) ; vérifier les grains et le coût GPU (`stat gpu`, le nœud de relief sort tout de suite hors du nettoyé).
+Lancer avec `-RenderOffscreen` (préférence d'Adrien), viser le sol avec le curseur et frotter à la brosse au même endroit (puis en marchant) : la bande doit descendre d'un cran à chaque aller ou retour, et chaque passage ajouter un quart de son aire aux m² ; regarder la paroi au soleil rasant (ombre de ~5 cm à 11°) ; vérifier les grains et le coût GPU (`stat gpu`, le nœud de relief sort tout de suite hors du nettoyé).
