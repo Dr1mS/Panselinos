@@ -93,9 +93,9 @@ void UPanEra0Subsystem::OnWorldBeginPlay(UWorld& InWorld)
 	Super::OnWorldBeginPlay(InWorld);
 	const bool bAuthority = InWorld.GetNetMode() != NM_Client;
 
-	if (bAuthority)
 	{
-		// Économie (E0-4), lue dans Data/Balance/ere0.json (E0-5).
+		// Économie (E0-4), lue dans Data/Balance/ere0.json (E0-5) : la Vérité sur l'hôte et en solo, un
+		// miroir sur un client (tenu à jour par la coop E0-10).
 		FString Json;
 		const FString Path = FPaths::Combine(FPaths::ProjectDir(), TEXT("Data"), TEXT("Balance"), TEXT("ere0.json"));
 		Pan::Economy::EconomyCatalog Catalog;
@@ -105,7 +105,9 @@ void UPanEra0Subsystem::OnWorldBeginPlay(UWorld& InWorld)
 			const FTCHARToUTF8 Utf8(*Json);
 			if (Pan::Economy::LoadCatalogFromJson(std::string(Utf8.Get(), Utf8.Length()), Catalog, Errors))
 			{
-				Economy = MakeShared<Pan::Economy::EconomyAuthority>(Catalog);
+				Pan::Economy::EconomyOptions Options;
+				Options.bIsAuthority = bAuthority;
+				Economy = MakeShared<Pan::Economy::EconomyAuthority>(Catalog, Options);
 			}
 		}
 		if (!Economy)
@@ -113,6 +115,9 @@ void UPanEra0Subsystem::OnWorldBeginPlay(UWorld& InWorld)
 			UE_LOG(LogPanSlice, Error, TEXT("Économie : %s illisible (%s)."), *Path,
 				Errors.empty() ? TEXT("fichier absent") : UTF8_TO_TCHAR(Errors.front().c_str()));
 		}
+	}
+	if (bAuthority)
+	{
 
 		// Hôte des outils (E0-3).
 		Tools = MakeShared<Pan::CleaningTools::ToolHost>(UPanCleaningToolComponent::LoadToolBalance());

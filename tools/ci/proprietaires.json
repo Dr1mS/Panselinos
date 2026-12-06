@@ -68,8 +68,9 @@
     },
     "E0-10": {
       "nom": "Coop du gameplay",
-      "modules": ["NetGameplay"],
-      "dossiers": ["tools/netgameplay/"]
+      "branches": ["claude/project-thread-gu3nd2"],
+      "modules": ["Coop"],
+      "dossiers": ["tools/coop/"]
     },
     "E0-11": {
       "nom": "Banc, CI et télémétrie",

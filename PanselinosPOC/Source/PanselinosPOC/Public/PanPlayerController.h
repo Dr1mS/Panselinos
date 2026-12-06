@@ -76,19 +76,6 @@ private:
 	/** Geste de nettoyage : tête d'outil au sol devant le joueur, passages envoyés à l'hôte. */
 	void TickCleaning(float DeltaTime);
 
-	UFUNCTION(Server, Reliable)
-	void ServerCleanStroke(FPanNetStroke Stroke);
-
-	/** Hôte : « vider ma réserve » au dépôt (E0-3). */
-	UFUNCTION(Server, Reliable)
-	void ServerUnload(APanDepotActor* Depot, int32 Seq);
-
-	UFUNCTION(Client, Reliable)
-	void ClientReserve(int64 ReserveG, bool bUnloaded);
-
-	UFUNCTION(Client, Reliable)
-	void ClientCleanResult(int64 CleanedTotalCm2, int64 ReserveG, int32 Refusal, int64 StrokeCleanedCm2, int64 StrokeDustG, int32 Flags);
-
 	void CycleTool();
 	void TickSlice();
 	bool bSliceWired = false;
@@ -100,13 +87,11 @@ private:
 	UPROPERTY(Transient) TObjectPtr<class UPanCleaningToolComponent> WiredTools;
 
 public:
-	/** Arrivée d'un joueur : l'hôte lui envoie l'état de propreté de la partie (provisoire, E0-10). */
+	/** Coop (E0-10) : paquets du protocole, fiables et dans l'ordre, dans les deux sens. */
 	UFUNCTION(Server, Reliable)
-	void ServerRequestCleanSnapshot();
+	void ServerCoop(const TArray<uint8>& Packet);
 	UFUNCTION(Client, Reliable)
-	void ClientCleanTile(const TArray<uint8>& Rle);
-	UFUNCTION(Client, Reliable)
-	void ClientCleanSnapshotDone(int64 SnapshotOrder, int64 TotalCleanedCm2);
+	void ClientCoop(const TArray<uint8>& Packet);
 private:
 
 	int32 ToolIndex = 2;
@@ -114,7 +99,6 @@ private:
 	int64 DustG = 0;          // réserve (tenue par l'hôte, recopiée chez le client)
 	int64 MyCleanedCm2 = 0;   // aire nettoyée par ce joueur
 	int32 LastRefusal = 0;
-	bool bRequestedCleanSnapshot = false;
 
 	/** Cap à appliquer au prochain pion reçu. */
 	FVector PendingHeading = FVector::ZeroVector;
