@@ -3,7 +3,7 @@
   "contracts_version": 1,
   "dust": { "surface_density_g_per_m2": 100 },
   "tools": [
-    { "key": "brosse_a_dents", "width_mm": 20, "head_speed_mm_s": 100, "reserve_capacity_g": 40, "unlocked_at_start": true },
+    { "key": "brosse_a_dents", "width_mm": 20, "head_speed_mm_s": 100, "reserve_capacity_g": 40, "unlocked_at_start": true, "layer_quarters_per_pass": 1 },
     { "key": "balayette", "width_mm": 250, "head_speed_mm_s": 200, "reserve_capacity_g": 500, "unlocked_at_start": false },
     { "key": "balai_brosse", "width_mm": 600, "head_speed_mm_s": 500, "reserve_capacity_g": 3000, "unlocked_at_start": false },
     { "key": "aspirateur_dorsal", "width_mm": 1000, "head_speed_mm_s": 800, "reserve_capacity_g": 8000, "unlocked_at_start": false }

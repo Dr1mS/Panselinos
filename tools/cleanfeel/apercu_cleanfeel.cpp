@@ -107,7 +107,7 @@ namespace
 			Spec.WidthMm = Width;
 			Spec.HeadSpeedMmPerS = Speed;
 			Spec.ReserveCapacityG = 100000;
-			const double RowSeconds = double(Params.SpanMm) / double(Speed) * double(Passes);
+			const double RowSeconds = double(Params.SpanMm) / double(Speed);  // la tête va Passes fois plus vite
 			const double Walk = double(Width) / 1000.0 / RowSeconds;  // m/s
 			Pan::CleaningTools::ToolHeadInput In;
 			In.bAction = true;

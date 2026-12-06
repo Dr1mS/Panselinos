@@ -183,7 +183,7 @@ namespace Pan::Economy
 			{
 				const Value& T = Tools->Items[I];
 				const std::string Where = "tools[" + std::to_string(I) + "]";
-				R.CheckFields(T, Where, { "key", "width_mm", "head_speed_mm_s", "reserve_capacity_g", "unlocked_at_start" });
+				R.CheckFields(T, Where, { "key", "width_mm", "head_speed_mm_s", "reserve_capacity_g", "unlocked_at_start", "layer_quarters_per_pass" });  // quarts : lu par E0-1 / E0-3
 				std::string Key;
 				if (!R.Str(T, "key", Where, Key)) continue;
 				const ToolId Id = ToolFromKey(Key);

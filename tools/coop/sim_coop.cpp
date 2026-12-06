@@ -365,7 +365,7 @@ int main()
 	std::printf("EMPREINTE coop=%016" PRIx64 "\n", A.Hash);
 #ifndef PAN_SKIP_REFERENCE_HASH
 	// Référence : g++ 13 et clang 18, C++17 et C++20, clang en fast-math (5 décembre 2026).
-	Check(A.Hash == 0xcf8a01f78096f78eull, "empreinte de référence");
+	Check(A.Hash == 0x67338c53a0345623ull, "empreinte de référence");
 #endif
 
 	Net.OneWayMs = 150;

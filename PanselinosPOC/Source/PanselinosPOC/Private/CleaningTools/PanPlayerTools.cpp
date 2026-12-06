@@ -180,7 +180,8 @@ namespace Pan::CleaningTools
 		R.SetCapacity(Spec.ReserveCapacityG);
 		L.MaxDustG = R.FreeG();
 		L.MaxWidthMm = Spec.WidthMm;
-		L.MaxHeadSpeedMmPerS = Spec.HeadSpeedMmPerS;
+		// La tête d'un outil à passages répétés va plus vite (PanToolHead.cpp) ; le débit reste celui du GDD.
+		L.MaxHeadSpeedMmPerS = static_cast<SpeedMmPerS>(int64_t(Spec.HeadSpeedMmPerS) * int64_t(Tools.Balance().PassesPerRow(Tool)));
 		return L;
 	}
 

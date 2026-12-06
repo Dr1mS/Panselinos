@@ -218,7 +218,10 @@ namespace Pan::CleaningTools
 		}
 		if (Spec.WidthMm <= 0 || Spec.HeadSpeedMmPerS <= 0 || Params.SpanMm <= 0 || Params.PrecisionSpanMm <= 0 || Params.MaxStrokeMs == 0) return;
 
-		const int64_t SpeedUmPerMs = Spec.HeadSpeedMmPerS;  // 1 mm/s = 1 µm/ms
+		// Passages répétés : la tête va PassesPerRow fois plus vite, pour que l'aire
+		// finie par seconde reste largeur × HeadSpeedMmPerS (débit du GDD, décision du
+		// 6 décembre 2026). 1 mm/s = 1 µm/ms.
+		const int64_t SpeedUmPerMs = int64_t(Spec.HeadSpeedMmPerS) * int64_t(Params.PassesPerRow > 0 ? Params.PassesPerRow : 1);
 		uint32_t Elapsed = 0;
 		while (Elapsed < DtMs)
 		{
