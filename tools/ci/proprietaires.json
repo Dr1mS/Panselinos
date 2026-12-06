@@ -76,6 +76,12 @@
       "nom": "Banc, CI et télémétrie",
       "modules": ["Telemetry"],
       "dossiers": [".github/workflows/", "tools/ci/", "tools/CMakeLists.txt", "tools/playtest/", "docs/playtest/"]
+    },
+    "E0-13": {
+      "nom": "Menu de test (débogage, Proposition hors GDD)",
+      "branches": ["claude/project-thread-eh28he"],
+      "modules": ["DevMenu"],
+      "dossiers": ["tools/devmenu/"]
     }
   }
 }
