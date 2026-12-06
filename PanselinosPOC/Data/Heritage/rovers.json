@@ -1,0 +1,1189 @@
+{
+  "_": "Rovers lunaires et atterrisseurs associés (Proposition du 2026-12-06, fil « Ajouter les rovers lunaires au patrimoine »). Même format que apollo11.json, plus des champs ignorés par le générateur : mission, statut, jalon_gdd (sites) et la liste « traces ». NON compilé dans le jeu par défaut : make_heritage_data.py --valider-tout le vérifie avec apollo11.json. Lecture : tools/heritage/ROVERS.md.",
+  "format_version": 1,
+  "contracts_version": 1,
+  "_conventions": "Comme apollo11.json (lat_lon en repère Mean Earth / IAU, hauteur au-dessus de la sphère de 1 737,4 km ; offset en m est/nord depuis l'objet « from » ; estimated vrai dès que uncertainty_m > 3 m). [H] = hypothèse du lot. Les longitudes sont ramenées entre -180 et 180 (LROC les donne entre 0 et 360).",
+  "sources": [
+    {
+      "id": "lroc2016",
+      "citation": "Wagner R.V. et al. (2017), Coordinates of anthropogenic features on the Moon, Icarus 283, 92-103, doi:10.1016/j.icarus.2016.05.011 ; table « 2016 LROC Coordinates of Human Features » (LROC, ASU, 28 juillet 2016), repère Mean Earth / Polar Axis, élévations GLD100. Apollo 15 : LM 26,13239 N 3,63330 E -1931 m ±1,0 ; ALSEP 26,13406 N 3,62991 E -1924 m ±0,5 ; LRV 26,13174 N 3,63803 E -1928 m ±0,5. Apollo 16 : LM -8,9734 15,5011 8 m ±3,0 ; ALSEP -8,9759 15,4986 12 m ±3,0 ; LRV -8,9729 15,5037 10 m ±3,7. Apollo 17 : LM 20,1911 30,7723 -2626 m ±3,5 ; ALSEP 20,1923 30,7655 -2622 m ±3,5 ; LRV 20,1896 30,7769 -2628 m ±3,2 ; SEP 20,1920 30,7768 -2627 m ±3,7.",
+      "url": "https://lroc.im-ldi.com/data/support/downloads/2016_LROC_Coordinates_of_Human_Features.pdf",
+      "consulted": "2026-12-06"
+    },
+    {
+      "id": "lroc2016_robots",
+      "citation": "LROC, « 2016 LROC Coordinates of Robotic Spacecraft » (ASU, 28 juillet 2016), mêmes méthodes (ISIS, GLD100, moyenne sur plusieurs images, repère Mean Earth) : Luna 17 38,23764 N 324,99837 E -2471 m ±0,5 ; Lunokhod 1 38,3150 N 324,9919 E -2471 m ±3,8 ; Luna 21 25,9994 N 30,4076 E -2680 m ±13,4 ; Lunokhod 2 25,8323 N 30,9222 E -2761 m ±7,5 ; Chang'e 3 44,1214 N 340,4883 E -2630 m ±9,1 ; Yutu 44,1208 N 340,4878 E -2630 m ±12,9.",
+      "url": "https://lroc.im-ldi.com/data/support/downloads/2016_LROC_Coordinates_of_Robotic_Spacecraft.pdf",
+      "consulted": "2026-12-06"
+    },
+    {
+      "id": "nasa2011",
+      "citation": "NASA (2011, rév. A), Recommendations to Space-Faring Entities: How to Protect and Preserve the Historic and Scientific Value of U.S. Government Lunar Artifacts : A3-2B « the exclusion zone extends 225 meters from the lunar module descent stage » (Apollo 17) ; A3-3A pour Apollo 12, 14, 15 et 16 : 3 m autour de l'étage de descente, 1 m autour du LRV, de l'ALSEP et des autres objets ; A3-3 « No restrictions on footprints/LRV tracks outside the identified exclusion zones » ; A1-3 et A2-3 : ni survol ni atterrissage à moins de 2 km.",
+      "url": "https://www.nasa.gov/pdf/617743main_NASA-USG_LUNAR_HISTORIC_SITES_RevA-508.pdf",
+      "consulted": "2026-12-06"
+    },
+    {
+      "id": "wiki_lrv",
+      "citation": "Wikipedia, « Lunar Roving Vehicle » : longueur 3,0 m, empattement 2,3 m, hauteur 1,1 m, roues de 81 cm, 210 kg ; distances parcourues 27,76 km (Apollo 15), 26,55 km (Apollo 16), 35,89 km (Apollo 17) ; les trois véhicules sont restés sur la Lune.",
+      "url": "https://en.wikipedia.org/wiki/Lunar_Roving_Vehicle",
+      "consulted": "2026-12-06"
+    },
+    {
+      "id": "alsj_fallen",
+      "citation": "Jones E.M., Apollo Lunar Surface Journal, note sur le mémorial d'Apollo 15 (2021), citant D. Scott : « About 20 feet north of Rover 1, in a small subtle crater, is a simple plaque with 14 names. » ; la statuette Fallen Astronaut est posée à côté de la plaque.",
+      "url": "https://www.nasa.gov/wp-content/uploads/static/history/alsj/a15/drsmemo20210903.pdf",
+      "consulted": "2026-12-06"
+    },
+    {
+      "id": "wiki_lunokhod1",
+      "citation": "Wikipedia, « Lunokhod 1 » : 8 roues, environ 1,7 × 1,6 × 1,35 m, 756 kg ; 10,54 km parcourus du 17 novembre 1970 au 14 septembre 1971 (fin annoncée le 4 octobre 1971) ; retrouvé sur une image LRO par A. Abdrakhimov le 17 mars 2010 ; son rétroréflecteur renvoie depuis avril 2010 les tirs laser du projet APOLLO, puis d'observatoires français (2013).",
+      "url": "https://en.wikipedia.org/wiki/Lunokhod_1",
+      "consulted": "2026-12-06"
+    },
+    {
+      "id": "wiki_lunokhod2",
+      "citation": "Wikipedia, « Lunokhod 2 » : 840 kg, dimensions voisines de Lunokhod 1 ; posé le 15 janvier 1973 dans le cratère Le Monnier ; 39 km retenus d'un commun accord (37 km d'après l'odomètre, 42,1 km d'après les images LRO) ; perdu le 11 mai 1973 après que de la poussière a recouvert son radiateur ; rover et atterrisseur vendus aux enchères en 1993 à Richard Garriott ; son rétroréflecteur sert toujours à la télémétrie laser.",
+      "url": "https://en.wikipedia.org/wiki/Lunokhod_2",
+      "consulted": "2026-12-06"
+    },
+    {
+      "id": "planetary_lk2",
+      "citation": "The Planetary Society, « Lunokhod 2 traverse overview » : mosaïque de six images LROC NAC (1,3 m/pixel) montrant toute la traverse ; renvoie au résumé LPSC 42 d'Abdrakhimov.",
+      "url": "https://www.planetary.org/space-images/lunokhod-2-traverse-overview",
+      "consulted": "2026-12-06"
+    },
+    {
+      "id": "wiki_change3",
+      "citation": "Wikipedia, « Chang'e 3 » : posé le 14 décembre 2013 dans Mare Imbrium ; atterrisseur de 1 200 kg toujours actif (AMSAT-DL l'entend de nouveau le 31 décembre 2025) ; rover Yutu de 140 kg, 1,5 m de long et 1,0 m de haut, mât vers 1,5 m, immobilisé par une panne mécanique en janvier 2014 après 114,8 m, dernier signal en mars 2015.",
+      "url": "https://en.wikipedia.org/wiki/Chang%27e_3",
+      "consulted": "2026-12-06"
+    },
+    {
+      "id": "lroc_ce4_2020",
+      "citation": "LROC, image du 18 octobre 2020 (post 1168) : atterrisseur de Chang'e 4 à 45,4562 S 177,5885 E, ±13 m (intervalle de confiance à 95 %) ; Yutu-2 à 385 m en ligne droite de l'atterrisseur, au moins 502 m parcourus d'après les traces.",
+      "url": "https://lroc.im-ldi.com/images/1168",
+      "consulted": "2026-12-06"
+    },
+    {
+      "id": "lroc_ce4_2019",
+      "citation": "LROC, « Chang'e 4 Lander Coordinates » (11 janvier 2019) : 45,457 S 177,589 E ±20 m ; LROC, post 1109 (27 juin 2019) : le 3 juin 2019, Yutu-2 est à environ 130 m à l'ouest de l'atterrisseur, 186 m parcourus.",
+      "url": "https://lroc.im-ldi.com/images/1087",
+      "consulted": "2026-12-06"
+    },
+    {
+      "id": "liu2019",
+      "citation": "Liu J. et al. (2019), Descent trajectory reconstruction and landing site positioning of Chang'E-4 on the lunar farside, Nature Communications 10, 4229 : 177,5991 E 45,4446 S, altitude -5935 m, erreur 0,7 m (1 sigma) dans le repère des cartes de Chang'e 2 (CE2TMap2015). Écart de ~420 m avec LROC, dû au repère : seule l'altitude est reprise ici, à titre indicatif.",
+      "url": "https://www.nature.com/articles/s41467-019-12278-3",
+      "consulted": "2026-12-06"
+    },
+    {
+      "id": "space_yutu2",
+      "citation": "Space.com : Yutu-2 se dirige vers le nord-ouest de l'atterrisseur (fin 2020, 600 m parcourus) ; 19 septembre 2024 : 1 613 m parcourus, 71 jours lunaires, toujours actif mais roulant de moins en moins.",
+      "url": "https://space.com/china-yutu-2-rover-moon-far-side-2024-video",
+      "consulted": "2026-12-06"
+    },
+    {
+      "id": "wiki_yutu2",
+      "citation": "Wikipedia, « Yutu-2 » (copie du 19 octobre 2026) : 1,5 × 1,0 × 1,0 m, 140 kg ; article de SpaceNews de janvier 2025 « Yutu-2 rover likely immobile on the moon » ; images LRO de septembre 2025 montrant encore de petits déplacements ; aucune fin de mission annoncée.",
+      "url": "https://en.wikipedia.org/wiki/Yutu-2",
+      "consulted": "2026-12-06"
+    },
+    {
+      "id": "lroc_ch3",
+      "citation": "LROC, « Chandrayaan-3 Landing Site » (5 septembre 2023), image NAC M1447750764LR : site à 69,3741 S 32,32 E, altitude 532 m. Pas d'incertitude publiée : ±10 m retenus ici [H].",
+      "url": "https://lroc.im-ldi.com/images/1314",
+      "consulted": "2026-12-06"
+    },
+    {
+      "id": "wiki_ch3",
+      "citation": "Wikipedia, « Chandrayaan-3 » et « Pragyan (Chandrayaan-3) » : point Shiv Shakti 69,373 S 32,319 E ; Vikram 1 726 kg, petit saut le 3 septembre 2023 (~40 cm de haut, ~50 cm de côté) ; Pragyan 26 kg, 6 roues, 0,92 × 0,75 × 0,40 m, 101,4 m parcourus, mis en sommeil le 3 septembre 2023 ; aucun des deux ne s'est réveillé (dernières tentatives fin septembre 2023).",
+      "url": "https://en.wikipedia.org/wiki/Chandrayaan-3",
+      "consulted": "2026-12-06"
+    },
+    {
+      "id": "stooke2025",
+      "citation": "Stooke P.J. (2025), Chandrayaan 3 and the Pragyan rover, LPSC 56, résumé 1025 : traverse reconstituée ; Pragyan est allé au sud jusqu'au cratère South (9 m), est revenu, a dépassé l'atterrisseur vers le cratère West puis a fini garé au nord ; sa position finale se voit sans ambiguïté sur les images OHRC et LRO.",
+      "url": "https://epizodyspace.ru/bibl/inostr-yazyki/Lunar_and_Planetary_Science/2025/Stooke_Chandrayaan_3_and_Pragyan_Rover_56th_LPSC_no_1025_(2025).pdf",
+      "consulted": "2026-12-06"
+    },
+    {
+      "id": "lroc_slim",
+      "citation": "LROC, « JAXA SLIM Landing » (janvier 2024), image NAC M1460739214L : SLIM à 13,3160 S 25,2510 E, altitude -912 m, près du cratère Shioli (270 m).",
+      "url": "https://lroc.im-ldi.com/images/1358",
+      "consulted": "2026-12-06"
+    },
+    {
+      "id": "jaxa_slim",
+      "citation": "JAXA, communiqué du 25 janvier 2024 : SLIM posé à environ 55 m à l'est du point visé ; LEV-1 et LEV-2 séparés juste avant le contact.",
+      "url": "https://global.jaxa.jp/press/2024/01/20240125-1_e.html",
+      "consulted": "2026-12-06"
+    },
+    {
+      "id": "wiki_slim",
+      "citation": "Wikipedia, « Smart Lander for Investigating Moon » : SLIM de 1,5 × 1,5 × 2 m, 120 kg à sec, posé « sur le nez » à 90° ; dernier contact le 29 avril 2024, mission close en août 2024 ; LEV-1 a fait 7 sauts en 107 minutes ; LEV-2 (SORA-Q), 250 g, de la taille d'une balle de baseball, a photographié SLIM ; tous deux en veille depuis.",
+      "url": "https://en.wikipedia.org/wiki/Smart_Lander_for_Investigating_Moon",
+      "consulted": "2026-12-06"
+    },
+    {
+      "id": "lroc_ce6",
+      "citation": "LROC, « First Look: Chang'e 6 » (image NAC M1472410644L du 7 juin 2024) : 41,6385 S 206,0148 E, altitude -5256 m, ±30 m.",
+      "url": "https://lroc.im-ldi.com/images/1374",
+      "consulted": "2026-12-06"
+    },
+    {
+      "id": "wiki_ce6",
+      "citation": "Wikipedia, « Chang'e 6 » : posé le 1er juin 2024 dans le bassin Apollo (face cachée) ; le mini-rover Jinchan (environ 5 kg) s'est détaché seul de l'atterrisseur et l'a photographié ; l'étage de remontée est reparti avec les échantillons, l'atterrisseur reste sur place.",
+      "url": "https://en.wikipedia.org/wiki/Chang%27e_6",
+      "consulted": "2026-12-06"
+    },
+    {
+      "id": "wiki_liste_rovers",
+      "citation": "Wikipedia, « List of rovers on extraterrestrial bodies » (copie du 16 novembre 2026) : rovers lunaires arrivés intacts : Lunokhod 1 et 2, Yutu, Yutu-2, Pragyan, LEV-1, LEV-2, Jinchan ; perdus à l'atterrissage : Pragyan (Chandrayaan-2), Rashid, SORA-Q (Hakuto-R M1), Tenacious (Hakuto-R M2) ; non déployés : MAPP, AstroAnt, Yaoki (IM-2, atterrisseur couché).",
+      "url": "https://en.wikipedia.org/wiki/List_of_rovers_on_extraterrestrial_bodies",
+      "consulted": "2026-12-06"
+    },
+    {
+      "id": "gdd",
+      "citation": "GDD Pansélinos v0.10, §2.3 : sites Apollo 15 (premier LRV, Fallen Astronaut), 16 et 17 (LRV), Lunokhod 1 et 2 (« robots autonomes »), Chang'e 3 et 4 (« face cachée »), Chandrayaan-3 (« pôle Sud ») ; règle patrimoine (on balise, on scanne, on nettoie autour ; positions des cartes NASA/LROC, sinon « position estimée ») ; §6 : aucun gag à moins de 50 m.",
+      "url": "Pansélinos _ Game Design Document v0.9.md",
+      "consulted": "2026-12-06"
+    }
+  ],
+  "sites": [
+    {
+      "key": "hadley_apollo15",
+      "name_key": "patrimoine.hadley_apollo15.nom",
+      "codex_key": "codex.hadley_apollo15",
+      "center_object": "apollo15_etage_descente",
+      "quiet_radius_m": 205.0,
+      "_quiet_radius_m": "Proposition : 50 m (GDD §6) au-delà du balisage.",
+      "scan_range_m": 230.0,
+      "_scan_range_m": "Proposition : comme à la Base Tranquillité, on scanne depuis l'extérieur, jusqu'à 75 m au-delà du balisage.",
+      "zones": [
+        {"key": "zone_hadley_apollo15", "shape": "circle", "radius_m": 155.0, "sources": ["nasa2011", "lroc2016"], "_": "Proposition : la NASA ne fixe pour Apollo 15 que des distances par objet (3 m, 1 m). Règle du lot : au moins 75 m, et chaque objet mesuré à 20 m au moins du bord (LRV à 130 m + emprise + 2 sigma + 20 m)."}
+      ],
+      "treated_area_cm2": 754767635,
+      "_treated_area_cm2": "pi × 155² m² en cm², arrondi.",
+      "mission": {
+        "nom": "Apollo 15",
+        "pays": "États-Unis (NASA)",
+        "date": "1971-07-30"
+      },
+      "statut": {
+        "etat": "Site inerte. LRV-1 garé à ~130 m à l'est du LM pour filmer le décollage.",
+        "actif": false,
+        "verifie_le": "2026-12-06",
+        "date_fait": "1971-08-02",
+        "sources": ["lroc2016", "wiki_lrv"]
+      },
+      "jalon_gdd": "Apollo 15, Hadley : déblocage du premier véhicule (GDD §2.3)"
+    },
+    {
+      "key": "descartes_apollo16",
+      "name_key": "patrimoine.descartes_apollo16.nom",
+      "codex_key": "codex.descartes_apollo16",
+      "center_object": "apollo16_etage_descente",
+      "quiet_radius_m": 185.0,
+      "_quiet_radius_m": "Proposition : 50 m (GDD §6) au-delà du balisage.",
+      "scan_range_m": 210.0,
+      "_scan_range_m": "Proposition : comme à la Base Tranquillité, on scanne depuis l'extérieur, jusqu'à 75 m au-delà du balisage.",
+      "zones": [
+        {"key": "zone_descartes_apollo16", "shape": "circle", "radius_m": 135.0, "sources": ["nasa2011", "lroc2016"], "_": "Proposition : même règle qu'Apollo 15 (ALSEP à 107 m ±3 m, plus 20 m)."}
+      ],
+      "treated_area_cm2": 572555261,
+      "_treated_area_cm2": "pi × 135² m² en cm², arrondi.",
+      "mission": {
+        "nom": "Apollo 16",
+        "pays": "États-Unis (NASA)",
+        "date": "1972-04-21"
+      },
+      "statut": {
+        "etat": "Site inerte. LRV-2 garé à ~80 m à l'est du LM.",
+        "actif": false,
+        "verifie_le": "2026-12-06",
+        "date_fait": "1972-04-23",
+        "sources": ["lroc2016", "wiki_lrv"]
+      },
+      "jalon_gdd": "Apollo 16, Descartes : jalon émotionnel (GDD §2.3)"
+    },
+    {
+      "key": "taurus_littrow_apollo17",
+      "name_key": "patrimoine.taurus_littrow_apollo17.nom",
+      "codex_key": "codex.taurus_littrow_apollo17",
+      "center_object": "apollo17_etage_descente",
+      "quiet_radius_m": 275.0,
+      "_quiet_radius_m": "Proposition : 50 m (GDD §6) au-delà du balisage.",
+      "scan_range_m": 300.0,
+      "_scan_range_m": "Proposition : comme à la Base Tranquillité, on scanne depuis l'extérieur, jusqu'à 75 m au-delà du balisage.",
+      "zones": [
+        {"key": "zone_taurus_littrow_apollo17", "shape": "circle", "radius_m": 225.0, "sources": ["nasa2011"], "_": "Limite des artefacts recommandée par la NASA pour Apollo 17 : 225 m autour de l'étage de descente (A3-2B). LRV, ALSEP et SEP sont dedans."}
+      ],
+      "treated_area_cm2": 1590431281,
+      "_treated_area_cm2": "pi × 225² m² en cm², arrondi.",
+      "mission": {
+        "nom": "Apollo 17",
+        "pays": "États-Unis (NASA)",
+        "date": "1972-12-11"
+      },
+      "statut": {
+        "etat": "Site inerte. LRV-3 garé à ~140 m à l'est-sud-est du LM.",
+        "actif": false,
+        "verifie_le": "2026-12-06",
+        "date_fait": "1972-12-14",
+        "sources": ["lroc2016", "wiki_lrv"]
+      },
+      "jalon_gdd": "Apollo 17, Taurus-Littrow : déblocage de la flotte (GDD §2.3)"
+    },
+    {
+      "key": "luna17",
+      "name_key": "patrimoine.luna17.nom",
+      "codex_key": "codex.luna17",
+      "center_object": "luna17_atterrisseur",
+      "quiet_radius_m": 125.0,
+      "_quiet_radius_m": "Proposition : 50 m (GDD §6) au-delà du balisage.",
+      "scan_range_m": 150.0,
+      "_scan_range_m": "Proposition : comme à la Base Tranquillité, on scanne depuis l'extérieur, jusqu'à 75 m au-delà du balisage.",
+      "zones": [
+        {"key": "zone_luna17", "shape": "circle", "radius_m": 75.0, "sources": ["lroc2016_robots"], "_": "Proposition : même balisage que la Base Tranquillité (75 m) autour de l'atterrisseur."}
+      ],
+      "treated_area_cm2": 176714587,
+      "_treated_area_cm2": "pi × 75² m² en cm², arrondi.",
+      "mission": {
+        "nom": "Luna 17",
+        "pays": "URSS",
+        "date": "1970-11-17"
+      },
+      "statut": {
+        "etat": "Atterrisseur inerte, rampes déployées.",
+        "actif": false,
+        "verifie_le": "2026-12-06",
+        "date_fait": "1970-11-17",
+        "sources": ["wiki_lunokhod1"]
+      },
+      "jalon_gdd": "Lunokhod 1 et 2 : jalon « robots autonomes » (GDD §2.3)"
+    },
+    {
+      "key": "lunokhod1",
+      "name_key": "patrimoine.lunokhod1.nom",
+      "codex_key": "codex.lunokhod1",
+      "center_object": "lunokhod1_rover",
+      "quiet_radius_m": 80.0,
+      "_quiet_radius_m": "Proposition : 50 m (GDD §6) au-delà du balisage.",
+      "scan_range_m": 105.0,
+      "_scan_range_m": "Proposition : comme à la Base Tranquillité, on scanne depuis l'extérieur, jusqu'à 75 m au-delà du balisage.",
+      "zones": [
+        {"key": "zone_lunokhod1", "shape": "circle", "radius_m": 30.0, "sources": ["lroc2016_robots"], "_": "Proposition : 30 m autour d'un rover isolé (emprise 1,6 m, incertitude 3,8 m)."}
+      ],
+      "treated_area_cm2": 28274334,
+      "_treated_area_cm2": "pi × 30² m² en cm², arrondi.",
+      "mission": {
+        "nom": "Lunokhod 1 (Luna 17)",
+        "pays": "URSS",
+        "date": "1970-11-17"
+      },
+      "statut": {
+        "etat": "Inactif depuis le 14 septembre 1971. Son rétroréflecteur sert encore à la télémétrie laser depuis 2010.",
+        "actif": false,
+        "verifie_le": "2026-12-06",
+        "date_fait": "1971-09-14",
+        "sources": ["wiki_lunokhod1"]
+      },
+      "jalon_gdd": "Lunokhod 1 et 2 : jalon « robots autonomes » (GDD §2.3)"
+    },
+    {
+      "key": "luna21",
+      "name_key": "patrimoine.luna21.nom",
+      "codex_key": "codex.luna21",
+      "center_object": "luna21_atterrisseur",
+      "quiet_radius_m": 125.0,
+      "_quiet_radius_m": "Proposition : 50 m (GDD §6) au-delà du balisage.",
+      "scan_range_m": 150.0,
+      "_scan_range_m": "Proposition : comme à la Base Tranquillité, on scanne depuis l'extérieur, jusqu'à 75 m au-delà du balisage.",
+      "zones": [
+        {"key": "zone_luna21", "shape": "circle", "radius_m": 75.0, "sources": ["lroc2016_robots"], "_": "Proposition : 75 m comme la Base Tranquillité ; couvre l'incertitude de 13,4 m."}
+      ],
+      "treated_area_cm2": 176714587,
+      "_treated_area_cm2": "pi × 75² m² en cm², arrondi.",
+      "mission": {
+        "nom": "Luna 21",
+        "pays": "URSS",
+        "date": "1973-01-15"
+      },
+      "statut": {
+        "etat": "Atterrisseur inerte, dans le cratère Le Monnier.",
+        "actif": false,
+        "verifie_le": "2026-12-06",
+        "date_fait": "1973-01-15",
+        "sources": ["wiki_lunokhod2"]
+      },
+      "jalon_gdd": "Lunokhod 1 et 2 : jalon « robots autonomes » (GDD §2.3)"
+    },
+    {
+      "key": "lunokhod2",
+      "name_key": "patrimoine.lunokhod2.nom",
+      "codex_key": "codex.lunokhod2",
+      "center_object": "lunokhod2_rover",
+      "quiet_radius_m": 80.0,
+      "_quiet_radius_m": "Proposition : 50 m (GDD §6) au-delà du balisage.",
+      "scan_range_m": 105.0,
+      "_scan_range_m": "Proposition : comme à la Base Tranquillité, on scanne depuis l'extérieur, jusqu'à 75 m au-delà du balisage.",
+      "zones": [
+        {"key": "zone_lunokhod2", "shape": "circle", "radius_m": 30.0, "sources": ["lroc2016_robots"], "_": "Proposition : 30 m autour d'un rover isolé (incertitude 7,5 m)."}
+      ],
+      "treated_area_cm2": 28274334,
+      "_treated_area_cm2": "pi × 30² m² en cm², arrondi.",
+      "mission": {
+        "nom": "Lunokhod 2 (Luna 21)",
+        "pays": "URSS",
+        "date": "1973-01-15"
+      },
+      "statut": {
+        "etat": "Inactif depuis le 11 mai 1973 (surchauffe). Son rétroréflecteur sert encore à la télémétrie laser.",
+        "actif": false,
+        "verifie_le": "2026-12-06",
+        "date_fait": "1973-05-11",
+        "sources": ["wiki_lunokhod2"]
+      },
+      "jalon_gdd": "Lunokhod 1 et 2 : jalon « robots autonomes » (GDD §2.3)"
+    },
+    {
+      "key": "change3",
+      "name_key": "patrimoine.change3.nom",
+      "codex_key": "codex.change3",
+      "center_object": "change3_atterrisseur",
+      "quiet_radius_m": 125.0,
+      "_quiet_radius_m": "Proposition : 50 m (GDD §6) au-delà du balisage.",
+      "scan_range_m": 150.0,
+      "_scan_range_m": "Proposition : comme à la Base Tranquillité, on scanne depuis l'extérieur, jusqu'à 75 m au-delà du balisage.",
+      "zones": [
+        {"key": "zone_change3", "shape": "circle", "radius_m": 75.0, "sources": ["lroc2016_robots"], "_": "Proposition : 75 m autour de l'atterrisseur ; Yutu est dedans, à ~21 m."}
+      ],
+      "treated_area_cm2": 176714587,
+      "_treated_area_cm2": "pi × 75² m² en cm², arrondi.",
+      "mission": {
+        "nom": "Chang'e 3",
+        "pays": "Chine (CNSA)",
+        "date": "2013-12-14"
+      },
+      "statut": {
+        "etat": "Atterrisseur toujours actif (entendu de nouveau le 31 décembre 2025). Yutu muet depuis mars 2015.",
+        "actif": true,
+        "verifie_le": "2026-12-06",
+        "date_fait": "2025-12-31",
+        "sources": ["wiki_change3"]
+      },
+      "jalon_gdd": "Chang'e 3 et 4 : jalon « face cachée » (GDD §2.3)"
+    },
+    {
+      "key": "change4",
+      "name_key": "patrimoine.change4.nom",
+      "codex_key": "codex.change4",
+      "center_object": "change4_atterrisseur",
+      "quiet_radius_m": 125.0,
+      "_quiet_radius_m": "Proposition : 50 m (GDD §6) au-delà du balisage.",
+      "scan_range_m": 150.0,
+      "_scan_range_m": "Proposition : comme à la Base Tranquillité, on scanne depuis l'extérieur, jusqu'à 75 m au-delà du balisage.",
+      "zones": [
+        {"key": "zone_change4", "shape": "circle", "radius_m": 75.0, "sources": ["lroc_ce4_2020"], "_": "Proposition : 75 m autour de l'atterrisseur (incertitude 13 m à 95 %)."}
+      ],
+      "treated_area_cm2": 176714587,
+      "_treated_area_cm2": "pi × 75² m² en cm², arrondi.",
+      "mission": {
+        "nom": "Chang'e 4",
+        "pays": "Chine (CNSA)",
+        "date": "2019-01-03"
+      },
+      "statut": {
+        "etat": "Atterrisseur et Yutu-2 encore actifs en 2024 ; depuis 2025 le rover ne bouge presque plus. Aucune fin de mission annoncée.",
+        "actif": true,
+        "verifie_le": "2026-12-06",
+        "date_fait": "2025-09",
+        "sources": ["wiki_yutu2", "space_yutu2"]
+      },
+      "jalon_gdd": "Chang'e 3 et 4 (face cachée) : jalon « face cachée » (GDD §2.3)"
+    },
+    {
+      "key": "yutu2",
+      "name_key": "patrimoine.yutu2.nom",
+      "codex_key": "codex.yutu2",
+      "center_object": "yutu2_rover",
+      "quiet_radius_m": 80.0,
+      "_quiet_radius_m": "Proposition : 50 m (GDD §6) au-delà du balisage.",
+      "scan_range_m": 105.0,
+      "_scan_range_m": "Proposition : comme à la Base Tranquillité, on scanne depuis l'extérieur, jusqu'à 75 m au-delà du balisage.",
+      "zones": [
+        {"key": "zone_yutu2", "shape": "circle", "radius_m": 30.0, "sources": ["lroc_ce4_2020"], "_": "Proposition : 30 m autour du rover. Tant que sa position n'est pas recalée, le balisage tombe sans doute à côté du vrai rover."}
+      ],
+      "treated_area_cm2": 28274334,
+      "_treated_area_cm2": "pi × 30² m² en cm², arrondi.",
+      "mission": {
+        "nom": "Yutu-2 (Chang'e 4)",
+        "pays": "Chine (CNSA)",
+        "date": "2019-01-03"
+      },
+      "statut": {
+        "etat": "Probablement immobile depuis 2025 (SpaceNews), petits déplacements encore vus en septembre 2025 ; 1 613 m parcourus au 19 septembre 2024. Record de durée d'un rover lunaire.",
+        "actif": true,
+        "verifie_le": "2026-12-06",
+        "date_fait": "2025-09",
+        "sources": ["wiki_yutu2", "space_yutu2"]
+      },
+      "jalon_gdd": "Chang'e 3 et 4 (face cachée) : jalon « face cachée » (GDD §2.3)"
+    },
+    {
+      "key": "shiv_shakti",
+      "name_key": "patrimoine.shiv_shakti.nom",
+      "codex_key": "codex.shiv_shakti",
+      "center_object": "vikram_atterrisseur",
+      "quiet_radius_m": 125.0,
+      "_quiet_radius_m": "Proposition : 50 m (GDD §6) au-delà du balisage.",
+      "scan_range_m": 150.0,
+      "_scan_range_m": "Proposition : comme à la Base Tranquillité, on scanne depuis l'extérieur, jusqu'à 75 m au-delà du balisage.",
+      "zones": [
+        {"key": "zone_shiv_shakti", "shape": "circle", "radius_m": 75.0, "sources": ["lroc_ch3"], "_": "Proposition : 75 m autour de Vikram ; Pragyan est dedans."}
+      ],
+      "treated_area_cm2": 176714587,
+      "_treated_area_cm2": "pi × 75² m² en cm², arrondi.",
+      "mission": {
+        "nom": "Chandrayaan-3",
+        "pays": "Inde (ISRO)",
+        "date": "2023-08-23"
+      },
+      "statut": {
+        "etat": "Vikram et Pragyan en sommeil depuis le 3 septembre 2023 ; aucun réveil (fin septembre 2023).",
+        "actif": false,
+        "verifie_le": "2026-12-06",
+        "date_fait": "2023-09-03",
+        "sources": ["wiki_ch3"]
+      },
+      "jalon_gdd": "Chandrayaan-3 (pôle Sud) : jalon « pôle Sud » (GDD §2.3)"
+    },
+    {
+      "key": "slim_shioli",
+      "name_key": "patrimoine.slim_shioli.nom",
+      "codex_key": "codex.slim_shioli",
+      "center_object": "slim_atterrisseur",
+      "quiet_radius_m": 125.0,
+      "_quiet_radius_m": "Proposition : 50 m (GDD §6) au-delà du balisage.",
+      "scan_range_m": 150.0,
+      "_scan_range_m": "Proposition : comme à la Base Tranquillité, on scanne depuis l'extérieur, jusqu'à 75 m au-delà du balisage.",
+      "zones": [
+        {"key": "zone_slim_shioli", "shape": "circle", "radius_m": 75.0, "sources": ["lroc_slim"], "_": "Proposition : 75 m autour de SLIM ; LEV-1 et LEV-2 sont dedans."}
+      ],
+      "treated_area_cm2": 176714587,
+      "_treated_area_cm2": "pi × 75² m² en cm², arrondi.",
+      "mission": {
+        "nom": "SLIM",
+        "pays": "Japon (JAXA)",
+        "date": "2024-01-19"
+      },
+      "statut": {
+        "etat": "Mission close en août 2024 (dernier contact le 29 avril 2024). LEV-1 et LEV-2 en veille depuis janvier 2024.",
+        "actif": false,
+        "verifie_le": "2026-12-06",
+        "date_fait": "2024-08",
+        "sources": ["wiki_slim"]
+      },
+      "jalon_gdd": "Proposition : site absent du GDD (jalon « atterrissage de précision »)"
+    },
+    {
+      "key": "change6",
+      "name_key": "patrimoine.change6.nom",
+      "codex_key": "codex.change6",
+      "center_object": "change6_atterrisseur",
+      "quiet_radius_m": 125.0,
+      "_quiet_radius_m": "Proposition : 50 m (GDD §6) au-delà du balisage.",
+      "scan_range_m": 150.0,
+      "_scan_range_m": "Proposition : comme à la Base Tranquillité, on scanne depuis l'extérieur, jusqu'à 75 m au-delà du balisage.",
+      "zones": [
+        {"key": "zone_change6", "shape": "circle", "radius_m": 75.0, "sources": ["lroc_ce6"], "_": "Proposition : 75 m autour de l'atterrisseur (incertitude 30 m) ; Jinchan est dedans."}
+      ],
+      "treated_area_cm2": 176714587,
+      "_treated_area_cm2": "pi × 75² m² en cm², arrondi.",
+      "mission": {
+        "nom": "Chang'e 6",
+        "pays": "Chine (CNSA)",
+        "date": "2024-06-01"
+      },
+      "statut": {
+        "etat": "Atterrisseur inerte depuis juin 2024 (mission de retour d'échantillons terminée) ; Jinchan n'a eu qu'une courte mission.",
+        "actif": false,
+        "verifie_le": "2026-12-06",
+        "date_fait": "2024-06",
+        "sources": ["wiki_ce6"]
+      },
+      "jalon_gdd": "Chang'e 5 et 6 : mi-partie (GDD §2.3)"
+    }
+  ],
+  "objects": [
+    {
+      "key": "apollo15_etage_descente",
+      "site": "hadley_apollo15",
+      "position": {
+        "lat_lon": {"lat_deg": 26.13239, "lon_deg": 3.6333, "height_m": -1931.0}
+      },
+      "uncertainty_m": 1.0,
+      "estimated": false,
+      "sources": ["lroc2016"],
+      "footprint_radius_m": 5.2,
+      "scannable": true,
+      "model": null,
+      "placeholder": [
+        {"shape": "box", "size_m": [4.2, 4.2, 1.7], "offset_m": [0, 0, 1.5], "yaw_deg": 45.0},
+        {"shape": "cylinder", "size_m": [0.9, 0.9, 0.1], "offset_m": [-4.7, 0, 0], "yaw_deg": 0.0},
+        {"shape": "cylinder", "size_m": [0.9, 0.9, 0.1], "offset_m": [4.7, 0, 0], "yaw_deg": 0.0},
+        {"shape": "cylinder", "size_m": [0.9, 0.9, 0.1], "offset_m": [0, 4.7, 0], "yaw_deg": 0.0},
+        {"shape": "cylinder", "size_m": [0.9, 0.9, 0.1], "offset_m": [0, -4.7, 0], "yaw_deg": 0.0}
+      ],
+      "_": "Étage de descente du LM Falcon (mesuré par LROC)."
+    },
+    {
+      "key": "apollo15_alsep",
+      "site": "hadley_apollo15",
+      "position": {
+        "lat_lon": {"lat_deg": 26.13406, "lon_deg": 3.62991, "height_m": -1924.0}
+      },
+      "uncertainty_m": 0.5,
+      "estimated": false,
+      "sources": ["lroc2016"],
+      "footprint_radius_m": 2.0,
+      "scannable": true,
+      "model": null,
+      "placeholder": [
+        {"shape": "box", "size_m": [0.6, 0.4, 0.3], "offset_m": [0, 0, 0.15], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.4, 0.4, 0.6], "offset_m": [1.5, 0, 0.3], "yaw_deg": 0.0}
+      ],
+      "_": "Station centrale de l'ALSEP, à ~105 m au nord-ouest du LM (mesurée par LROC). Les autres instruments (sismomètre à 108 m, rétroréflecteur) ne sont pas placés par ce lot."
+    },
+    {
+      "key": "apollo15_lrv",
+      "site": "hadley_apollo15",
+      "position": {
+        "lat_lon": {"lat_deg": 26.13174, "lon_deg": 3.63803, "height_m": -1928.0}
+      },
+      "uncertainty_m": 0.5,
+      "estimated": false,
+      "sources": ["lroc2016", "wiki_lrv"],
+      "footprint_radius_m": 2.5,
+      "scannable": true,
+      "model": null,
+      "placeholder": [
+        {"shape": "box", "size_m": [3.0, 1.8, 0.35], "offset_m": [0, 0, 0.6], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.81, 0.23, 0.81], "offset_m": [-1.15, -0.9, 0.405], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.81, 0.23, 0.81], "offset_m": [-1.15, 0.9, 0.405], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.81, 0.23, 0.81], "offset_m": [1.15, -0.9, 0.405], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.81, 0.23, 0.81], "offset_m": [1.15, 0.9, 0.405], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.5, 1.2, 0.6], "offset_m": [-0.3, 0, 1.0], "yaw_deg": 0.0}
+      ],
+      "_": "LRV-1, dernière position de stationnement, à ~130 m à l'est du LM (mesurée par LROC). Cap inconnu : 0°."
+    },
+    {
+      "key": "apollo15_fallen_astronaut",
+      "site": "hadley_apollo15",
+      "position": {
+        "offset": {"from": "apollo15_lrv", "east_m": 0.0, "north_m": 6.1}
+      },
+      "uncertainty_m": 4.0,
+      "estimated": true,
+      "sources": ["alsj_fallen", "gdd"],
+      "footprint_radius_m": 0.6,
+      "scannable": true,
+      "model": null,
+      "placeholder": [
+        {"shape": "box", "size_m": [0.1, 0.05, 0.09], "offset_m": [0, 0, 0.045], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.15, 0.01, 0.1], "offset_m": [0.15, 0, 0.01], "yaw_deg": 0.0}
+      ],
+      "_": "Plaque aux 14 noms et statuette Fallen Astronaut, « about 20 feet north of Rover 1, in a small subtle crater » (D. Scott) : description verbale, position estimée."
+    },
+    {
+      "key": "apollo16_etage_descente",
+      "site": "descartes_apollo16",
+      "position": {
+        "lat_lon": {"lat_deg": -8.9734, "lon_deg": 15.5011, "height_m": 8.0}
+      },
+      "uncertainty_m": 3.0,
+      "estimated": false,
+      "sources": ["lroc2016"],
+      "footprint_radius_m": 5.2,
+      "scannable": true,
+      "model": null,
+      "placeholder": [
+        {"shape": "box", "size_m": [4.2, 4.2, 1.7], "offset_m": [0, 0, 1.5], "yaw_deg": 45.0},
+        {"shape": "cylinder", "size_m": [0.9, 0.9, 0.1], "offset_m": [-4.7, 0, 0], "yaw_deg": 0.0},
+        {"shape": "cylinder", "size_m": [0.9, 0.9, 0.1], "offset_m": [4.7, 0, 0], "yaw_deg": 0.0},
+        {"shape": "cylinder", "size_m": [0.9, 0.9, 0.1], "offset_m": [0, 4.7, 0], "yaw_deg": 0.0},
+        {"shape": "cylinder", "size_m": [0.9, 0.9, 0.1], "offset_m": [0, -4.7, 0], "yaw_deg": 0.0}
+      ],
+      "_": "Étage de descente du LM Orion (mesuré par LROC)."
+    },
+    {
+      "key": "apollo16_alsep",
+      "site": "descartes_apollo16",
+      "position": {
+        "lat_lon": {"lat_deg": -8.9759, "lon_deg": 15.4986, "height_m": 12.0}
+      },
+      "uncertainty_m": 3.0,
+      "estimated": false,
+      "sources": ["lroc2016"],
+      "footprint_radius_m": 2.0,
+      "scannable": true,
+      "model": null,
+      "placeholder": [
+        {"shape": "box", "size_m": [0.6, 0.4, 0.3], "offset_m": [0, 0, 0.15], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.4, 0.4, 0.6], "offset_m": [1.5, 0, 0.3], "yaw_deg": 0.0}
+      ],
+      "_": "Station centrale de l'ALSEP, à ~107 m au sud-ouest du LM (mesurée par LROC)."
+    },
+    {
+      "key": "apollo16_lrv",
+      "site": "descartes_apollo16",
+      "position": {
+        "lat_lon": {"lat_deg": -8.9729, "lon_deg": 15.5037, "height_m": 10.0}
+      },
+      "uncertainty_m": 3.7,
+      "estimated": true,
+      "sources": ["lroc2016", "wiki_lrv"],
+      "footprint_radius_m": 2.5,
+      "scannable": true,
+      "model": null,
+      "placeholder": [
+        {"shape": "box", "size_m": [3.0, 1.8, 0.35], "offset_m": [0, 0, 0.6], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.81, 0.23, 0.81], "offset_m": [-1.15, -0.9, 0.405], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.81, 0.23, 0.81], "offset_m": [-1.15, 0.9, 0.405], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.81, 0.23, 0.81], "offset_m": [1.15, -0.9, 0.405], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.81, 0.23, 0.81], "offset_m": [1.15, 0.9, 0.405], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.5, 1.2, 0.6], "offset_m": [-0.3, 0, 1.0], "yaw_deg": 0.0}
+      ],
+      "_": "LRV-2 (aile arrière perdue pendant la 2e sortie), à ~80 m à l'est du LM. Mesuré par LROC à 3,7 m près : au-delà de 3 m, la règle du format le marque « position estimée »."
+    },
+    {
+      "key": "apollo17_etage_descente",
+      "site": "taurus_littrow_apollo17",
+      "position": {
+        "lat_lon": {"lat_deg": 20.1911, "lon_deg": 30.7723, "height_m": -2626.0}
+      },
+      "uncertainty_m": 3.5,
+      "estimated": true,
+      "sources": ["lroc2016"],
+      "footprint_radius_m": 5.2,
+      "scannable": true,
+      "model": null,
+      "placeholder": [
+        {"shape": "box", "size_m": [4.2, 4.2, 1.7], "offset_m": [0, 0, 1.5], "yaw_deg": 45.0},
+        {"shape": "cylinder", "size_m": [0.9, 0.9, 0.1], "offset_m": [-4.7, 0, 0], "yaw_deg": 0.0},
+        {"shape": "cylinder", "size_m": [0.9, 0.9, 0.1], "offset_m": [4.7, 0, 0], "yaw_deg": 0.0},
+        {"shape": "cylinder", "size_m": [0.9, 0.9, 0.1], "offset_m": [0, 4.7, 0], "yaw_deg": 0.0},
+        {"shape": "cylinder", "size_m": [0.9, 0.9, 0.1], "offset_m": [0, -4.7, 0], "yaw_deg": 0.0}
+      ],
+      "_": "Étage de descente du LM Challenger (LROC, ±3,5 m)."
+    },
+    {
+      "key": "apollo17_alsep",
+      "site": "taurus_littrow_apollo17",
+      "position": {
+        "lat_lon": {"lat_deg": 20.1923, "lon_deg": 30.7655, "height_m": -2622.0}
+      },
+      "uncertainty_m": 3.5,
+      "estimated": true,
+      "sources": ["lroc2016"],
+      "footprint_radius_m": 2.0,
+      "scannable": true,
+      "model": null,
+      "placeholder": [
+        {"shape": "box", "size_m": [0.6, 0.4, 0.3], "offset_m": [0, 0, 0.15], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.4, 0.4, 0.6], "offset_m": [1.5, 0, 0.3], "yaw_deg": 0.0}
+      ],
+      "_": "Station centrale de l'ALSEP, à ~197 m à l'ouest du LM (LROC, ±3,5 m)."
+    },
+    {
+      "key": "apollo17_lrv",
+      "site": "taurus_littrow_apollo17",
+      "position": {
+        "lat_lon": {"lat_deg": 20.1896, "lon_deg": 30.7769, "height_m": -2628.0}
+      },
+      "uncertainty_m": 3.2,
+      "estimated": true,
+      "sources": ["lroc2016", "wiki_lrv"],
+      "footprint_radius_m": 2.5,
+      "scannable": true,
+      "model": null,
+      "placeholder": [
+        {"shape": "box", "size_m": [3.0, 1.8, 0.35], "offset_m": [0, 0, 0.6], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.81, 0.23, 0.81], "offset_m": [-1.15, -0.9, 0.405], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.81, 0.23, 0.81], "offset_m": [-1.15, 0.9, 0.405], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.81, 0.23, 0.81], "offset_m": [1.15, -0.9, 0.405], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.81, 0.23, 0.81], "offset_m": [1.15, 0.9, 0.405], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.5, 1.2, 0.6], "offset_m": [-0.3, 0, 1.0], "yaw_deg": 0.0}
+      ],
+      "_": "LRV-3 (aile réparée avec des cartes et du ruban adhésif), à ~139 m à l'est-sud-est du LM (LROC, ±3,2 m)."
+    },
+    {
+      "key": "apollo17_sep",
+      "site": "taurus_littrow_apollo17",
+      "position": {
+        "lat_lon": {"lat_deg": 20.192, "lon_deg": 30.7768, "height_m": -2627.0}
+      },
+      "uncertainty_m": 3.7,
+      "estimated": true,
+      "sources": ["lroc2016"],
+      "footprint_radius_m": 1.0,
+      "scannable": true,
+      "model": null,
+      "placeholder": [
+        {"shape": "box", "size_m": [0.5, 0.3, 0.3], "offset_m": [0, 0, 0.15], "yaw_deg": 0.0}
+      ],
+      "_": "Émetteur de l'expérience SEP (propriétés électriques du sol), à ~131 m à l'est du LM (LROC, ±3,7 m)."
+    },
+    {
+      "key": "luna17_atterrisseur",
+      "site": "luna17",
+      "position": {
+        "lat_lon": {"lat_deg": 38.23764, "lon_deg": -35.00163, "height_m": -2471.0}
+      },
+      "uncertainty_m": 0.5,
+      "estimated": false,
+      "sources": ["lroc2016_robots"],
+      "footprint_radius_m": 3.0,
+      "scannable": true,
+      "model": null,
+      "placeholder": [
+        {"shape": "box", "size_m": [2.6, 2.6, 0.9], "offset_m": [0, 0, 0.9], "yaw_deg": 0.0},
+        {"shape": "sphere", "size_m": [0.9, 0.9, 0.9], "offset_m": [-1.3, -1.3, 0.6], "yaw_deg": 0.0},
+        {"shape": "sphere", "size_m": [0.9, 0.9, 0.9], "offset_m": [1.3, -1.3, 0.6], "yaw_deg": 0.0},
+        {"shape": "sphere", "size_m": [0.9, 0.9, 0.9], "offset_m": [-1.3, 1.3, 0.6], "yaw_deg": 0.0},
+        {"shape": "sphere", "size_m": [0.9, 0.9, 0.9], "offset_m": [1.3, 1.3, 0.6], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [1.8, 0.8, 0.05], "offset_m": [0, -2.1, 0.4], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [1.8, 0.8, 0.05], "offset_m": [0, 2.1, 0.4], "yaw_deg": 0.0}
+      ],
+      "_": "Étage d'atterrissage de Luna 17 et ses deux rampes (mesuré par LROC : 38,23764 N 324,99837 E). Formes approximatives, orientation des rampes inconnue."
+    },
+    {
+      "key": "lunokhod1_rover",
+      "site": "lunokhod1",
+      "position": {
+        "lat_lon": {"lat_deg": 38.315, "lon_deg": -35.0081, "height_m": -2471.0}
+      },
+      "uncertainty_m": 3.8,
+      "estimated": true,
+      "sources": ["lroc2016_robots", "wiki_lunokhod1"],
+      "footprint_radius_m": 1.6,
+      "scannable": true,
+      "model": null,
+      "placeholder": [
+        {"shape": "box", "size_m": [2.2, 1.3, 0.6], "offset_m": [0, 0, 0.75], "yaw_deg": 0.0},
+        {"shape": "sphere", "size_m": [2.2, 1.5, 0.35], "offset_m": [0, 0, 1.05], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.51, 0.2, 0.51], "offset_m": [-1.1, -0.8, 0.255], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.51, 0.2, 0.51], "offset_m": [-1.1, 0.8, 0.255], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.51, 0.2, 0.51], "offset_m": [-0.37, -0.8, 0.255], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.51, 0.2, 0.51], "offset_m": [-0.37, 0.8, 0.255], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.51, 0.2, 0.51], "offset_m": [0.37, -0.8, 0.255], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.51, 0.2, 0.51], "offset_m": [0.37, 0.8, 0.255], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.51, 0.2, 0.51], "offset_m": [1.1, -0.8, 0.255], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.51, 0.2, 0.51], "offset_m": [1.1, 0.8, 0.255], "yaw_deg": 0.0}
+      ],
+      "_": "Lunokhod 1 à son dernier arrêt, à ~2,35 km au nord de Luna 17 (LROC, ±3,8 m). Couvercle fermé, cap inconnu."
+    },
+    {
+      "key": "luna21_atterrisseur",
+      "site": "luna21",
+      "position": {
+        "lat_lon": {"lat_deg": 25.9994, "lon_deg": 30.4076, "height_m": -2680.0}
+      },
+      "uncertainty_m": 13.4,
+      "estimated": true,
+      "sources": ["lroc2016_robots"],
+      "footprint_radius_m": 3.0,
+      "scannable": true,
+      "model": null,
+      "placeholder": [
+        {"shape": "box", "size_m": [2.6, 2.6, 0.9], "offset_m": [0, 0, 0.9], "yaw_deg": 0.0},
+        {"shape": "sphere", "size_m": [0.9, 0.9, 0.9], "offset_m": [-1.3, -1.3, 0.6], "yaw_deg": 0.0},
+        {"shape": "sphere", "size_m": [0.9, 0.9, 0.9], "offset_m": [1.3, -1.3, 0.6], "yaw_deg": 0.0},
+        {"shape": "sphere", "size_m": [0.9, 0.9, 0.9], "offset_m": [-1.3, 1.3, 0.6], "yaw_deg": 0.0},
+        {"shape": "sphere", "size_m": [0.9, 0.9, 0.9], "offset_m": [1.3, 1.3, 0.6], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [1.8, 0.8, 0.05], "offset_m": [0, -2.1, 0.4], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [1.8, 0.8, 0.05], "offset_m": [0, 2.1, 0.4], "yaw_deg": 0.0}
+      ],
+      "_": "Étage d'atterrissage de Luna 21 (LROC, ±13,4 m). Il porte un bas-relief et un emblème : formes de remplacement sans aucun insigne."
+    },
+    {
+      "key": "lunokhod2_rover",
+      "site": "lunokhod2",
+      "position": {
+        "lat_lon": {"lat_deg": 25.8323, "lon_deg": 30.9222, "height_m": -2761.0}
+      },
+      "uncertainty_m": 7.5,
+      "estimated": true,
+      "sources": ["lroc2016_robots", "wiki_lunokhod2"],
+      "footprint_radius_m": 1.6,
+      "scannable": true,
+      "model": null,
+      "placeholder": [
+        {"shape": "box", "size_m": [2.2, 1.3, 0.6], "offset_m": [0, 0, 0.75], "yaw_deg": 0.0},
+        {"shape": "sphere", "size_m": [2.2, 1.5, 0.35], "offset_m": [0, 0, 1.05], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.51, 0.2, 0.51], "offset_m": [-1.1, -0.8, 0.255], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.51, 0.2, 0.51], "offset_m": [-1.1, 0.8, 0.255], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.51, 0.2, 0.51], "offset_m": [-0.37, -0.8, 0.255], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.51, 0.2, 0.51], "offset_m": [-0.37, 0.8, 0.255], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.51, 0.2, 0.51], "offset_m": [0.37, -0.8, 0.255], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.51, 0.2, 0.51], "offset_m": [0.37, 0.8, 0.255], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.51, 0.2, 0.51], "offset_m": [1.1, -0.8, 0.255], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.51, 0.2, 0.51], "offset_m": [1.1, 0.8, 0.255], "yaw_deg": 0.0}
+      ],
+      "_": "Lunokhod 2 à son dernier arrêt, à ~14,9 km en ligne droite de Luna 21 (LROC, ±7,5 m)."
+    },
+    {
+      "key": "change3_atterrisseur",
+      "site": "change3",
+      "position": {
+        "lat_lon": {"lat_deg": 44.1214, "lon_deg": -19.5117, "height_m": -2630.0}
+      },
+      "uncertainty_m": 9.1,
+      "estimated": true,
+      "sources": ["lroc2016_robots", "wiki_change3"],
+      "footprint_radius_m": 3.0,
+      "scannable": true,
+      "model": null,
+      "placeholder": [
+        {"shape": "box", "size_m": [2.2, 2.2, 1.4], "offset_m": [0, 0, 1.6], "yaw_deg": 0.0},
+        {"shape": "cylinder", "size_m": [0.5, 0.5, 0.1], "offset_m": [-2.4, 0, 0], "yaw_deg": 0.0},
+        {"shape": "cylinder", "size_m": [0.5, 0.5, 0.1], "offset_m": [2.4, 0, 0], "yaw_deg": 0.0},
+        {"shape": "cylinder", "size_m": [0.5, 0.5, 0.1], "offset_m": [0, 2.4, 0], "yaw_deg": 0.0},
+        {"shape": "cylinder", "size_m": [0.5, 0.5, 0.1], "offset_m": [0, -2.4, 0], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [2.0, 0.04, 1.2], "offset_m": [0, -1.6, 2.4], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [2.0, 0.04, 1.2], "offset_m": [0, 1.6, 2.4], "yaw_deg": 0.0}
+      ],
+      "_": "Atterrisseur de Chang'e 3 (LROC, ±9,1 m), encore en service. Mare Imbrium, face visible."
+    },
+    {
+      "key": "yutu_rover",
+      "site": "change3",
+      "position": {
+        "lat_lon": {"lat_deg": 44.1208, "lon_deg": -19.5122, "height_m": -2630.0}
+      },
+      "uncertainty_m": 12.9,
+      "estimated": true,
+      "sources": ["lroc2016_robots", "wiki_change3"],
+      "footprint_radius_m": 1.2,
+      "scannable": true,
+      "model": null,
+      "placeholder": [
+        {"shape": "box", "size_m": [1.5, 1.0, 0.45], "offset_m": [0, 0, 0.5], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [1.5, 0.6, 0.02], "offset_m": [0, -0.8, 0.75], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [1.5, 0.6, 0.02], "offset_m": [0, 0.8, 0.75], "yaw_deg": 0.0},
+        {"shape": "cylinder", "size_m": [0.08, 0.08, 0.8], "offset_m": [0.5, 0, 1.1], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.3, 0.15, 0.3], "offset_m": [-0.6, -0.55, 0.15], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.3, 0.15, 0.3], "offset_m": [-0.6, 0.55, 0.15], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.3, 0.15, 0.3], "offset_m": [0, -0.55, 0.15], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.3, 0.15, 0.3], "offset_m": [0, 0.55, 0.15], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.3, 0.15, 0.3], "offset_m": [0.6, -0.55, 0.15], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.3, 0.15, 0.3], "offset_m": [0.6, 0.55, 0.15], "yaw_deg": 0.0}
+      ],
+      "_": "Yutu, à ~21 m au sud-sud-ouest de l'atterrisseur (LROC, ±12,9 m), immobilisé depuis janvier 2014."
+    },
+    {
+      "key": "change4_atterrisseur",
+      "site": "change4",
+      "position": {
+        "lat_lon": {"lat_deg": -45.4562, "lon_deg": 177.5885, "height_m": -5935.0}
+      },
+      "uncertainty_m": 6.5,
+      "estimated": true,
+      "sources": ["lroc_ce4_2020", "lroc_ce4_2019", "liu2019"],
+      "footprint_radius_m": 3.0,
+      "scannable": true,
+      "model": null,
+      "placeholder": [
+        {"shape": "box", "size_m": [2.2, 2.2, 1.4], "offset_m": [0, 0, 1.6], "yaw_deg": 0.0},
+        {"shape": "cylinder", "size_m": [0.5, 0.5, 0.1], "offset_m": [-2.4, 0, 0], "yaw_deg": 0.0},
+        {"shape": "cylinder", "size_m": [0.5, 0.5, 0.1], "offset_m": [2.4, 0, 0], "yaw_deg": 0.0},
+        {"shape": "cylinder", "size_m": [0.5, 0.5, 0.1], "offset_m": [0, 2.4, 0], "yaw_deg": 0.0},
+        {"shape": "cylinder", "size_m": [0.5, 0.5, 0.1], "offset_m": [0, -2.4, 0], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [2.0, 0.04, 1.2], "offset_m": [0, -1.6, 2.4], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [2.0, 0.04, 1.2], "offset_m": [0, 1.6, 2.4], "yaw_deg": 0.0}
+      ],
+      "_": "Atterrisseur de Chang'e 4 dans le cratère Von Kármán (LROC 2020, ±13 m à 95 %, soit ~6,5 m à 1 sigma). Hauteur reprise de Liu et al. 2019, dans un autre repère : indicative, le sol fait foi."
+    },
+    {
+      "key": "yutu2_rover",
+      "site": "yutu2",
+      "position": {
+        "offset": {"from": "change4_atterrisseur", "east_m": -272.0, "north_m": 272.0}
+      },
+      "uncertainty_m": 400.0,
+      "estimated": true,
+      "sources": ["lroc_ce4_2020", "space_yutu2"],
+      "footprint_radius_m": 1.2,
+      "scannable": true,
+      "model": null,
+      "placeholder": [
+        {"shape": "box", "size_m": [1.5, 1.0, 0.45], "offset_m": [0, 0, 0.5], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [1.5, 0.6, 0.02], "offset_m": [0, -0.8, 0.75], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [1.5, 0.6, 0.02], "offset_m": [0, 0.8, 0.75], "yaw_deg": 0.0},
+        {"shape": "cylinder", "size_m": [0.08, 0.08, 0.8], "offset_m": [0.5, 0, 1.1], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.3, 0.15, 0.3], "offset_m": [-0.6, -0.55, 0.15], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.3, 0.15, 0.3], "offset_m": [-0.6, 0.55, 0.15], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.3, 0.15, 0.3], "offset_m": [0, -0.55, 0.15], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.3, 0.15, 0.3], "offset_m": [0, 0.55, 0.15], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.3, 0.15, 0.3], "offset_m": [0.6, -0.55, 0.15], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.3, 0.15, 0.3], "offset_m": [0.6, 0.55, 0.15], "yaw_deg": 0.0}
+      ],
+      "_": "POSITION À RECALER EN PRIORITÉ. Dernière mesure trouvée : 385 m de l'atterrisseur en octobre 2020, en direction du nord-ouest. Le rover a roulé ~1,1 km de plus depuis. Recalage : site vedette LROC « Chang'e 4 Landing Site: Zoomable Traverse »."
+    },
+    {
+      "key": "vikram_atterrisseur",
+      "site": "shiv_shakti",
+      "position": {
+        "lat_lon": {"lat_deg": -69.3741, "lon_deg": 32.32, "height_m": 532.0}
+      },
+      "uncertainty_m": 10.0,
+      "estimated": true,
+      "sources": ["lroc_ch3", "wiki_ch3"],
+      "footprint_radius_m": 2.8,
+      "scannable": true,
+      "model": null,
+      "placeholder": [
+        {"shape": "box", "size_m": [2.0, 2.0, 1.2], "offset_m": [0, 0, 1.0], "yaw_deg": 0.0},
+        {"shape": "cylinder", "size_m": [0.5, 0.5, 0.1], "offset_m": [-1.9, -1.9, 0], "yaw_deg": 0.0},
+        {"shape": "cylinder", "size_m": [0.5, 0.5, 0.1], "offset_m": [1.9, -1.9, 0], "yaw_deg": 0.0},
+        {"shape": "cylinder", "size_m": [0.5, 0.5, 0.1], "offset_m": [-1.9, 1.9, 0], "yaw_deg": 0.0},
+        {"shape": "cylinder", "size_m": [0.5, 0.5, 0.1], "offset_m": [1.9, 1.9, 0], "yaw_deg": 0.0}
+      ],
+      "_": "Vikram au point Shiv Shakti (LROC, sans incertitude publiée : ±10 m [H]). A fait un saut de ~50 cm le 3 septembre 2023."
+    },
+    {
+      "key": "pragyan_rover",
+      "site": "shiv_shakti",
+      "position": {
+        "offset": {"from": "vikram_atterrisseur", "east_m": 0.0, "north_m": 15.0}
+      },
+      "uncertainty_m": 15.0,
+      "estimated": true,
+      "sources": ["stooke2025", "wiki_ch3"],
+      "footprint_radius_m": 0.8,
+      "scannable": true,
+      "model": null,
+      "placeholder": [
+        {"shape": "box", "size_m": [0.92, 0.75, 0.4], "offset_m": [0, 0, 0.4], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [0.9, 0.5, 0.02], "offset_m": [0, 0.2, 0.75], "yaw_deg": 0.0}
+      ],
+      "_": "Pragyan garé au nord de Vikram (Stooke 2025) ; distance non publiée : ~15 m retenus, la distance d'où il a photographié l'atterrisseur."
+    },
+    {
+      "key": "slim_atterrisseur",
+      "site": "slim_shioli",
+      "position": {
+        "lat_lon": {"lat_deg": -13.316, "lon_deg": 25.251, "height_m": -912.0}
+      },
+      "uncertainty_m": 10.0,
+      "estimated": true,
+      "sources": ["lroc_slim", "jaxa_slim", "wiki_slim"],
+      "footprint_radius_m": 1.8,
+      "scannable": true,
+      "model": null,
+      "placeholder": [
+        {"shape": "box", "size_m": [2.0, 1.5, 1.5], "offset_m": [0, 0, 0.75], "yaw_deg": 0.0}
+      ],
+      "_": "SLIM, posé « sur le nez », à ~55 m à l'est du point visé, près du cratère Shioli (LROC ; incertitude non publiée, ±10 m [H])."
+    },
+    {
+      "key": "lev1",
+      "site": "slim_shioli",
+      "position": {
+        "offset": {"from": "slim_atterrisseur", "east_m": -8.0, "north_m": 6.0}
+      },
+      "uncertainty_m": 15.0,
+      "estimated": true,
+      "sources": ["wiki_slim", "jaxa_slim"],
+      "footprint_radius_m": 0.3,
+      "scannable": true,
+      "model": null,
+      "placeholder": [
+        {"shape": "box", "size_m": [0.2, 0.2, 0.2], "offset_m": [0, 0, 0.1], "yaw_deg": 0.0}
+      ],
+      "_": "LEV-1, robot sauteur (7 sauts en 107 min). Position non publiée : placée à ~10 m, direction arbitraire."
+    },
+    {
+      "key": "lev2_sora_q",
+      "site": "slim_shioli",
+      "position": {
+        "offset": {"from": "slim_atterrisseur", "east_m": 4.0, "north_m": -3.0}
+      },
+      "uncertainty_m": 10.0,
+      "estimated": true,
+      "sources": ["wiki_slim", "jaxa_slim"],
+      "footprint_radius_m": 0.2,
+      "scannable": true,
+      "model": null,
+      "placeholder": [
+        {"shape": "sphere", "size_m": [0.08, 0.08, 0.08], "offset_m": [0, 0, 0.04], "yaw_deg": 0.0}
+      ],
+      "_": "LEV-2 (SORA-Q), 250 g, a photographié SLIM de quelques mètres. Position non publiée : ~5 m, direction arbitraire."
+    },
+    {
+      "key": "change6_atterrisseur",
+      "site": "change6",
+      "position": {
+        "lat_lon": {"lat_deg": -41.6385, "lon_deg": -153.9852, "height_m": -5256.0}
+      },
+      "uncertainty_m": 30.0,
+      "estimated": true,
+      "sources": ["lroc_ce6", "wiki_ce6"],
+      "footprint_radius_m": 3.0,
+      "scannable": true,
+      "model": null,
+      "placeholder": [
+        {"shape": "box", "size_m": [2.2, 2.2, 1.4], "offset_m": [0, 0, 1.6], "yaw_deg": 0.0},
+        {"shape": "cylinder", "size_m": [0.5, 0.5, 0.1], "offset_m": [-2.4, 0, 0], "yaw_deg": 0.0},
+        {"shape": "cylinder", "size_m": [0.5, 0.5, 0.1], "offset_m": [2.4, 0, 0], "yaw_deg": 0.0},
+        {"shape": "cylinder", "size_m": [0.5, 0.5, 0.1], "offset_m": [0, 2.4, 0], "yaw_deg": 0.0},
+        {"shape": "cylinder", "size_m": [0.5, 0.5, 0.1], "offset_m": [0, -2.4, 0], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [2.0, 0.04, 1.2], "offset_m": [0, -1.6, 2.4], "yaw_deg": 0.0},
+        {"shape": "box", "size_m": [2.0, 0.04, 1.2], "offset_m": [0, 1.6, 2.4], "yaw_deg": 0.0}
+      ],
+      "_": "Atterrisseur de Chang'e 6 dans le bassin Apollo (LROC, ±30 m)."
+    },
+    {
+      "key": "jinchan",
+      "site": "change6",
+      "position": {
+        "offset": {"from": "change6_atterrisseur", "east_m": 5.0, "north_m": -3.0}
+      },
+      "uncertainty_m": 10.0,
+      "estimated": true,
+      "sources": ["wiki_ce6"],
+      "footprint_radius_m": 0.3,
+      "scannable": true,
+      "model": null,
+      "placeholder": [
+        {"shape": "box", "size_m": [0.35, 0.25, 0.15], "offset_m": [0, 0, 0.1], "yaw_deg": 0.0}
+      ],
+      "_": "Mini-rover Jinchan (~5 kg). Position non publiée : quelques mètres de l'atterrisseur, direction arbitraire."
+    }
+  ],
+  "_traces": "Traces de roues connues. Aucune n'est encore numérisée : seules les ancres (départ et dernier arrêt) et la longueur sont sûres. Le jeu ne doit pas tracer de ligne droite entre les ancres. Format proposé pour la suite : « points » = liste de positions lat_lon dans l'ordre du trajet, « voie_m » = largeur à protéger.",
+  "traces": [
+    {
+      "key": "traces_apollo15_lrv",
+      "site": "hadley_apollo15",
+      "engin": "apollo15_lrv",
+      "longueur_m": 27760.0,
+      "longueur_source": "wiki_lrv",
+      "voie_m": 1.83,
+      "_voie_m": "Voie du LRV d'environ 1,83 m (6 pieds) [H] ; la NASA ne protège pas les traces hors des zones d'exclusion (A3-3), le GDD les déclare non nettoyables.",
+      "ancres": [
+        {"objet": "apollo15_etage_descente"},
+        {"objet": "apollo15_lrv"}
+      ],
+      "numerisee": false,
+      "a_numeriser": "Trois sorties (12,47 km au plus long, jusqu'à 5 km du LM). Tracé à relever sur les cartes de traverse de l'ALSJ et les mosaïques LROC NAC (traces visibles autour du LM).",
+      "sources": ["wiki_lrv", "lroc2016"]
+    },
+    {
+      "key": "traces_apollo16_lrv",
+      "site": "descartes_apollo16",
+      "engin": "apollo16_lrv",
+      "longueur_m": 26550.0,
+      "longueur_source": "wiki_lrv",
+      "voie_m": 1.83,
+      "ancres": [
+        {"objet": "apollo16_etage_descente"},
+        {"objet": "apollo16_lrv"}
+      ],
+      "numerisee": false,
+      "a_numeriser": "Trois sorties (11,59 km au plus long, jusqu'à 4,5 km du LM). Cartes de traverse ALSJ, mosaïques LROC NAC.",
+      "sources": ["wiki_lrv"]
+    },
+    {
+      "key": "traces_apollo17_lrv",
+      "site": "taurus_littrow_apollo17",
+      "engin": "apollo17_lrv",
+      "longueur_m": 35890.0,
+      "longueur_source": "wiki_lrv",
+      "voie_m": 1.83,
+      "ancres": [
+        {"objet": "apollo17_etage_descente"},
+        {"objet": "apollo17_lrv"}
+      ],
+      "numerisee": false,
+      "a_numeriser": "Trois sorties (20,12 km au plus long, jusqu'à 7,6 km du LM). Traces nettes sur les images LROC à basse altitude (2011).",
+      "sources": ["wiki_lrv"]
+    },
+    {
+      "key": "traces_lunokhod1",
+      "site": "lunokhod1",
+      "engin": "lunokhod1_rover",
+      "longueur_m": 10540.0,
+      "longueur_source": "wiki_lunokhod1",
+      "voie_m": 1.6,
+      "_voie_m": "Largeur hors tout ~1,6 m [H] ; huit roues, quatre par côté.",
+      "ancres": [
+        {"objet": "luna17_atterrisseur"},
+        {"objet": "lunokhod1_rover"}
+      ],
+      "numerisee": false,
+      "a_numeriser": "Traverse de 10,5 km, finie à 2,35 km au nord de l'atterrisseur. Tracé publié par le MIIGAiK (Karachevtseva et al.) et visible sur les images LROC NAC.",
+      "sources": ["wiki_lunokhod1"]
+    },
+    {
+      "key": "traces_lunokhod2",
+      "site": "lunokhod2",
+      "engin": "lunokhod2_rover",
+      "longueur_m": 39000.0,
+      "longueur_source": "wiki_lunokhod2",
+      "voie_m": 1.6,
+      "ancres": [
+        {"objet": "luna21_atterrisseur"},
+        {"objet": "lunokhod2_rover"}
+      ],
+      "numerisee": false,
+      "a_numeriser": "Traverse de 39 km (42,1 km d'après les images LRO). Mosaïque LROC NAC complète à 1,3 m/pixel (Planetary Society) ; tracé du MIIGAiK et résumé LPSC 42 d'Abdrakhimov.",
+      "sources": ["wiki_lunokhod2", "planetary_lk2"]
+    },
+    {
+      "key": "traces_yutu",
+      "site": "change3",
+      "engin": "yutu_rover",
+      "longueur_m": 114.8,
+      "longueur_source": "wiki_change3",
+      "voie_m": 1.0,
+      "ancres": [
+        {"objet": "change3_atterrisseur"},
+        {"objet": "yutu_rover"}
+      ],
+      "numerisee": false,
+      "a_numeriser": "Boucle de 114,8 m autour de l'atterrisseur, visible sur les images LROC de décembre 2013.",
+      "sources": ["wiki_change3"]
+    },
+    {
+      "key": "traces_yutu2",
+      "site": "yutu2",
+      "engin": "yutu2_rover",
+      "longueur_m": 1613.0,
+      "longueur_source": "space_yutu2",
+      "voie_m": 1.0,
+      "ancres": [
+        {"objet": "change4_atterrisseur"},
+        {"objet": "yutu2_rover"}
+      ],
+      "numerisee": false,
+      "a_numeriser": "Au moins 1 613 m vers le nord-ouest, en zigzags. Site vedette LROC « Chang'e 4 Landing Site: Zoomable Traverse ».",
+      "sources": ["space_yutu2", "lroc_ce4_2019", "lroc_ce4_2020"]
+    },
+    {
+      "key": "traces_pragyan",
+      "site": "shiv_shakti",
+      "engin": "pragyan_rover",
+      "longueur_m": 101.4,
+      "longueur_source": "wiki_ch3",
+      "voie_m": 0.75,
+      "ancres": [
+        {"objet": "vikram_atterrisseur"},
+        {"objet": "pragyan_rover"}
+      ],
+      "numerisee": false,
+      "a_numeriser": "101,4 m : vers le sud jusqu'au cratère South (9 m), retour, puis vers le cratère West et garage au nord (Stooke 2025, carte de l'ISRO du 2 septembre 2023).",
+      "sources": ["stooke2025", "wiki_ch3"]
+    }
+  ]
+}
