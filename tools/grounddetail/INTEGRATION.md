@@ -18,7 +18,12 @@ statiques de repère de tuile). Aucune dépendance de module nouvelle, aucune cl
 
 1. Compilation du module sans nouvel avertissement.
 2. `powershell -ExecutionPolicy Bypass -File tools/grounddetail/check_msvc.ps1` : mêmes lignes `EMPREINTE` que
-   `empreintes_reference.json`, puis `OK`, en `/fp:precise` et en `/fp:fast`.
+   `empreintes_reference.json`, puis `OK`, en `/fp:precise` et en `/fp:fast`. Avant le correctif du soir
+   6 décembre, MSVC donnait `cailloux` 9d5dbbd720c23e65 : les fonctions inline de `PanGroundDetailCommon.h`
+   (produits scalaires, normalisation) étaient définies avant le `PAN_FP_STRICT_BEGIN` des `.cpp`, donc
+   compilées en `/fp:fast` avec FMA. Elles sont maintenant dans le flottant strict. Reproduit et vérifié avec
+   clang en `-ffp-contract=on` (même règle que MSVC : FMA permis hors pragmas), qui est désormais le mode
+   fast-math de ce lot en CI. Si `patch_test` diffère, c'est l'entrée (lot B) qui a changé, pas le semis.
 3. `python tools/grounddetail/check_shaders.py` : les trois `.ush` compilent avec dxc (non fait dans le cloud).
 
 Essais en jeu : toujours avec `-RenderOffscreen` (aucune fenêtre).
@@ -32,7 +37,8 @@ build\grounddetail\Release\export_rocks.exe build\grounddetail\rocks
 ```
 puis, dans l'éditeur, `tools/grounddetail/import_rocks.py` (argument : ce dossier). Résultat :
 `/Game/GroundDetail/Rocks/SM_Caillou_00..11` (sans Nanite) et `SM_Bloc_00..11` (Nanite). Les OBJ sont en mètres et
-Unreal les lit en centimètres : un maillage importé fait 1 cm de diamètre, d'où le facteur 100 ci-dessous.
+Unreal les lit en centimètres : un maillage importé fait 1 cm de diamètre, d'où le facteur 100 ci-dessous. Les OBJ
+portent des UV (projection selon l'axe dominant de la normale) : plus d'ensure d'Interchange à l'import.
 
 ### Blocs du patch (remplacer les sphères aplaties)
 
@@ -100,19 +106,34 @@ for (const auto& S : Steps)
 ### Ordre avec les passages (important)
 
 Empreintes et passages d'outil doivent être appliqués **dans le même ordre sur toutes les machines**, sinon un
-passage efface une empreinte chez l'hôte et pas chez le client. Proposition : un nouveau type de message
-`Footprint` dans `Coop/PanCoopProtocol.h` (lot E0-10, à faire par le fil POC ou E0-10), envoyé sur le même canal
-fiable ordonné que `ReplStroke`, avec le même compteur `HostOrder`. Sur chaque machine :
+passage efface une empreinte chez l'hôte et pas chez le client. Ce qui garantit l'ordre, c'est le **canal** : le
+message `Footprint` (78) passe sur le même canal fiable ordonné que `ReplStroke`, et l'hôte pousse chaque
+message au moment où il l'applique lui-même. Le champ `Order` de l'empreinte n'est qu'une étiquette (il entre dans
+`StateHash`, identique partout puisqu'il voyage avec l'empreinte) : le compteur propre `FootprintOrder` de
+l'intégration convient, **inutile de passer au `HostOrder` commun** et de changer l'empreinte coop.
 
-- message `Footprint` : `DecodeFootprintEvent` puis `Store.Apply` ;
-- passage rejoué : **après** `Authority.ApplyStroke(Passage)`, appeler `Store.ApplyStroke(Authority, Passage)`.
+Trois règles à tenir dans la colle (vérifiées par `test_grounddetail`, qui rejoue ce journal) :
 
-L'hôte fait de même pour ses propres passages. Le test `test_grounddetail` rejoue exactement ce journal.
+1. **Hôte** : appliquer puis pousser dans le même ordre. Empreinte : `Store.Apply` puis `BroadcastFootprint`. Passage :
+   `ApplyStroke` du masque, `Store.ApplyStroke` (dans `OnStrokeApplied`), diffusion `ReplStroke`, sans autre
+   empreinte entre les deux.
+2. **Même intérêt que les passages** : `ReplStroke` ne part que vers les joueurs qui tiennent une tuile touchée
+   (`C.Held`). Une empreinte doit suivre la même règle : ne l'envoyer qu'aux connexions dont `C.Held` contient
+   `Ev.Tile`. Sinon un client garde des empreintes sur une tuile dont il ne reçoit pas les passages, et elles ne
+   s'effacent plus chez lui.
+3. **Client** : message `Footprint` → `DecodeFootprintEvent` puis `Store.Apply` ; passage rejoué → **après**
+   `Authority.ApplyStroke(Passage)`, `Store.ApplyStroke(Authority, Passage)`.
 
-### Arrivée d'un joueur, sauvegarde
+### Arrivée d'un joueur, tuile demandée, réparation, sauvegarde
 
-Avec chaque `TileData` (E0-10), envoyer `Store.ExportTile(Tuile)` ; le client fait `Store.ImportTile`. Sauvegarde :
-`SaveState` / `LoadState`. Contrôle : `StateHash` (même usage que `TileCheck`).
+Les empreintes déjà au sol voyagent avec la tuile du masque. Partout où l'hôte envoie `TileData` (arrivée, tuile
+demandée, réparation après `TileCheck`), envoyer **juste après, sur le même canal**, `Store.ExportTile(Tuile)`
+(toujours vrai : une tuile sans empreinte donne un instantané vide, qui vide la tuile chez le client). Le client fait
+`Authority.ImportTile` puis `Store.ImportTile`. Sur `TileRelease` : `Store.ReleaseTile(Tuile)`. Contrôle tuile par
+tuile : `Store.TileHash(Tuile)` (même usage que `TileCheck`). Sauvegarde : `SaveState` / `LoadState`.
+
+Le test rejoue la moitié du journal, envoie masque puis empreintes de 4 tuiles à un joueur qui arrive, rejoue la
+suite : empreintes identiques à l'hôte, tuile par tuile.
 
 ### Traces d'Apollo 11
 
@@ -122,10 +143,14 @@ Au chargement du site : `HeritageTrailEvents(Polyligne, Graine, StepParams(), Ev
 
 ### Rendu
 
-Pour chaque tuile proche dont `Store.TileRevision(Tuile)` a changé : un décalque par empreinte (`DecalComponent` ou,
-mieux, un ISM de quads plaqués au sol), matériau avec `Footprint.ush` (`FootprintShade`). Position :
-`FootprintCenter(Repère de la tuile, Empreinte)` (sur le plan de la tuile : la reprojeter sur le sol le long de la
-verticale), cap `FootprintYawRad` dans le plan (East, North) de la tuile, profondeur `FootprintDepthM`, drapeaux.
+Pour chaque tuile proche dont `Store.TileRevision(Tuile)` a changé : un décalque par empreinte, matériau
+`M_Empreinte` (`footprint_material.py`, écrit par le fil POC : relief seul, lit le masque et le creusé de CleanFeel).
+Position : `FootprintCenterAtRadius(Repère de la tuile, Empreinte, RayonDesPieds)` puis une trace courte vers le sol.
+**Ne pas prendre `FootprintCenter` tel quel** : les tuiles du masque sont sur la sphère de référence, ce point est à
+~600 m sous le sol au site d'Apollo 11. Cap `FootprintYawRad` dans le plan (East, North) de la tuile, profondeur
+`FootprintDepthM`, drapeaux. Repère du décalque (DeferredDecal.usf) : orienté par `MakeFromXZ(-Haut, Avant)`, UV
+x vers la pointe, UV y vers la droite du pied : `FootprintDecalPos(UV, Taille)` dans `Footprint.ush`, et le signe de la
+composante y de la normale change (fait dans `M_Empreinte`).
 `CleanMask` : le masque de propreté à cet endroit. Carte « sol piétiné » (`TrampleMap`, 32 × 32 par tuile) : une
 texture R8 par tuile, -15 % d'albédo au maximum (PROPOSITION). Afficher jusqu'à ~25 m.
 

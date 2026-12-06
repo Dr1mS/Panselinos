@@ -94,8 +94,13 @@ namespace Pan::GroundDetail
 
 	constexpr uint32_t kTrampleCellsPerSide = 32;
 
-	/** Centre lune-fixe (sur le plan de la tuile) et cap d'une empreinte. */
+	/** Centre lune-fixe d'une empreinte SUR LE PLAN DE LA TUILE. Attention : les tuiles du
+	 *  masque sont posées sur la sphère de référence, ce point peut donc être à des centaines
+	 *  de mètres sous le sol. Pour le rendu, utiliser FootprintCenterAtRadius. */
 	bool FootprintCenter(const MaskTileFrame& Frame, const Footprint& Print, Vec3d& OutCenter);
+	/** Même direction depuis le centre de la Lune, ramenée au rayon RadiusM (par exemple le
+	 *  rayon des pieds du joueur) ; la colle la pose ensuite au sol par une trace courte. */
+	bool FootprintCenterAtRadius(const MaskTileFrame& Frame, const Footprint& Print, double RadiusM, Vec3d& OutCenter);
 	double FootprintYawRad(const Footprint& Print);
 	double FootprintDepthM(const Footprint& Print);
 
@@ -131,8 +136,16 @@ namespace Pan::GroundDetail
 
 		// Arrivée d'un joueur, sauvegarde ----------------------------------------
 
+		/** Instantané d'une tuile, à envoyer avec la tuile du masque (TileData de E0-10),
+		 *  juste après elle sur le même canal. Toujours vrai : une tuile sans empreinte
+		 *  donne un instantané vide, qui vide la tuile chez le client. */
 		bool ExportTile(MaskTileId Tile, std::vector<uint8_t>& Out) const;
+		/** Remplace la tuile par l'instantané (un instantané vide la retire). */
 		bool ImportTile(const std::vector<uint8_t>& Data);
+		/** Client : la tuile du masque est déchargée (TileRelease), ses empreintes aussi. */
+		void ReleaseTile(MaskTileId Tile);
+		/** Empreinte d'une seule tuile (0 si absente), pour comparer hôte et client tuile par tuile. */
+		uint64_t TileHash(MaskTileId Tile) const;
 		void SaveState(std::vector<uint8_t>& Out) const;
 		bool LoadState(const std::vector<uint8_t>& Data);
 

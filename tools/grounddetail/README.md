@@ -37,17 +37,21 @@ Mesures du 6 décembre 2026 (g++ 13 et clang 18, cloud) :
   l'octet. Une bande nettoyée efface les empreintes qu'elle couvre à 90 % ; un pas posé sur le propre laisse une
   trace faible qu'un passage efface ; la trace patrimoniale ne s'efface jamais. Export par tuile, sauvegarde,
   plafond de 3 000 empreintes par tuile (au-delà, les plus anciennes se fondent dans une carte « sol piétiné »).
+  Un joueur qui arrive à mi-partie reçoit masque puis empreintes de chaque tuile, rejoue la suite : mêmes empreintes
+  que l'hôte, tuile par tuile.
 - **Poussière** : 240 grains par pas, tous partis à ~30°, retombés en 1,03 s au plus, 21 cm de haut : pas de nuage
   qui flotte (rapport d'Apollo 11, p. 37).
 - **Ombre du micro-relief** : comparée à un vrai lancer de rayon sur une texture de test, la carte d'horizon donne la
   même réponse (ombre ou lumière) pour 92 à 94 % des pixels, Soleil de 3° à 25°. Les écarts sont au bord des ombres
   (8 directions interpolées) ; la pénombre du shader les adoucit. Cuisson : ~5 s pour 1 024², ~20 s pour 2 048².
 
-Empreintes de déterminisme (identiques sous g++ 13 C++17, clang 18 C++17 et C++20, clang 18 en fast-math ;
-`empreintes_reference.json`) : `cailloux` b4ed42f4392a2dde, `rochers` 2e43035e7faabbf7, `empreintes`
+Empreintes de déterminisme (identiques sous g++ 13 C++17, clang 18 C++17 et C++20, clang 18 en fast-math avec
+contraction FMA permise hors pragmas, comme MSVC `/fp:fast` ; `empreintes_reference.json`) : `patch_test` (entrée,
+lot B) 3cd1e02d28bd3603, `cailloux` b4ed42f4392a2dde, `rochers` 2e43035e7faabbf7, `empreintes`
 1ba496246b5f2bd0, `pietinement` 7a95d41faf29fa8b, `horizon` 5dceada4b5092326. g++ en fast-math ignore les pragmas
-de flottant strict et change `cailloux` : ce n'est pas une configuration d'Unreal (MSVC sous Windows, clang sous
-Linux). MSVC : `check_msvc.ps1` sur le PC.
+de flottant strict et change le patch de test, donc `cailloux` : ce n'est pas une configuration d'Unreal (MSVC sous
+Windows, clang sous Linux). MSVC : `check_msvc.ps1` sur le PC (avant le correctif du 6 décembre au soir, MSVC donnait `cailloux`
+9d5dbbd720c23e65, voir INTEGRATION.md).
 
 ## Outils du PC
 

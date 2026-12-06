@@ -2,9 +2,16 @@
 #pragma once
 
 #include "GroundPatch/PanDetMath.h"
+#include "../GroundPatch/PanFloatModel.h"
 
 #include <cstdint>
 #include <cstring>
+
+// Les fonctions inline de cet en-tête (produits scalaires, normalisations, tirage de
+// Poisson) sont définies AVANT le PAN_FP_STRICT_BEGIN des .cpp qui l'incluent : sans ce
+// bloc, MSVC en /fp:fast (Unreal) les compile avec contraction FMA et les cailloux
+// changent au dernier bit (empreinte MSVC 9d5dbbd720c23e65 au lieu de b4ed42f4392a2dde).
+PAN_FP_STRICT_BEGIN
 
 namespace Pan::GroundDetail::Detail
 {
@@ -89,3 +96,5 @@ namespace Pan::GroundDetail::Detail
 		return K < 0 ? 0 : (K > MaxCount ? MaxCount : K);
 	}
 }
+
+PAN_FP_STRICT_END
