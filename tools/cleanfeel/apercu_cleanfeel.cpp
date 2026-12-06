@@ -6,7 +6,7 @@
 // hlsl_cale.h). Le régolithe autour est un remplaçant simple (Lambert, grain de
 // bruit) : seul le creusé est le code du jeu.
 //
-//   apercu_cleanfeel <dossier> [--petit] [--profondeur 3] -> creuse_soleil11.ppm, creuse_soleil30.ppm, creuse_dessus.ppm
+//   apercu_cleanfeel <dossier> [--petit] [--profondeur 1] -> creuse_soleil11.ppm, creuse_soleil30.ppm, creuse_dessus.ppm
 //   (python3 tools/cleanfeel/apercu_png.py <dossier> les convertit en PNG)
 #include "CleanFeel/PanCleanFeel.h"
 #include "CleaningTools/PanToolHead.h"
@@ -149,7 +149,7 @@ namespace
 		double X0 = 0, X1 = 1, Y0 = 0, Y1 = 1;
 	};
 
-	double gDepthCm = 1.0;  // --profondeur N (MPC_Lune.CleanFeelDepthCm / pan.Nettoyage.ProfondeurCm)
+	double gDepthCm = 3.0;  // --profondeur N (MPC_Lune.CleanFeelDepthCm / pan.Nettoyage.ProfondeurCm)
 
 	void Render(const std::vector<uint8_t>& Win, const WindowFrame& W, const Camera& Cam, double SunElevDeg, double SunAzDeg, int Width, int Height, const std::string& Path)
 	{

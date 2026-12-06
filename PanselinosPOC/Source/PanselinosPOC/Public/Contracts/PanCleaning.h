@@ -52,7 +52,7 @@ namespace Pan::Contracts
 		Malformed = 2,      // valeur non finie, durée nulle, normale invalide, segment trop long
 		UnknownTool = 3,    // outil inconnu ou non débloqué
 		TooWide = 4,        // WidthMm > MaxWidthMm
-		TooFast = 5,        // longueur / durée > MaxHeadSpeedMmPerS (avec tolérance)
+		TooFast = 5,        // largeur × longueur / durée > MaxWidthMm × MaxHeadSpeedMmPerS (avec tolérance)
 		ReserveFull = 6,    // MaxDustG == 0
 		ForbiddenZone = 7,  // passage entièrement dans une zone interdite
 		OutOfReach = 8,     // trop loin du joueur (contrôle de E0-10)

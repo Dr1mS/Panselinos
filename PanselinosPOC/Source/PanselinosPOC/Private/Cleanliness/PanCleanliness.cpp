@@ -477,7 +477,7 @@ namespace Pan::Cleanliness
 		if (PIt != Players.end() && Stroke.Id.Seq <= PIt->second.LastSeq) return Refuse(CleanRefusal::Duplicate);
 		if (Stroke.DurationMs == 0 || Stroke.WidthMm <= 0 || Stroke.WidthMm > kMaxStrokeWidthMm) return Refuse(CleanRefusal::Malformed);
 		double LengthM = 0.0;
-		const int Geo = ClassifyStrokeGeometry(Stroke, Limits.MaxHeadSpeedMmPerS, LengthM);
+		const int Geo = ClassifyStrokeGeometry(Stroke, Limits.MaxHeadSpeedMmPerS, Limits.MaxWidthMm, LengthM);
 		if (Geo == 1) return Refuse(CleanRefusal::Malformed);
 
 		// 2. Outil, largeur, vitesse, réserve.

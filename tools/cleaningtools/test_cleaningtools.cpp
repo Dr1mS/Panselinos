@@ -106,7 +106,8 @@ namespace
 			const LocalXY B = ToLocalXY(kOrigin, Stroke.To);
 			const double Dx = B.EastM - A.EastM, Dy = B.NorthM - A.NorthM;
 			const double Len = std::sqrt(Dx * Dx + Dy * Dy);
-			const double SpeedMmS = Len * 1000.0 / (double(Stroke.DurationMs) * 1e-3);
+			// Débit (E0-1 depuis le 6 décembre 2026) : un trait plus fin peut aller plus vite.
+			const double SpeedMmS = Len * 1000.0 / (double(Stroke.DurationMs) * 1e-3) * double(Stroke.WidthMm) / double(Limits.MaxWidthMm);
 			MaxSeenSpeedRatio = std::max(MaxSeenSpeedRatio, SpeedMmS / double(Limits.MaxHeadSpeedMmPerS));
 			if (SpeedMmS > double(Limits.MaxHeadSpeedMmPerS) * 1.001) { R.Refusal = CleanRefusal::TooFast; return R; }
 			if (Limits.MaxDustG <= 0) { R.Refusal = CleanRefusal::ReserveFull; return R; }

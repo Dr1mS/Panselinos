@@ -124,7 +124,7 @@ namespace Pan::Cleanliness::Detail
 	void NeighborTiles(MaskTileId Tile, MaskTileId (&Out)[8]);
 
 	/** Contrôles en double d'un passage : 0 = bon, 1 = mal formé, 2 = trop rapide. */
-	int ClassifyStrokeGeometry(const Pan::Contracts::CleanStroke& Stroke, int32_t MaxHeadSpeedMmPerS, double& OutLengthM);
+	int ClassifyStrokeGeometry(const Pan::Contracts::CleanStroke& Stroke, int32_t MaxHeadSpeedMmPerS, int32_t MaxWidthMm, double& OutLengthM);
 
 	/** x de la ligne Y à l'intérieur de la cellule propriétaire. Bords bas et
 	 *  gauche compris, bords haut et droit exclus. */

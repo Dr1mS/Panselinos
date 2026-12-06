@@ -36,9 +36,12 @@ namespace Pan::CleaningTools
 	{
 		/** Rangs automatiques en va-et-vient autour du point visé (comportement d'origine). */
 		Pattern = 0,
-		/** La tête suit le curseur (point visé au sol), à la vitesse de l'outil au plus :
-		 *  le joueur frotte lui-même, y compris en marchant. Demande d'Adrien après
-		 *  l'essai du creusé (6 décembre 2026). */
+		/** La tête est collée au curseur (point visé au sol) : le joueur frotte
+		 *  lui-même, y compris en marchant, et peut balayer la caméra aussi vite
+		 *  qu'il veut. Au-delà de la vitesse de l'outil, le trait s'amincit
+		 *  (largeur × vitesse = débit du GDD). Demandes d'Adrien après les essais
+		 *  du 6 décembre 2026 (« pas un truc auto », « pouvoir cliquer et bouger la
+		 *  caméra dans tous les sens pour nettoyer plus vite mais pas précisément »). */
 		FollowAim = 1,
 	};
 
@@ -61,10 +64,17 @@ namespace Pan::CleaningTools
 		 *  vitesse) : le débit largeur × vitesse du GDD reste celui de la surface finie. */
 		uint32_t PassesPerRow = 1;
 		HeadMode Mode = HeadMode::Pattern;
-		/** FollowAim : si le curseur s'éloigne de la tête de plus que cela (geste
-		 *  brusque, marche trop rapide pour l'outil), la tête se lève et se repose
-		 *  au curseur, sans nettoyer entre les deux. */
-		LengthMm LiftLagMm = 300;
+		/** FollowAim : un saut du curseur plus long que cela en une trame (curseur
+		 *  passé d'un objet au sol lointain, téléportation) lève la tête : rien
+		 *  n'est nettoyé entre les deux. Proposition. */
+		LengthMm JumpLiftMm = 1500;
+		/** FollowAim : largeur minimale du trait quand le geste va plus vite que
+		 *  l'outil. Plus vite encore, le passage est raccourci (trait pointillé).
+		 *  Proposition. */
+		LengthMm MinWidthMm = 2;
+		/** FollowAim : le passage en cours est envoyé dès que le geste tourne de
+		 *  plus que cet angle (degrés), pour que le trait suive la courbe. */
+		uint32_t BendDeg = 12;
 	};
 
 	/** Réglages par défaut de chaque outil de l'ère 0 (Proposition). */
@@ -148,7 +158,8 @@ namespace Pan::CleaningTools
 		Vec3d FollowPos;           // tête, au sol
 		Vec3d FollowFrom;          // début du passage en cours
 		Vec3d FollowUp;
-		LengthMm FollowWidthMm = 0;
-		int64_t FollowLenUm = 0;
+		LengthMm FollowWidthMm = 0;     // largeur de l'outil
+		LengthMm FollowMinWidthMm = 2;
+		int64_t FollowSpeedUmPerMs = 0; // plafond de vitesse à pleine largeur
 	};
 }

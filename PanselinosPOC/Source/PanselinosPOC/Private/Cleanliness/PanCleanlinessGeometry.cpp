@@ -281,7 +281,7 @@ namespace Pan::Cleanliness::Detail
 	}
 
 	/** Contrôles en double d'un passage (valeurs, longueur, vitesse). */
-	int ClassifyStrokeGeometry(const Pan::Contracts::CleanStroke& Stroke, int32_t MaxHeadSpeedMmPerS, double& OutLengthM)
+	int ClassifyStrokeGeometry(const Pan::Contracts::CleanStroke& Stroke, int32_t MaxHeadSpeedMmPerS, int32_t MaxWidthMm, double& OutLengthM)
 	{
 		// 0 = bon, 1 = mal formé, 2 = trop rapide.
 		if (!IsFiniteVec(Stroke.From) || !IsFiniteVec(Stroke.To) || !IsFiniteVec(Stroke.Up)) return 1;
@@ -297,9 +297,14 @@ namespace Pan::Cleanliness::Detail
 		const double Len = Distance(Stroke.From, Stroke.To);
 		if (Len * 1000.0 > double(kMaxStrokeLengthMm)) return 1;
 		OutLengthM = Len;
-		// Longueur (mm) × 10⁶ > vitesse (mm/s) × durée (ms) × tolérance (‰).
-		const double Allowed = double(MaxHeadSpeedMmPerS) * double(Stroke.DurationMs) * double(kSpeedTolerancePermil);
-		if (Len * 1000.0 * 1.0e6 > Allowed) return 2;
+		// Débit, pas vitesse (6 décembre 2026 : la tête colle au curseur et
+		// s'amincit quand le geste va plus vite que l'outil) :
+		// largeur (mm) × longueur (mm) × 10⁶ > largeur max × vitesse (mm/s) × durée (ms) × tolérance (‰).
+		// À pleine largeur, c'est l'ancienne règle de vitesse.
+		const double Width = double(Stroke.WidthMm > 0 ? Stroke.WidthMm : 1);
+		const double MaxWidth = double(MaxWidthMm > 0 ? MaxWidthMm : (Stroke.WidthMm > 0 ? Stroke.WidthMm : 1));
+		const double Allowed = MaxWidth * double(MaxHeadSpeedMmPerS) * double(Stroke.DurationMs) * double(kSpeedTolerancePermil);
+		if (Width * Len * 1000.0 * 1.0e6 > Allowed) return 2;
 		return 0;
 	}
 }

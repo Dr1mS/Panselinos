@@ -40,11 +40,11 @@ namespace
 	constexpr double kDustDensityGPerCm2 = 0.01; // 100 g/m² (Data/Balance/ere0.json), pour estimer la poussière d'un passage prédit
 
 	// Profondeur du creusé, purement visuelle (le débit, les m² et la poussière n'en dépendent pas).
-	// Décision du 6 décembre : 1 cm ; essai demandé à 3 cm. Au lancement : -ProfondeurNettoyage=3,
-	// en jeu : console « pan.Nettoyage.ProfondeurCm 3 ».
+	// Décision d'Adrien du 6 décembre au soir, après l'essai : 3 cm (avant : 1 cm). Au lancement :
+	// -ProfondeurNettoyage=1, en jeu : console « pan.Nettoyage.ProfondeurCm 1 ».
 	TAutoConsoleVariable<float> CVarDepthCm(
-		TEXT("pan.Nettoyage.ProfondeurCm"), 1.f,
-		TEXT("Profondeur visible du sol nettoyé, en cm (0 à 10 ; 1 = décision du 6 décembre)."),
+		TEXT("pan.Nettoyage.ProfondeurCm"), 3.f,
+		TEXT("Profondeur visible du sol nettoyé, en cm (0 à 10 ; 3 = choix d'Adrien du 6 décembre)."),
 		ECVF_Default);
 }
 

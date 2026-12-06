@@ -6,7 +6,7 @@ Proposition détaillée (coûts, réseau, maquettes) : https://claude.ai/artifac
 
 ## Décisions d'Adrien (6 décembre 2026)
 
-1. **Profondeur : 1 cm** pour la couche entière.
+1. **Profondeur : 1 cm** pour la couche entière, puis **3 cm** après l'essai (« je préfère 3 cm pour le visuel », 6 décembre au soir). Purement visuel.
 2. **Elle dépend de l'outil** : la brosse à dents doit repasser plusieurs fois au même endroit pour enlever le centimètre ; les autres outils l'enlèvent d'un coup.
 3. **Aussi en jeu** : chaque passage de brosse ramasse 1/4 de la poussière. D'abord les m² ne comptaient qu'une fois le centimètre entier enlevé ; le soir, Adrien a corrigé : « faut pas que 1/4 ne rapporte 0 m² » : **chaque passage rapporte 1/4 de son aire**, et on garde 4 passages même en marchant.
 4. **Garder le débit du GDD** : la brosse frotte 4 fois chaque endroit à 40 cm/s (voir Choix).
@@ -15,7 +15,8 @@ Après l'essai sur son PC (6 décembre, 17 h) :
 
 5. **La zone nettoyée est sous le curseur**, pas en rangs automatiques, et **ça marche en marchant** : `HeadMode::FollowAim` d'E0-3.
 6. **Le sol nettoyé devient « blanc-gris »** : la texture sale disparaît, le fond est uniforme et plus clair que le sol autour (avant : plus sombre, texture visible au fond).
-7. **Essai à 3 cm** demandé (pas encore décidé) : profondeur réglable au lancement, `-ProfondeurNettoyage=3`, ou en jeu `pan.Nettoyage.ProfondeurCm 3`.
+7. **3 cm gardés** après essai ; toujours réglable au lancement (`-ProfondeurNettoyage=1`) ou en jeu (`pan.Nettoyage.ProfondeurCm 1`).
+8. **Le clic ne doit pas « ancrer »** : on garde le clic et on balaie la caméra dans tous les sens, plus vite mais moins précisément. La tête colle au curseur ; un geste plus rapide que l'outil donne un trait plus fin (même aire par seconde que le GDD).
 
 ## Ce que fait ce dossier
 
@@ -34,7 +35,7 @@ Le centimètre lui-même est dans le masque d'E0-1 (couche entamée, `tools/clea
 
 - **La seule vérité reste le masque** (E0-1). La couche entamée y est un compteur de quarts (0..3) par sous-échantillon, dans une table creuse par tuile : identique chez tous les joueurs, dans les empreintes, les instantanés et les sauvegardes. Sans couche entamée (tous les outils en couche entière), les octets et les empreintes d'E0-1 sont inchangés (`0614e9f316d6e76c`). Réseau : **0 octet de plus** par passage.
 - **Brosse : 4 passages par rang, 4 fois plus vite (décidé par Adrien le 6 décembre : garder le débit du GDD)**. La tête de la brosse frotte 4 fois chaque rang (aller, retour, aller, retour) à 40 cm/s avant d'avancer ; `head_speed_mm_s` reste 100 dans `ere0.json` (le débit du GDD, 2 cm × 10 cm/s = 0,002 m²/s, reste la valeur affichée et simulée) et seul `layer_quarters_per_pass: 1` s'ajoute. Mesuré : 0,1200 m² en 60 s, comme avant (`TestChain`) ; la lecture « 4 fois plus lente » aurait donné 0,03 m².
-- **Le creux n'existe que dans l'éclairage** : le maillage ne bouge pas. Le shader déduit le relief de la fenêtre (part enlevée, profondeur) : normale de la paroi, ombre portée sur le fond (5 cm de long à 11° de soleil pour 1 cm de paroi), parallaxe à moins de 10 m. Relief coupé au-delà de 25 m (seul l'assombrissement d'E0-2 reste).
+- **Le creux n'existe que dans l'éclairage** : le maillage ne bouge pas. Le shader déduit le relief de la fenêtre (part enlevée, profondeur) : normale de la paroi, ombre portée sur le fond (15 cm de long à 11° de soleil pour 3 cm de paroi), parallaxe à moins de 10 m. Relief coupé au-delà de 25 m (seul l'assombrissement d'E0-2 reste).
 - **Bord irrégulier fixé au monde** : bruit de 2,5 cm et 1 cm, périodique de 6,4 m et 2,56 m, autour d'une origine posée sur un réseau de 2 048 m : un bord déjà creusé ne se déforme jamais.
 - **Sillons** (Proposition) : pas de 2 mm pour la brosse, 4 mm balayette, 5 mm balai, 1 cm (presque lisses) aspirateur, dans le sens du dernier passage ; estompés quand ils deviennent plus fins que le pixel. Deux rangs de sens opposés renvoient la lumière différemment (« pelouse tondue »).
 - **Fond tassé** (Proposition) : les poils tassent le grain, le fond est plus lisse que le sol autour ; éclats rares (verres d'impact) qui brillent face au soleil.
@@ -42,12 +43,14 @@ Le centimètre lui-même est dans le masque d'E0-1 (couche entamée, `tools/clea
 - **Grains** (Proposition) : un grain visible par motte, 60 par gramme pour la brosse, 30 balayette, 12 balai, 6 aspirateur ; vol parabolique pur (g = 1,62 m/s², aucune traînée : la signature de la Lune). Brosse : chiquenaudes vers l'arrière ; balayette : gerbe devant ; balai : nappe rasante ; aspirateur : les grains sautent dans la buse (électricité statique). 1 500 grains au plus. Curseur « poussière plus visible » du GDD §6 (`Visibility`).
 - **Son de contact** (Proposition) : deux couches mêlées selon la part sale sous la tête (crissement granuleux / frottement lisse), tics de réserve, bip à chaque m² entier, vibration. On entend où il reste de la saleté sans regarder.
 
-## Tête qui suit le curseur (`HeadMode::FollowAim`, E0-3)
+## Tête collée au curseur (`HeadMode::FollowAim`, E0-3)
 
-- La tête est posée au point visé (`ToolHeadInput::Aim`, le tracé du curseur au sol) et le suit à la vitesse de l'outil au plus (brosse : 40 cm/s, puisqu'elle va 4 fois plus vite pour garder le débit). Elle nettoie tout ce qu'elle parcourt, par passages de 100 ms au plus ; immobile, elle ne produit rien.
-- En marchant, la tête suit le curseur qui avance avec le joueur : on nettoie une bande derrière soi. Si le joueur va plus vite que l'outil (balayette 15 cm/s, brosse 40 cm/s), la tête prend du retard ; au-delà de 30 cm (`LiftLagMm`, Proposition), elle se lève et se repose au curseur sans nettoyer l'entre-deux : la trace devient pointillée. C'est le plafond de débit du GDD (largeur × vitesse), pas un bug.
-- Mesuré (`TestFollow`) : curseur immobile, 0 passage ; brosse frottée 6 s en va-et-vient sur 20 cm, 59 passages de 4 cm au plus, 0 refusé, 0,0038 m² comptés (centimètre entier enlevé) ; balayette en marchant à 15 cm/s, 0,373 m² en 10 s (plafond 0,375) ; à 60 cm/s, 0,488 m² (plafond 0,500), en pointillé.
-- `HeadMode::Pattern` (rangs automatiques) reste le défaut du cœur pour ne changer aucune empreinte : la colle choisit `FollowAim`.
+- La tête est au point visé (`ToolHeadInput::Aim`, le tracé du curseur au sol), sans retard : on frotte en bougeant la souris, en marchant, ou en balayant la caméra aussi vite qu'on veut. Immobile, elle ne produit rien.
+- **Débit du GDD gardé par la largeur** : tant que le geste va moins vite que l'outil (brosse 40 cm/s, puisqu'elle frotte 4 fois chaque endroit ; balayette 20 cm/s), le trait a la largeur de l'outil. Plus vite, il s'amincit : largeur × vitesse = largeur de l'outil × vitesse de l'outil. Le trait descend jusqu'à 2 mm (`MinWidthMm`, Proposition) ; au-delà (plus de 10 fois la vitesse de la brosse), le passage est raccourci et le trait devient pointillé. Balayer vite couvre donc plus de terrain en traits fins, pour la même aire par seconde : rapide mais pas précis.
+- E0-1 juge maintenant le débit, pas la vitesse : `largeur × longueur / durée <= largeur de l'outil × plafond de vitesse` (tolérance 25 %), et toujours `largeur <= largeur de l'outil`. À pleine largeur, c'est l'ancienne règle.
+- Un passage est un segment droit : il part dès qu'il dure 100 ms, ou dès que le geste tourne de plus de 12° (`BendDeg`), pour que le trait suive la courbe. Un saut du curseur de plus de 1,5 m en une trame (`JumpLiftMm`) ou un curseur hors de portée lève la tête.
+- Mesuré (`TestFollow`) : curseur immobile, 0 passage ; brosse frottée 6 s en va-et-vient sur 20 cm (jusqu'à 63 cm/s), trait de 12 à 20 mm, 0 refusé ; balayette en marchant à 15 cm/s, 0,371 m² en 10 s (plafond 0,375), à 60 cm/s, trait de 83 mm continu, 0,492 m² (plafond 0,500) ; caméra balayée sur un arc de 70 cm (jusqu'à 14 m/s), 0 refusé, débit au plus 1,00 fois celui de l'outil, 11 à 42 passages par seconde.
+- `HeadMode::Pattern` (rangs automatiques) reste le défaut du cœur : la colle choisit `FollowAim`.
 
 ## Sol nettoyé « blanc-gris »
 
@@ -57,11 +60,11 @@ Au-delà de 32 m, c'est le masque d'E0-2 qui colore (`Regolith_CleanDarken = 0,3
 
 ## Profondeur réglable
 
-La profondeur est purement visuelle : le débit, les m², la poussière (100 g/m²) et les quarts de la brosse n'en dépendent pas. `pan.Nettoyage.ProfondeurCm` (0 à 10, défaut 1) est envoyée à `MPC_Lune.CleanFeelDepthCm` par le sous-système ; `-ProfondeurNettoyage=3` la règle au lancement. L'ombre de la paroi s'allonge avec (15 cm à 11° de soleil pour 3 cm). Rendu hors moteur : `apercu_cleanfeel <dossier> --profondeur 3`.
+La profondeur est purement visuelle : le débit, les m², la poussière (100 g/m²) et les quarts de la brosse n'en dépendent pas. `pan.Nettoyage.ProfondeurCm` (0 à 10, défaut 3) est envoyée à `MPC_Lune.CleanFeelDepthCm` par le sous-système ; `-ProfondeurNettoyage=1` la règle au lancement. L'ombre de la paroi s'allonge avec (15 cm à 11° de soleil pour 3 cm). Rendu hors moteur : `apercu_cleanfeel <dossier> --profondeur 1`.
 
 ## Écarts au réel
 
-100 g/m² de poussière (E0-5) font en vrai ~0,07 mm de régolithe ; 1 cm est donc 140 fois trop profond. C'est assumé, comme le sol nettoyé plus sombre : c'est ce qui rend le geste lisible.
+100 g/m² de poussière (E0-5) font en vrai ~0,07 mm de régolithe ; 3 cm sont donc 400 fois trop profonds. C'est assumé, comme le sol nettoyé plus sombre : c'est ce qui rend le geste lisible.
 
 ## Tester
 
