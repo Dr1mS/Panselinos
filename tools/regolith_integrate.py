@@ -147,13 +147,14 @@ def make_mpc():
     return mpc
 
 
-def make_material(textures, mpc, clean_mask, clean_far):
-    path = DEST + "/M_Regolith"
+def make_material(textures, mpc, clean_mask, clean_far, name="M_Regolith", pebble=False):
+    """pebble : variante M_Caillou des cailloux semés (PR 17) : même sol, albédo de roche par instance."""
+    path = DEST + "/" + name
     if unreal.EditorAssetLibrary.does_asset_exist(path):
         mat = unreal.load_asset(path)
         mel.delete_all_material_expressions(mat)
     else:
-        mat = assets.create_asset("M_Regolith", DEST, unreal.Material, unreal.MaterialFactoryNew())
+        mat = assets.create_asset(name, DEST, unreal.Material, unreal.MaterialFactoryNew())
     mat.set_editor_property("tangent_space_normal", False)
     # Les rochers du patch sont des instances (HISM) : sans ce drapeau, matériau par défaut en jeu.
     mat.set_editor_property("used_with_instanced_static_meshes", True)
@@ -358,6 +359,17 @@ def make_material(textures, mpc, clean_mask, clean_far):
     # Creusé du nettoyage (PR 15) : masque à bord irrégulier à la place de « inside » (la fenêtre
     # lointaine reste en secours), puis relief entre le nœud Regolith et la couleur et la normale.
     cf.wire(mat, mpc, node, connect, collection, window_uv, custom, clean_inside)
+    if pebble:
+        # Cailloux (PR 17, Pebble.ush) : roche un peu plus claire que la poussière, multiplicateur par
+        # instance (PerInstanceCustomData 0, de 1,0 à 1,35, écrit par APanGroundPatchActor).
+        base = mel.get_material_property_input_node(mat, unreal.MaterialProperty.MP_BASE_COLOR)
+        data = node(unreal.MaterialExpressionPerInstanceCustomData, -150)
+        data.set_editor_property("data_index", 0)
+        data.set_editor_property("const_default_value", 1.0)
+        mul = node(unreal.MaterialExpressionMultiply, -100)
+        connect(base, "", mul, "A")
+        connect(data, "", mul, "B")
+        mel.connect_material_property(mul, "", unreal.MaterialProperty.MP_BASE_COLOR)
 
     # Enfoncement du terrain Cesium sous le patch local (approche B de l'étude, au service de C) :
     # les sommets à moins de 200 m du centre du patch descendent de 20 m le long de la verticale,
@@ -440,6 +452,8 @@ def main():
     log("MPC_Lune créé")
     mat = make_material(textures, mpc, clean_mask, clean_far)
     log("M_Regolith créé")
+    make_material(textures, mpc, clean_mask, clean_far, name="M_Caillou", pebble=True)
+    log("M_Caillou créé")
     assign(mat)
 
 

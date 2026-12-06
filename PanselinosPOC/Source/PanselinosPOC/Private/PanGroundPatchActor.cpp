@@ -4,6 +4,7 @@
 #include "Cesium3DTileset.h"
 #include "CesiumGeoreference.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -24,6 +25,7 @@
 #include "PanMoon.h"
 #include "Misc/Paths.h"
 #include "ProceduralMeshComponent.h"
+#include "GroundDetail/PanRockMesh.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogPanPatch, Log, All);
 
@@ -98,6 +100,156 @@ APanGroundPatchActor::APanGroundPatchActor()
 	Rocks->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Sphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 	Rocks->SetStaticMesh(Sphere.Object);
+
+	// Sol proche (PR 17) : maillages posés au premier patch (LoadRockMeshes) ; sans eux, sphères aplaties.
+	for (int32 K = 0; K < 12; ++K)
+	{
+		UHierarchicalInstancedStaticMeshComponent* Bloc = CreateDefaultSubobject<UHierarchicalInstancedStaticMeshComponent>(*FString::Printf(TEXT("Bloc_%02d"), K));
+		Bloc->SetupAttachment(Root);
+		Bloc->SetUsingAbsoluteLocation(true);
+		Bloc->SetUsingAbsoluteRotation(true);
+		Bloc->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+		BlocVariants.Add(Bloc);
+		// Cailloux : ISM simple (culling GPU), pas de HISM, dont l'arbre se reconstruit à chaque semis.
+		UInstancedStaticMeshComponent* Pebble = CreateDefaultSubobject<UInstancedStaticMeshComponent>(*FString::Printf(TEXT("Caillou_%02d"), K));
+		Pebble->SetupAttachment(Root);
+		Pebble->SetUsingAbsoluteLocation(true);
+		Pebble->SetUsingAbsoluteRotation(true);
+		Pebble->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Pebble->SetCastShadow(true);
+		Pebble->NumCustomDataFloats = 1;  // albédo de roche (Pebble.ush, M_Caillou)
+		PebbleVariants.Add(Pebble);
+	}
+}
+
+void APanGroundPatchActor::LoadRockMeshes()
+{
+	bRockMeshesTried = true;
+	BlocHeightM.SetNumZeroed(12);
+	PebbleHeightM.SetNumZeroed(12);
+	int32 Found = 0;
+	// Cailloux : M_Caillou (sol + albédo de roche par instance), sans teinte Cesium ni enfoncement.
+	UMaterialInstanceDynamic* PebbleMaterial = nullptr;
+	if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Regolith/M_Caillou.M_Caillou")))
+	{
+		PebbleMaterial = UMaterialInstanceDynamic::Create(M, this);
+		PebbleMaterial->SetScalarParameterValue(TEXT("CesiumMask"), 0.f);
+		PebbleMaterial->SetScalarParameterValue(TEXT("PatchSink"), 0.f);
+	}
+	for (int32 K = 0; K < 12; ++K)
+	{
+		UStaticMesh* Bloc = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/GroundDetail/Rocks/SM_Bloc_%02d.SM_Bloc_%02d"), K, K));
+		UStaticMesh* Pebble = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/GroundDetail/Rocks/SM_Caillou_%02d.SM_Caillou_%02d"), K, K));
+		if (!Bloc || !Pebble) continue;
+		++Found;
+		// Maillages de 1 cm de diamètre (OBJ en m lus en cm) : la hauteur en cm vaut la hauteur relative.
+		BlocHeightM[K] = Bloc->GetBoundingBox().GetSize().Z;
+		PebbleHeightM[K] = Pebble->GetBoundingBox().GetSize().Z;
+		BlocVariants[K]->SetStaticMesh(Bloc);
+		PebbleVariants[K]->SetStaticMesh(Pebble);
+		if (UMaterialInterface* M = Rocks->GetMaterial(0))
+		{
+			BlocVariants[K]->SetMaterial(0, M);
+			PebbleVariants[K]->SetMaterial(0, PebbleMaterial ? static_cast<UMaterialInterface*>(PebbleMaterial) : M);
+		}
+	}
+	bHasRockMeshes = Found == 12 && !FParse::Param(FCommandLine::Get(), TEXT("PanSansPierres"));
+	UE_LOG(LogPanPatch, Display, TEXT("Sol proche : %d/12 maillages de blocs et de cailloux%s"), Found, bHasRockMeshes ? TEXT("") : TEXT(" (sphères aplaties, pas de cailloux)"));
+}
+
+namespace
+{
+	const PanGround::PanGroundParams& GroundParams();
+
+	/** Transformation d'une pierre (bloc ou caillou) posée dans le repère du patch (PR 17, INTEGRATION.md). */
+	FTransform PanStoneTransform(const FVector& E, const FVector& N, const FVector& U, double X, double Y, double Z,
+		double DiameterM, double HeightRel, double Squash, double Burial, double Yaw, double TiltX, double TiltY)
+	{
+		const double H = DiameterM * HeightRel * Squash;
+		const FVector P = E * X + N * Y + U * (Z - Burial * H);
+		const FQuat Q0 = FRotationMatrix::MakeFromXZ(E.GetSafeNormal(), U.GetSafeNormal()).ToQuat();
+		const FQuat Q = Q0 * FQuat(FVector::UpVector, Yaw) * FQuat(FVector::ForwardVector, TiltX) * FQuat(FVector::RightVector, TiltY);
+		return FTransform(Q, P, FVector(100.0 * DiameterM, 100.0 * DiameterM, 100.0 * DiameterM * Squash));
+	}
+}
+
+void APanGroundPatchActor::UpdatePebbles(const FVector& PawnFeet)
+{
+	if (!bHasRockMeshes) return;
+	// Semis fini en tâche de fond : on pose les instances.
+	if (bPebbleBuilding && PebbleTask.IsCompleted())
+	{
+		bPebbleBuilding = false;
+		if (TSharedPtr<std::vector<Pan::GroundDetail::PebbleInstance>> Out = PebbleTask.GetResult())
+		{
+			ApplyPebbles(*Out);
+		}
+	}
+	if (bPebbleBuilding || !ShownPatch) return;
+	const bool bNewPatch = PebblePatchUsed != ShownPatch;
+	if (!bNewPatch && (PawnFeet - LastPebbleFeet).Length() < 300.0) return;  // 3 m
+	LastPebbleFeet = PawnFeet;
+	PebblePatchUsed = ShownPatch;
+	// Position du joueur dans le repère du patch (E, N : 100 cm par m).
+	const FVector D = PawnFeet - PatchO;
+	const double X = FVector::DotProduct(D, PatchE) / PatchE.SizeSquared();
+	const double Y = FVector::DotProduct(D, PatchN) / PatchN.SizeSquared();
+	TSharedPtr<FPending> Source = ShownPatch;
+	const uint64 PatchSeed = uint64(Seed);
+	bPebbleBuilding = true;
+	PebbleTask = UE::Tasks::Launch(TEXT("PanPebbles"), [Source, PatchSeed, X, Y]()
+	{
+		Pan::GroundDetail::PebbleParams Params;
+		Params.Exclusions = GroundParams().exclusions;
+		TSharedPtr<std::vector<Pan::GroundDetail::PebbleInstance>> Out = MakeShared<std::vector<Pan::GroundDetail::PebbleInstance>>();
+		Pan::GroundDetail::ScatterPebbles(Source->Result, PatchSeed, X, Y, Params, *Out);
+		return Out;
+	});
+}
+
+void APanGroundPatchActor::ApplyPebbles(const std::vector<Pan::GroundDetail::PebbleInstance>& Pebbles)
+{
+	const double T0 = FPlatformTime::Seconds();
+	TArray<TArray<FTransform>> PerVariant;
+	TArray<TArray<float>> PerVariantAlbedo;
+	PerVariant.SetNum(12);
+	PerVariantAlbedo.SetNum(12);
+	static const double DiagScale = FParse::Param(FCommandLine::Get(), TEXT("PanCaillouxX10")) ? 10.0 : 1.0;  // diagnostic
+	for (const Pan::GroundDetail::PebbleInstance& P : Pebbles)
+	{
+		const int32 V = FMath::Clamp(int32(P.Variant), 0, 11);
+		PerVariantAlbedo[V].Add(P.Albedo);
+		PerVariant[V].Add(PanStoneTransform(PatchE, PatchN, PatchU, P.X, P.Y, P.Z, P.DiameterM * DiagScale, PebbleHeightM[V], P.Squash, P.Burial, P.YawRad, P.TiltXRad, P.TiltYRad));
+	}
+	for (int32 K = 0; K < 12; ++K)
+	{
+		UInstancedStaticMeshComponent* H = PebbleVariants[K];
+		H->ClearInstances();
+		H->SetWorldLocationAndRotation(PatchO, FRotator::ZeroRotator);
+		H->AddInstances(PerVariant[K], false);
+		for (int32 I = 0; I < PerVariantAlbedo[K].Num(); ++I) { H->SetCustomDataValue(I, 0, PerVariantAlbedo[K][I], false); }
+		H->MarkRenderStateDirty();
+	}
+	static double LastLog = -1e9;
+	if (FPlatformTime::Seconds() - LastLog > 10.0)
+	{
+		LastLog = FPlatformTime::Seconds();
+		// Diagnostic : les plus gros cailloux, et le sol sous eux.
+		int32 Shown = 0;
+		for (const Pan::GroundDetail::PebbleInstance& P : Pebbles)
+		{
+			if (P.DiameterM < 0.12 || Shown >= 3) continue;
+			++Shown;
+			const FVector W = PatchO + PatchE * P.X + PatchN * P.Y + PatchU * P.Z;
+			FHitResult Hit;
+			FCollisionQueryParams Q(SCENE_QUERY_STAT(PanPebbleDiag), false, this);
+			const FVector Up = PatchU.GetSafeNormal();
+			const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, W + Up * 500.0, W - Up * 500.0, ECC_Visibility, Q);
+			UE_LOG(LogPanPatch, Display, TEXT("Sol proche : caillou de %.0f cm en %s, sol %s (écart %.1f cm)"), P.DiameterM * 100.0, *W.ToString(),
+				bHit ? *Hit.ImpactPoint.ToString() : TEXT("?"), bHit ? FVector::DotProduct(W - Hit.ImpactPoint, Up) : 0.0);
+		}
+		UE_LOG(LogPanPatch, Display, TEXT("Sol proche : %d cailloux posés en %.1f ms"), int32(Pebbles.size()), (FPlatformTime::Seconds() - T0) * 1000.0);
+	}
 }
 
 void APanGroundPatchActor::EndPlay(const EEndPlayReason::Type Reason)
@@ -152,6 +304,7 @@ void APanGroundPatchActor::Tick(float DeltaSeconds)
 		if (Pending && Pending->Result.valid)
 		{
 			ApplyResult(*Pending);
+			ShownPatch = Pending;
 		}
 		else if (Pending)
 		{
@@ -192,6 +345,10 @@ void APanGroundPatchActor::Tick(float DeltaSeconds)
 		{
 			for (UProceduralMeshComponent* Mesh : Meshes) { Mesh->ClearAllMeshSections(); }
 			Rocks->ClearInstances();
+			for (UHierarchicalInstancedStaticMeshComponent* H : BlocVariants) { H->ClearInstances(); }
+			for (UInstancedStaticMeshComponent* H : PebbleVariants) { H->ClearInstances(); }
+			ShownPatch.Reset();
+			PebblePatchUsed.Reset();
 			bHasPatch = false;
 			SetCesiumSuppressed(false);
 		}
@@ -217,6 +374,14 @@ void APanGroundPatchActor::Tick(float DeltaSeconds)
 	{
 		SuppressRefreshTimer = 0.0;
 		SetCesiumSuppressed(true);
+	}
+	if (bHasPatch)
+	{
+		if (const APawn* Pawn = PC->GetPawn())
+		{
+			const FVector PUp = FPanMoon::UpAt(Georeference, Pawn->GetActorLocation());
+			UpdatePebbles(Pawn->GetActorLocation() - PUp * Pawn->GetSimpleCollisionHalfHeight());
+		}
 	}
 	UpdateMaterialParameters();
 }
@@ -263,6 +428,7 @@ void APanGroundPatchActor::StartBuild(const FVector& PawnLocation)
 	FCollisionQueryParams Query(SCENE_QUERY_STAT(PanPatchRaw), false, this);
 	for (const TObjectPtr<UProceduralMeshComponent>& Mesh : Meshes) { Query.AddIgnoredComponent(Mesh.Get()); }
 	Query.AddIgnoredComponent(Rocks.Get());
+	for (const TObjectPtr<UHierarchicalInstancedStaticMeshComponent>& Bloc : BlocVariants) { Query.AddIgnoredComponent(Bloc.Get()); }
 	int32 Missing = 0;
 	for (int32 J = 0; J < Grid->N; ++J)
 	{
@@ -460,6 +626,29 @@ void APanGroundPatchActor::ApplyResult(FPending& Pending)
 	PendingMesh = 1 - ActiveMesh;
 	PendingTime = 0.0;
 
+	PatchO = O; PatchE = E; PatchN = N; PatchU = U;
+	if (!bRockMeshesTried) { LoadRockMeshes(); }
+	if (bHasRockMeshes)
+	{
+		// Blocs fracturés (PR 17) : un maillage par graine, même collision que les sphères.
+		Rocks->ClearInstances();
+		TArray<TArray<FTransform>> PerVariant;
+		PerVariant.SetNum(12);
+		for (const PanGround::Rock& Rk : R.rocks)
+		{
+			const int32 Var = FMath::Clamp(Pan::GroundDetail::RockVariantForSeed(Rk.seed, 12), 0, 11);
+			const Pan::GroundDetail::RockPlacement Pl = Pan::GroundDetail::RockPlacementForSeed(Rk.seed);
+			PerVariant[Var].Add(PanStoneTransform(E, N, U, Rk.pos.x, Rk.pos.y, Rk.pos.z, 2.0 * Rk.radiusM, BlocHeightM[Var], Pl.ScaleZ, Pl.Burial, Pl.YawRad, Pl.TiltXRad, Pl.TiltYRad));
+		}
+		for (int32 K = 0; K < 12; ++K)
+		{
+			BlocVariants[K]->ClearInstances();
+			BlocVariants[K]->SetWorldLocationAndRotation(O, FRotator::ZeroRotator);
+			BlocVariants[K]->AddInstances(PerVariant[K], false);
+		}
+	}
+	else
+	{
 	// Blocs : sphères aplaties posées sur le sol du patch.
 	Rocks->ClearInstances();
 	Rocks->SetWorldLocationAndRotation(O, FRotator::ZeroRotator);
@@ -475,6 +664,7 @@ void APanGroundPatchActor::ApplyResult(FPending& Pending)
 		Instances.Add(FTransform(Q, P, FVector(Rm * 2.0, Rm * 1.6, Rm * 2.0 * Squash) * 1.0)); // sphère de base : 100 cm de diamètre
 	}
 	Rocks->AddInstances(Instances, false);
+	}
 
 	PendingCenter = O + V[V.Num() / 2];
 

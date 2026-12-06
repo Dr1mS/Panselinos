@@ -4,12 +4,14 @@
 #include "GameFramework/Actor.h"
 #include "Tasks/Task.h"
 #include "GroundPatch/PanGroundPatch.h"
+#include "GroundDetail/PanPebbles.h"
 #include "PanGroundPatchActor.generated.h"
 
 class ACesiumGeoreference;
 class ACesium3DTileset;
 class UProceduralMeshComponent;
 class UHierarchicalInstancedStaticMeshComponent;
+class UInstancedStaticMeshComponent;
 class UMaterialInterface;
 class UMaterialParameterCollection;
 
@@ -61,6 +63,10 @@ private:
 	};
 
 	void StartBuild(const FVector& PawnLocation);
+	/** Sol proche (PR 17) : blocs fracturés (12 maillages) et cailloux semés autour du joueur. */
+	void LoadRockMeshes();
+	void UpdatePebbles(const FVector& PawnFeet);
+	void ApplyPebbles(const std::vector<Pan::GroundDetail::PebbleInstance>& Pebbles);
 	void ApplyResult(FPending& Pending);
 	void SetCesiumSuppressed(bool bSuppressed);
 	void UpdateMaterialParameters();
@@ -73,6 +79,19 @@ private:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<USceneComponent> Root;
 	UPROPERTY(VisibleAnywhere) TArray<TObjectPtr<UProceduralMeshComponent>> Meshes;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Rocks;
+	/** Sol proche (PR 17) : un HISM par maillage de bloc (collision) et par maillage de caillou (sans). */
+	UPROPERTY(VisibleAnywhere) TArray<TObjectPtr<UHierarchicalInstancedStaticMeshComponent>> BlocVariants;
+	UPROPERTY(VisibleAnywhere) TArray<TObjectPtr<UInstancedStaticMeshComponent>> PebbleVariants;
+	TArray<double> BlocHeightM, PebbleHeightM;   // hauteur des maillages (diamètre 1)
+	bool bRockMeshesTried = false;
+	bool bHasRockMeshes = false;
+	/** Patch affiché et son repère (cm Unreal par m) pour semer les cailloux. */
+	TSharedPtr<FPending> ShownPatch;
+	FVector PatchO = FVector::ZeroVector, PatchE = FVector::ZeroVector, PatchN = FVector::ZeroVector, PatchU = FVector::ZeroVector;
+	FVector LastPebbleFeet = FVector(1e30);
+	TSharedPtr<FPending> PebblePatchUsed;
+	UE::Tasks::TTask<TSharedPtr<std::vector<Pan::GroundDetail::PebbleInstance>>> PebbleTask;
+	bool bPebbleBuilding = false;
 
 	UE::Tasks::TTask<TSharedPtr<FPending>> Task;
 	/** MNT local (NAC 2 m d'Apollo 11) s'il est présent dans data/dem/ ; sinon hauteur lue sur Cesium. */
