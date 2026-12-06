@@ -6,7 +6,7 @@
 // hlsl_cale.h). Le régolithe autour est un remplaçant simple (Lambert, grain de
 // bruit) : seul le creusé est le code du jeu.
 //
-//   apercu_cleanfeel <dossier> -> creuse_soleil11.ppm, creuse_soleil30.ppm, creuse_dessus.ppm
+//   apercu_cleanfeel <dossier> [--petit] -> creuse_soleil11.ppm, creuse_soleil30.ppm, creuse_dessus.ppm
 //   (python3 tools/cleanfeel/apercu_png.py <dossier> les convertit en PNG)
 #include "CleanFeel/PanCleanFeel.h"
 #include "CleaningTools/PanToolHead.h"
@@ -153,7 +153,8 @@ namespace
 		CfHlsl::CfTexture Tex;
 		Tex.Data = Win.data();
 		Tex.N = int(W.Texels);
-		const CfHlsl::FCleanFeelParams P = CfHlsl::CleanFeelDefaultParams();
+		CfHlsl::FCleanFeelParams P = CfHlsl::CleanFeelDefaultParams();
+		P.PixelAngle = Cam.bOrtho ? 0.0006f : float(2.0 * std::tan(0.5 * Cam.FovDeg * M_PI / 180.0) / Width);
 		const double El = SunElevDeg * M_PI / 180.0, Az = SunAzDeg * M_PI / 180.0;
 		// Azimut compté depuis le nord, vers l'est.
 		const CfHlsl::float3 Sun = V3(std::cos(El) * std::sin(Az), std::cos(El) * std::cos(Az), std::sin(El));
@@ -167,7 +168,7 @@ namespace
 		double Rx = Fy, Ry = -Fx;  // droite = avant × haut (haut = z)
 		const double Rl = std::sqrt(Rx * Rx + Ry * Ry);
 		Rx /= Rl; Ry /= Rl;
-		const double Ux = -Ry * Fz, Uy = Rx * Fz, Uz = Ry * Fx - Rx * Fy;  // haut = droite × avant
+		const double Ux = Ry * Fz, Uy = -Rx * Fz, Uz = Rx * Fy - Ry * Fx;  // haut = droite × avant
 		const double Tan = std::tan(0.5 * Cam.FovDeg * M_PI / 180.0);
 
 		std::vector<uint8_t> Img(size_t(Width) * size_t(Height) * 3);
@@ -207,7 +208,7 @@ namespace
 				const float Gs = CfHlsl::CleanFeelValueNoise(Pos / 0.7f + CfHlsl::float3(0.0f, 0.37f, 0.0f));
 				const float Gt = CfHlsl::CleanFeelValueNoise(Pos / 0.7f - CfHlsl::float3(0.0f, 0.37f, 0.0f));
 				const float GrainFade = float(1.0 - std::min(1.0, Dist / 6.0));
-				const CfHlsl::float3 N0 = CfHlsl::normalize(Up - East * ((Ge - Gw) * 0.9f * GrainFade) - North * ((Gs - Gt) * 0.9f * GrainFade));
+				const CfHlsl::float3 N0 = CfHlsl::normalize(Up - East * ((Ge - Gw) * 0.45f * GrainFade) - North * ((Gs - Gt) * 0.45f * GrainFade));
 				const float Clean = CfHlsl::CleanFeelMask(Tex, UV, Pos, P);
 				const float Albedo = 0.12f * (0.9f + 0.2f * Gn) * (1.0f - 0.35f * Clean);
 				CfHlsl::float3 Base(Albedo), OutBase, OutN;
@@ -232,6 +233,7 @@ namespace
 int main(int Argc, char** Argv)
 {
 	const std::string Dir = Argc > 1 ? Argv[1] : ".";
+	const int Div = (Argc > 2 && std::string(Argv[2]) == "--petit") ? 4 : 1;  // test rapide (CI)
 	Scene S;
 	// 1. Balayette avec la vraie tête : 4 rangs de 25 cm en va-et-vient (rides « pelouse tondue »).
 	S.Session(ToolId::HandBroom, 250, 200, 1, 0.6, -0.5, 20.0);
@@ -277,11 +279,11 @@ int main(int Argc, char** Argv)
 	Eye.Px = 1.45; Eye.Py = -1.2; Eye.Pz = 1.7;
 	Eye.Tx = 1.45; Eye.Ty = 1.1;
 	Eye.FovDeg = 62.0;
-	Render(Win, W, Eye, 11.0, 290.0, 1600, 1000, Dir + "/creuse_soleil11.ppm");
-	Render(Win, W, Eye, 30.0, 240.0, 1600, 1000, Dir + "/creuse_soleil30.ppm");
+	Render(Win, W, Eye, 11.0, 290.0, 1600 / Div, 1000 / Div, Dir + "/creuse_soleil11.ppm");
+	Render(Win, W, Eye, 30.0, 240.0, 1600 / Div, 1000 / Div, Dir + "/creuse_soleil30.ppm");
 	Camera Top;
 	Top.bOrtho = true;
 	Top.X0 = 1.45; Top.X1 = 2.75; Top.Y0 = 0.15; Top.Y1 = 1.05;
-	Render(Win, W, Top, 11.0, 290.0, 1560, 1080, Dir + "/creuse_dessus.ppm");
+	Render(Win, W, Top, 11.0, 290.0, 1560 / Div, 1080 / Div, Dir + "/creuse_dessus.ppm");
 	return 0;
 }

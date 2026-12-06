@@ -43,6 +43,7 @@ namespace CfHlsl
 	inline float frac(float X) { return X - std::floor(X); }
 	inline float floor(float X) { return std::floor(X); }
 	inline float sqrt(float X) { return std::sqrt(X); }
+	inline float abs(float X) { return std::fabs(X); }
 	inline float cos(float X) { return std::cos(X); }
 	inline float sin(float X) { return std::sin(X); }
 	inline float pow(float X, float Y) { return std::pow(X, Y); }

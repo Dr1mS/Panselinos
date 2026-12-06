@@ -74,3 +74,7 @@ Autres tests : refus (`Duplicate`, `Malformed`, `UnknownTool`, `TooWide`, `TooFa
 - Joints entre deux tuiles : chaque tuile arrondit sa cellule dans son propre repère ; au joint, une bande de moins de 0,2 mm peut être comptée deux fois ou pas du tout. Effet sur l'aire : négligeable (mesuré dans les tests à travers des centaines de joints).
 - Les axes `East` / `North` d'une tuile suivent la cube-sphère (s, t), pas l'est et le nord géographiques (presque confondus à Apollo 11, très différents près des pôles).
 - La matérialisation d'une tuile depuis l'octet de sa cellule (motif pseudo-aléatoire) ne sert qu'après la fonte d'une tuile au repos ; en ère 0 l'octet vaut 0, la tuile renaît sale.
+
+## Couche entamée (fil « Rendre le nettoyage satisfaisant », 6 décembre 2026)
+
+Décision d'Adrien : la couche fait 1 cm ; la brosse à dents en enlève 1/4 par passage (1/4 de la poussière à chaque fois), les m² ne comptent qu'une fois la couche entière enlevée ; les autres outils l'enlèvent d'un coup. `CleanlinessConfig::QuartersPerPass[outil]` (4 par défaut = couche entière). Les quarts déjà enlevés vivent dans une table creuse par tuile (`TileContent::Partial`), entrent dans le hash, l'instantané (version de tuile 2, seulement s'il y a une couche entamée), la sauvegarde et la mise au repos. Sans couche entamée, octets et empreintes inchangés (`masque=0614e9f316d6e76c`). Test : `test_passages.cpp` (`EMPREINTE passages=fd38d6f79ce3d171`). `CopyRemovalTexels` donne au rendu la part touchée et la profondeur moyenne de chaque texel. Détails : `tools/cleanfeel/README.md`.

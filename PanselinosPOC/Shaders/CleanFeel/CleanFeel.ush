@@ -33,9 +33,11 @@ struct FCleanFeelParams
 	float WindowTexels;    // texels par côté (1 600)
 	float EdgeWidth;       // demi-largeur du passage sale -> propre, en part de texel (raideur de la paroi)
 	float EdgeNoise;       // irrégularité du bord (0 = bord lisse de la fenêtre)
-	float StripeAmpCm;     // amplitude des sillons laissés par les poils
+	float StripeSlope;     // pente des sillons laissés par les poils (0,3 : flancs à ~17°)
+	float PixelAngle;      // angle d'un pixel (rad) : estompe les sillons plus fins que l'écran
 	float RippleContrast;  // rides « pelouse tondue » : écart de clarté entre deux rangs de sens opposés
 	float GlintAmount;     // éclats (verres d'impact) du fond révélé
+	float FloorSmooth;     // le fond est tassé par les poils : part du grain du sol gommée (0..1)
 	float ShadowKeep;      // part du soleil gardée dans l'ombre de la paroi (0 : ombre noire du vide)
 	float ReliefFadeCm;    // au-delà, plus de relief (seulement l'assombrissement)
 	float ParallaxFadeCm;  // en deçà, parallaxe (le fond se décale avec le regard)
@@ -48,10 +50,12 @@ FCleanFeelParams CleanFeelDefaultParams()
 	P.WindowSizeCm = 6400.0;
 	P.WindowTexels = 1600.0;
 	P.EdgeWidth = 0.07;
-	P.EdgeNoise = 0.45;
-	P.StripeAmpCm = 0.035;
+	P.EdgeNoise = 0.25;
+	P.StripeSlope = 0.3;
+	P.PixelAngle = 0.001;
 	P.RippleContrast = 0.06;
 	P.GlintAmount = 1.0;
+	P.FloorSmooth = 0.6;
 	P.ShadowKeep = 0.0;
 	P.ReliefFadeCm = 2500.0;
 	P.ParallaxFadeCm = 1000.0;
@@ -128,7 +132,9 @@ float4 CleanFeelFetch(CF_TEX Tex, float2 UV, FCleanFeelParams P)
 /** Part « creusée » du point, bord irrégulier : 0 = sol intact, 1 = enlevé. */
 float CleanFeelEdge(float R, float Noise, FCleanFeelParams P)
 {
-	const float T = 0.5 + P.EdgeNoise * (Noise - 0.5);
+	// Seuil bas (0,25) : le trait de 2 cm de la brosse, qui couvre la moitié
+	// d'un texel de 4 cm, reste un sillon continu.
+	const float T = 0.25 + P.EdgeNoise * (Noise - 0.5);
 	return smoothstep(T - P.EdgeWidth, T + P.EdgeWidth, R);
 }
 
@@ -241,19 +247,23 @@ void CleanFeelSurface(CF_TEX Tex, float2 UV, float3 PosCm, float3 East, float3 N
 		const float3 Dir = East * cos(Angle) + North * sin(Angle);
 		const float3 Perp = cross(Up, Dir);
 		const float S = dot(PosCm, Perp) / PitchCm;
-		const float StripeFade = 1.0 - smoothstep(PitchCm * 800.0, PitchCm * 2000.0, PixelDistCm);
-		const float Amp = P.StripeAmpCm * AmpScale * StripeFade * Floor;
-		// Profil un peu dissymétrique (les poils poussent le grain d'un côté).
-		const float Slope = Amp * (2.0 * CleanFeelPi * cos(2.0 * CleanFeelPi * S) + 0.35 * 4.0 * CleanFeelPi * cos(4.0 * CleanFeelPi * S + 1.0)) / PitchCm;
+		// Empreinte du pixel en travers des sillons : étirée par le regard rasant.
+		const float VLen = sqrt(Vt0 * Vt0 + Vt1 * Vt1) + 1e-4;
+		const float Across = abs(dot(Perp, East) * Vt0 + dot(Perp, North) * Vt1) / VLen;
+		const float Foot = PixelDistCm * P.PixelAngle * lerp(1.0, 1.0 / Vz, Across);
+		const float StripeFade = 1.0 - smoothstep(0.2 * PitchCm, 0.45 * PitchCm, Foot);
+		// Profil un peu dissymétrique (les poils poussent le grain d'un côté) ; pente bornée.
+		const float Slope = P.StripeSlope * AmpScale * StripeFade * Floor * (cos(2.0 * CleanFeelPi * S) + 0.7 * cos(4.0 * CleanFeelPi * S + 1.0)) / 1.7;
 		GradE += Slope * dot(Perp, East);
 		GradN += Slope * dot(Perp, North);
 		// Deux rangs de sens opposés ne renvoient pas la lumière pareil.
-		const float VLen = sqrt(Vt0 * Vt0 + Vt1 * Vt1) + 1e-4;
 		Ripple = P.RippleContrast * Floor * (dot(Dir, East) * Vt0 + dot(Dir, North) * Vt1) / VLen;
 	}
 
 	const float3 Tilt = East * GradE + North * GradN;
-	const float3 N = normalize(Normal - Tilt * Fade);
+	// Fond tassé : le grain fin du régolithe s'efface en partie, les sillons ressortent.
+	const float3 Smoothed = normalize(Normal + (Up - Normal) * (P.FloorSmooth * Floor * Fade));
+	const float3 N = normalize(Smoothed - Tilt * Fade);
 	OutNormal = N;
 
 	// Ombre de la paroi : on remonte vers le soleil ; la paroi ombre le fond

@@ -97,4 +97,4 @@ else()
   target_compile_options(apercu_cleanfeel PRIVATE -Wall -Werror -Wno-unused-function ${PAN_FP_FLAGS})
 endif()
 # Le shader doit au moins compiler et tourner : l'aperçu est un test (images dans le dossier de build).
-add_test(NAME cleanfeel_shader_cpp COMMAND apercu_cleanfeel ${CMAKE_CURRENT_BINARY_DIR})
+add_test(NAME cleanfeel_shader_cpp COMMAND apercu_cleanfeel ${CMAKE_CURRENT_BINARY_DIR} --petit)
