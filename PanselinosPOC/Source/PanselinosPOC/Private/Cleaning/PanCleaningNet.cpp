@@ -13,6 +13,8 @@
 #include "CleaningTools/PanPlayerTools.h"
 #include "Slice/PanEra0Subsystem.h"
 #include "Heritage/PanHeritageCatalog.h"
+#include "CleanFeel/PanCleanFeelSubsystem.h"
+#include "CleaningTools/PanToolBalance.h"
 #include "CesiumGeoreference.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
@@ -86,7 +88,24 @@ void APanCleaningNet::BeginPlay()
 	// dust.surface_density_g_per_m2 de Data/Balance/ere0.json (100 g/m² au 5 décembre 2026).
 	Pan::Cleanliness::CleanlinessConfig Cfg;
 	Cfg.bAuthority = HasAuthority();
+	// Couche entamée (PR 15, décision du 6 décembre 2026) : quarts de couche par passage, lus dans
+	// Data/Balance/ere0.json (layer_quarters_per_pass, 4 s'il manque). Même valeur sur toutes les
+	// machines : elle entre dans l'état partagé.
+	const Pan::CleaningTools::ToolBalance Balance = UPanCleaningToolComponent::LoadToolBalance();
+	for (int32 I = 0; I < Pan::CleaningTools::kNumEra0Tools; ++I)
+	{
+		Cfg.QuartersPerPass[I + 1] = uint8(FMath::Clamp(Balance.QuartersPerPass[I], 1, 4));
+	}
 	State = MakeShared<Pan::Cleanliness::CleanlinessAuthority>(Cfg);
+	// Ressenti du nettoyage (PR 15) : le creusé lit ce masque et prédit les passages du joueur local.
+	if (UPanCleanFeelSubsystem* Feel = UPanCleanFeelSubsystem::Get(GetWorld()))
+	{
+		Feel->SetMask(State.Get());
+		for (int32 I = 0; I < Pan::CleaningTools::kNumEra0Tools; ++I)
+		{
+			Feel->SetQuartersPerPass(Pan::Contracts::ToolId(I + 1), Balance.QuartersPerPass[I]);
+		}
+	}
 	// Zones patrimoniales (lot E0-8) : les outils s'y coupent (75 m autour de l'étage de descente).
 	State->SetForbiddenZones(Pan::Heritage::HeritageCatalog::LoadBuiltIn().Zones());
 	MaskTexture = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Regolith/T_CleanMask.T_CleanMask"));
@@ -135,10 +154,13 @@ struct APanCleaningNet::FCoop final : public Pan::Coop::IClientListener
 	bool bReady = false;
 	// Joueur local.
 	TWeakObjectPtr<UPanCleaningToolComponent> Tools;
+	// Ressenti du nettoyage (PR 15).
+	TWeakObjectPtr<UPanCleanFeelSubsystem> Feel;
 
 	void OnWelcome(Pan::Contracts::PlayerId Player) override
 	{
 		UE_LOG(LogPanClean, Display, TEXT("Coop : accueilli par l'hôte comme joueur %u."), Player);
+		if (Feel.IsValid()) { Feel->SetLocalPlayer(Player); }
 	}
 	void OnRefused(Pan::Coop::RefuseReason Reason) override
 	{
@@ -152,6 +174,14 @@ struct APanCleaningNet::FCoop final : public Pan::Coop::IClientListener
 	}
 	void OnStrokeResult(const Pan::Contracts::CleanResult& Result, Pan::Contracts::MassG ReserveG) override
 	{
+		if (!Result.IsAccepted() && Client && Feel.IsValid())
+		{
+			// Le creusé prédit est rangé sous la séquence du réseau.
+			Pan::Contracts::CommandId Wire = Result.Stroke;
+			Wire.Player = Client->Player();
+			Wire.Seq += Client->StrokeSeqOffset();
+			Feel->OnStrokeRejected(Wire);
+		}
 		if (Tools.IsValid())
 		{
 			Tools->ReceiveStrokeResult(Result);
@@ -161,6 +191,10 @@ struct APanCleaningNet::FCoop final : public Pan::Coop::IClientListener
 	void OnReserve(Pan::Contracts::MassG ReserveG) override
 	{
 		if (Tools.IsValid()) { Tools->ReceiveReserveFromHost(ReserveG); }
+	}
+	void OnStrokeReplayed(const Pan::Contracts::ReplicatedStroke& Repl, const Pan::Contracts::CleanResult& Local) override
+	{
+		if (Feel.IsValid()) { Feel->OnStrokeConfirmed(Repl.Stroke, Local); }
 	}
 	void OnLedgerRecord(const Pan::Contracts::TxRecord& Record) override
 	{
@@ -223,6 +257,11 @@ void APanCleaningNet::TickCoop()
 				if (Pan::Depot::Depot* Core = It->GetMutableCore()) { Cores.Depots.push_back(Core); }
 			}
 			Cores.Events = &Era0->GetBus();
+			TWeakObjectPtr<UPanCleanFeelSubsystem> WeakFeel(UPanCleanFeelSubsystem::Get(World));
+			Cores.OnStrokeApplied = [WeakFeel](const Pan::Contracts::CleanStroke& S, const Pan::Contracts::CleanResult& R)
+			{
+				if (WeakFeel.IsValid()) { WeakFeel->OnStrokeConfirmed(S, R); }
+			};
 			Coop->Host = MakeUnique<Pan::Coop::HostSession>(Cores);
 			Coop->RelaySubscribed = &Coop->Host->EventRelay();
 			Era0->GetBus().Subscribe(Coop->RelaySubscribed);
@@ -336,6 +375,7 @@ bool APanCleaningNet::WireLocalTools(UPanCleaningToolComponent* Tools)
 	TWeakObjectPtr<APanCleaningNet> Self(this);
 	TWeakObjectPtr<UPanCleaningToolComponent> WeakTools(Tools);
 	Coop->Tools = Tools;
+	Coop->Feel = UPanCleanFeelSubsystem::Get(GetWorld());
 	Tools->SetEconomy(Era0->GetEconomy());
 
 	if (HasAuthority())
@@ -350,6 +390,7 @@ bool APanCleaningNet::WireLocalTools(UPanCleaningToolComponent* Tools)
 			Coop->StrokeOffset = Coop->Host->NextStrokeSeq(Coop->LocalId) - 1;
 			Coop->NextTx = Coop->Host->NextTxSeq(Coop->LocalId);
 		}
+		if (Coop->Feel.IsValid()) { Coop->Feel->SetLocalPlayer(Coop->LocalId); }
 		// Passages du joueur de l'hôte : mêmes contrôles qu'un passage reçu, puis diffusion.
 		Tools->StrokeRouter = [Self, WeakTools](const Pan::Contracts::CleanStroke& S)
 		{
@@ -358,7 +399,10 @@ bool APanCleaningNet::WireLocalTools(UPanCleaningToolComponent* Tools)
 			Pan::Contracts::CleanStroke W = S;
 			W.Id.Player = C.LocalId;
 			W.Id.Seq += C.StrokeOffset;
+			UPanCleanFeelSubsystem* Feel = C.Feel.Get();
+			if (Feel) { Feel->OnLocalStroke(W); }
 			Pan::Contracts::CleanResult R = C.Host->SubmitLocalStroke(W, Self->CoopNowMs());
+			if (Feel && !R.IsAccepted()) { Feel->OnStrokeRejected(W.Id); } // accepté : HostCores::OnStrokeApplied
 			R.Stroke.Seq -= C.StrokeOffset;
 			WeakTools->ReceiveStrokeResult(R);
 			if (const UPanEra0Subsystem* E = UPanEra0Subsystem::Get(Self->GetWorld()))
@@ -384,10 +428,23 @@ bool APanCleaningNet::WireLocalTools(UPanCleaningToolComponent* Tools)
 	{
 		return false;
 	}
+	if (Coop->Feel.IsValid() && Coop->Client->Player() != Pan::Contracts::kNoPlayer) { Coop->Feel->SetLocalPlayer(Coop->Client->Player()); }
 	// Client : la session décale elle-même les séquences des passages.
 	Tools->StrokeRouter = [Self](const Pan::Contracts::CleanStroke& S)
 	{
-		if (Self.IsValid() && Self->Coop && Self->Coop->Client) { Self->Coop->Client->SendStroke(S); }
+		if (!Self.IsValid() || !Self->Coop || !Self->Coop->Client) return;
+		FCoop& C = *Self->Coop;
+		if (C.Client->IsReady() && S.Id.Seq != 0)
+		{
+			if (UPanCleanFeelSubsystem* Feel = C.Feel.Get())
+			{
+				Pan::Contracts::CleanStroke W = S;
+				W.Id.Player = C.Client->Player();
+				W.Id.Seq += C.Client->StrokeSeqOffset();
+				Feel->OnLocalStroke(W);
+			}
+		}
+		C.Client->SendStroke(S);
 	};
 	Tools->NextTxSeq = [Self]() { return (Self.IsValid() && Self->Coop && Self->Coop->Client) ? Self->Coop->Client->AllocateTxSeq() : 1u; };
 	Tools->UnloadRouter = [Self](const Pan::Contracts::CommandId& Id, APanDepotActor* Depot)

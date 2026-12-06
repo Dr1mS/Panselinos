@@ -38,6 +38,7 @@ namespace
 }
 
 UPanCleanFeelSubsystem::UPanCleanFeelSubsystem() = default;
+UPanCleanFeelSubsystem::UPanCleanFeelSubsystem(FVTableHelper& Helper) : Super(Helper) {}
 UPanCleanFeelSubsystem::~UPanCleanFeelSubsystem() = default;
 
 UPanCleanFeelSubsystem* UPanCleanFeelSubsystem::Get(const UWorld* World)

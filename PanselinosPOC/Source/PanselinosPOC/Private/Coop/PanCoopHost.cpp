@@ -272,6 +272,7 @@ namespace Pan::Coop
 					++Stats.StrokesAccepted;
 					Order = Repl.HostOrder;
 					Broadcast(Repl);
+					if (Cores.OnStrokeApplied) Cores.OnStrokeApplied(Stroke, Result);
 				}
 			}
 			if (Origin)

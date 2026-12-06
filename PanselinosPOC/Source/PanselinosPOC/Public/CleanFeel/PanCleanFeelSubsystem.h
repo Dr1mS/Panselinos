@@ -55,6 +55,8 @@ class PANSELINOSPOC_API UPanCleanFeelSubsystem : public UTickableWorldSubsystem
 
 public:
 	UPanCleanFeelSubsystem();
+	/** Déclaré ici pour que le code généré ne détruise pas les std::unique_ptr de types incomplets. */
+	UPanCleanFeelSubsystem(FVTableHelper& Helper);
 	virtual ~UPanCleanFeelSubsystem() override;
 
 	static UPanCleanFeelSubsystem* Get(const UWorld* World);

@@ -28,6 +28,7 @@
 
 #include "Coop/PanCoopProtocol.h"
 
+#include <functional>
 #include <map>
 #include <memory>
 #include <set>
@@ -86,6 +87,9 @@ namespace Pan::Coop
 		Pan::Economy::EconomyAuthority* Economy = nullptr;        // la Vérité (bIsAuthority = true)
 		std::vector<Pan::Depot::Depot*> Depots;
 		IGameEventSink* Events = nullptr;  // bus de l'hôte : joueur_arrive, joueur_part, passage_refuse (OutOfReach)
+		/** Facultatif : chaque passage accepté par l'hôte (le sien ou celui d'un client), après son
+		 *  application au masque. Sert à l'affichage local de l'hôte (creusé du nettoyage, PR 15). */
+		std::function<void(const CleanStroke&, const CleanResult&)> OnStrokeApplied;
 	};
 
 	struct HostStats

@@ -11,6 +11,7 @@
 #include "Depot/PanDepotActor.h"
 #include "CleaningTools/PanPlayerTools.h"
 #include "CleaningTools/PanCleaningToolComponent.h"
+#include "CleanFeel/PanCleanFeelSubsystem.h"
 
 #include "Cesium3DTileset.h"
 #include "CesiumGeoreference.h"
@@ -257,6 +258,13 @@ void APanPlayerController::TickCleaning(float DeltaTime)
 	}
 	ToolIndex = FMath::Clamp(int32(Tools->GetEquippedTool()) - 1, 0, 3);
 	DustG = Tools->GetReserveG();
+	// Ressenti du nettoyage (PR 15) : outil, action tenue, réserve et total pour le son de contact.
+	if (UPanCleanFeelSubsystem* Feel = UPanCleanFeelSubsystem::Get(GetWorld()))
+	{
+		const APanCleaningNet* Net = APanCleaningNet::Get(GetWorld());
+		Feel->SetPlayerState(Pan::Contracts::ToolId(Tools->GetEquippedTool()), bCleaning, Tools->GetReserveG(), Tools->GetReserveCapacityG(),
+			Net ? Net->GetTotalCleanedCm2() : 0);
+	}
 }
 
 void APanPlayerController::CycleTool()

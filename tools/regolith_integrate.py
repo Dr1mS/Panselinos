@@ -17,6 +17,9 @@ import zlib
 
 import unreal
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools", "cleanfeel"))
+import cleanfeel_integrate as cf  # noqa: E402  creusé du nettoyage (PR 15)
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ART = os.path.join(ROOT, "art", "regolith")
 DEST = "/Game/Regolith"
@@ -120,7 +123,9 @@ def make_mpc():
                                                    vector("CleanMaskEast"), vector("CleanMaskNorth"),
                                                    # Fenêtre lointaine (E0-2) : traces visibles jusqu'à 160 m.
                                                    vector("CleanFarHi"), vector("CleanFarLo"),
-                                                   vector("CleanFarEast"), vector("CleanFarNorth")])
+                                                   vector("CleanFarEast"), vector("CleanFarNorth")]
+                                                  # Creusé du nettoyage (PR 15) : fenêtre RGBA8 de UPanCleanFeelSubsystem.
+                                                  + cf.MPC_VECTORS)
     mpc.set_editor_property("scalar_parameters", [
         scalar("SunIlluminance", 30.0),
         scalar("Regolith_ColorAccent", 0.0),
@@ -136,7 +141,7 @@ def make_mpc():
         scalar("Regolith_DistanceScale", 1.0),
         scalar("CleanMaskSizeCm", 6400.0),
         scalar("CleanFarSizeCm", 32000.0),
-    ])
+    ] + cf.mpc_scalars(scalar))
     unreal.EditorAssetLibrary.save_loaded_asset(mpc)
     return mpc
 
@@ -338,6 +343,7 @@ def make_material(textures, mpc, clean_mask, clean_far):
     connect(uv_far, "", inside, "UV2")
     connect(s_far, "R", inside, "M2")
     connect(inside, "", custom, "CleanMask")
+    clean_inside = inside
 
     mel.connect_material_property(custom, "", unreal.MaterialProperty.MP_BASE_COLOR)
     mel.connect_material_property(custom, "RegNormal", unreal.MaterialProperty.MP_NORMAL)
@@ -347,6 +353,9 @@ def make_material(textures, mpc, clean_mask, clean_far):
     zero = node(unreal.MaterialExpressionConstant, -300)
     zero.set_editor_property("r", 0.0)
     mel.connect_material_property(zero, "", unreal.MaterialProperty.MP_METALLIC)
+    # Creusé du nettoyage (PR 15) : masque à bord irrégulier à la place de « inside » (la fenêtre
+    # lointaine reste en secours), puis relief entre le nœud Regolith et la couleur et la normale.
+    cf.wire(mat, mpc, node, connect, collection, window_uv, custom, clean_inside)
 
     # Enfoncement du terrain Cesium sous le patch local (approche B de l'étude, au service de C) :
     # les sommets à moins de 200 m du centre du patch descendent de 20 m le long de la verticale,
