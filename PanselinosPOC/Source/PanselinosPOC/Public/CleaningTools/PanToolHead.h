@@ -68,6 +68,11 @@ namespace Pan::CleaningTools
 		 *  passé d'un objet au sol lointain, téléportation) lève la tête : rien
 		 *  n'est nettoyé entre les deux. Proposition. */
 		LengthMm JumpLiftMm = 1500;
+		/** FollowAim : portée pieds -> curseur au-delà de laquelle la tête se lève
+		 *  (à la place de MaxReachMm). Debout, le curseur touche le sol entre 1 et
+		 *  3 m : avec les 0,9 m de la brosse, elle ne se posait presque jamais
+		 *  (constat du fil POC à l'essai). Proposition. */
+		LengthMm FollowReachMm = 3500;
 		/** FollowAim : largeur minimale du trait quand le geste va plus vite que
 		 *  l'outil. Plus vite encore, le passage est raccourci (trait pointillé).
 		 *  Proposition. */

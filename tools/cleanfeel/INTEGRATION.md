@@ -29,7 +29,7 @@ In.bHasGroundUp = true;
 In.GroundUp = ToVec(Georeference->TransformUnrealDirectionToEarthCenteredEarthFixed(CursorHit.ImpactNormal));
 ```
 
-Sans `bHasAim`, la tête vise `Feet + Facing × 80 cm`. Plus de rangs automatiques : immobile, la tête ne nettoie rien ; on frotte en bougeant la souris, ou en marchant. La tête est collée au curseur : un geste plus rapide que l'outil donne un trait plus fin (même débit), rien n'est refusé. Hors de portée, ou sur un saut du curseur de plus de 1,5 m en une trame, la tête se lève. Plus d'« ancrage ». Les empreintes d'E0-3 et de la coop ne changent pas (le mode par défaut reste `Pattern`).
+Sans `bHasAim`, la tête vise `Feet + Facing × 80 cm`. Plus de rangs automatiques : immobile, la tête ne nettoie rien ; on frotte en bougeant la souris, ou en marchant. La tête est collée au curseur : un geste plus rapide que l'outil donne un trait plus fin (même débit), rien n'est refusé. À plus de 3,5 m des pieds (`FollowReachMm`), ou sur un saut du curseur de plus de 1,5 m en une trame, la tête se lève. Plus d'« ancrage ». Les empreintes d'E0-3 et de la coop ne changent pas (le mode par défaut reste `Pattern`).
 
 ## 2 ter. Sol nettoyé blanc-gris au loin (fichier du fil POC)
 

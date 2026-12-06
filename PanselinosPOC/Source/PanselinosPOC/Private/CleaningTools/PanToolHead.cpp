@@ -147,7 +147,7 @@ namespace Pan::CleaningTools
 
 		// Hors de portée (curseur trop loin des pieds) : la tête se lève.
 		const Vec3d FromFeet = Flatten(Sub(Target, Input.Feet), UpNow);
-		const double MaxReachM = static_cast<double>(Params.MaxReachMm) * 1e-3;
+		const double MaxReachM = static_cast<double>(Params.FollowReachMm) * 1e-3;
 		if (Dot(FromFeet, FromFeet) > MaxReachM * MaxReachM)
 		{
 			Lift(0);

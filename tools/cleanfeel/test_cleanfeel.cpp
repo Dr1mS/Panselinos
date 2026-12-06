@@ -605,7 +605,7 @@ namespace
 			CHECK(R.MaxAreaRatio <= 1.001);
 		}
 		// Caméra balayée en tous sens à la brosse : arc de 70 cm de rayon autour des
-		// pieds (portée de la brosse : 90 cm), aller-retour sur 90° en 1 s (3,5 m/s au plus
+		// pieds, aller-retour sur 90° en 1 s (3,5 m/s au plus
 		// vite), puis 4 fois par seconde (14 m/s : au-delà de 10 fois l'outil, trait pointillé).
 		// Rien n'est refusé, le débit ne dépasse jamais celui de l'outil, le trait
 		// suit la courbe (passages courts dans les virages).
@@ -638,8 +638,8 @@ namespace
 			for (int F = 0; F < 30; ++F) R.Frame(true, 0.0, 1.2, 0.6);
 			CHECK(R.MaxLenM < 0.5);
 			CHECK(R.Refused == 0);
-			// Hors de portée (au-delà de 2 m des pieds) : levée.
-			R.Frame(true, 0.0, 3.0, 0.0);
+			// Hors de portée (au-delà de 3,5 m des pieds, FollowReachMm) : levée.
+			R.Frame(true, 0.0, 4.0, 0.0);
 			CHECK(!R.Head.IsHeadDown());
 			// Relâché : la tête se lève aussi.
 			R.Frame(true, 0.0, 0.5, 0.0);
