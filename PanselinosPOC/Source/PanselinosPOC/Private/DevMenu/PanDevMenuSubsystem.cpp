@@ -142,15 +142,9 @@ bool UPanDevMenuSubsystem::RefreshHost()
 	Pan::DevMenu::HostCores Cores;
 	Cores.Economy = Era0 ? Era0->GetEconomy() : nullptr;
 	Cores.Tools = Era0 ? Era0->GetToolHost() : nullptr;
-	if (const APanCleaningNet* Net = APanCleaningNet::Get(World))
+	if (APanCleaningNet* Net = APanCleaningNet::Get(World))
 	{
-		// L'acteur ne donne que la vue constante ; l'objet ne l'est pas (même remarque que pour
-		// les dépôts dans tools/coop/INTEGRATION.md). À remplacer par un accesseur non constant
-		// si le fil POC en ajoute un.
-		if (const Pan::Contracts::ICleanAuthority* View = Net->GetCleanliness())
-		{
-			Cores.Mask = const_cast<Pan::Cleanliness::CleanlinessAuthority*>(static_cast<const Pan::Cleanliness::CleanlinessAuthority*>(View));
-		}
+		Cores.Mask = Net->GetMutableCleanliness();
 	}
 	if (!Cores.Economy && !Cores.Tools && !Cores.Mask)
 	{

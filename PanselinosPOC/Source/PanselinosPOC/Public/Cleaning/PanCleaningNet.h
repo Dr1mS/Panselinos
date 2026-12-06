@@ -59,6 +59,8 @@ public:
 	static FPanNetStroke FromContract(const Pan::Contracts::CleanStroke& Stroke);
 	/** Autorité de propreté de cette machine (lecture : visière, récit, banc). */
 	const Pan::Contracts::ICleanAuthority* GetCleanliness() const;
+	/** Accès en écriture au masque de cette machine (menu de test E0-13 : « sol à neuf »). */
+	Pan::Cleanliness::CleanlinessAuthority* GetMutableCleanliness() { return State.Get(); }
 
 	virtual void Tick(float DeltaSeconds) override;
 
