@@ -88,6 +88,20 @@ namespace Pan::Cleanliness
 	// Réglages, vues et deltas.
 	// ------------------------------------------------------------------------
 
+	/** Propriété des tuiles quand plusieurs hôtes se partagent la Lune
+	 *  (Proposition du lot « coop à 8 sur 2 hôtes », GDD §4.1 et §4.3). Une
+	 *  tuile non possédée est une copie : l'hôte ne la crée jamais vierge (elle
+	 *  vient de son propriétaire par ImportTile), ne la garde pas au repos, et
+	 *  y dessine les passages sans compter ni aire, ni poussière, ni zone
+	 *  interdite. Sans objet de propriété, toutes les tuiles sont possédées :
+	 *  comportement et empreintes inchangés. */
+	class ITileOwnership
+	{
+	public:
+		virtual ~ITileOwnership() = default;
+		virtual bool OwnsTile(MaskTileId Tile) const = 0;
+	};
+
 	struct CleanlinessConfig
 	{
 		/** Vrai sur l'hôte qui fait autorité (GDD §4.1) : il garde les tuiles
@@ -114,6 +128,8 @@ namespace Pan::Cleanliness
 		/** Plafond des tuiles au repos (compressées) gardées par l'hôte. Au-delà,
 		 *  les plus anciennes se fondent dans leur cellule (GDD §2.4). */
 		size_t DormantBudgetBytes = size_t(32) * 1024 * 1024;
+		/** Facultatif, non possédé : voir ITileOwnership. nullptr = tout est à nous. */
+		const ITileOwnership* Ownership = nullptr;
 	};
 
 	/** Variation du cumul d'une cellule, pour la Vérité (GDD §4.1 : deltas
@@ -156,6 +172,16 @@ namespace Pan::Cleanliness
 		 *  aucune sous le passage). Ne renvoie jamais OutOfReach (contrôle de
 		 *  E0-10). */
 		CleanResult ApplyStroke(const CleanStroke& Stroke, const StrokeLimits& Limits) override;
+		/** Multi-hôte (Proposition, lot « coop à 8 sur 2 hôtes ») : redessine sur
+		 *  une copie (tuile non possédée, chargée) un passage déjà jugé, sans
+		 *  contrôle de séquence ni comptage. Sert quand la copie arrive de son
+		 *  propriétaire après des passages que cette machine a déjà appliqués
+		 *  sans elle. Faux si la tuile n'est pas une copie chargée. */
+		bool RedrawOnCopy(MaskTileId Tile, const CleanStroke& Stroke);
+		/** Client qui change d'hôte : oublie la dernière séquence vue de chaque
+		 *  joueur (le nouvel hôte renvoie ses tuiles, puis les passages dans son
+		 *  ordre à lui). Ne pas appeler sur une machine qui fait autorité. */
+		void ForgetStrokeOrder();
 		uint8_t CellCleanliness(CellId Cell) const override;
 		bool GetCellView(CellId Cell, CellView& Out) const override;
 		void SetForbiddenZones(const std::vector<ForbiddenZone>& Zones) override;

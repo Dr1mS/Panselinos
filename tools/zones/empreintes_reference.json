@@ -1,0 +1,4 @@
+{
+  "_note": "Coop à 8 joueurs sur 2 hôtes (Proposition) : empreinte du scénario S3 de sim_zones (8 joueurs à cheval sur la frontière : Vérité, hôtes, masques, référence), mesurée le 2026-12-06 avec g++ 13 (C++17), clang 18 (C++20) et clang 18 en fast-math. MSVC à vérifier par le fil POC.",
+  "zones_scenarios/zones": "7e1a1e70934cc1b0"
+}

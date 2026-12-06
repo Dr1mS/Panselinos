@@ -14,6 +14,9 @@ namespace Pan::Coop
 		IClientListener* Listener = nullptr;
 		IClientListener NoListener;
 		Channel Ch;
+		ClientConfig Config;
+		StrokeCodec CodecIn;
+		StrokeCodec CodecOut;
 		ClientStats Stats;
 
 		bool bStarted = false;
@@ -31,7 +34,7 @@ namespace Pan::Coop
 		std::vector<MaskTileId> Loaded;
 
 		Impl(const ClientCores& InCores, IClientListener* InListener, const ClientConfig& InConfig)
-			: Cores(InCores), Listener(InListener ? InListener : &NoListener), Ch(InConfig.MaxPacketBytes)
+			: Cores(InCores), Listener(InListener ? InListener : &NoListener), Ch(InConfig.MaxPacketBytes), Config(InConfig)
 		{
 		}
 
@@ -125,9 +128,18 @@ namespace Pan::Coop
 				return true;
 			}
 			case MsgType::ReplStroke:
+			case MsgType::ReplStrokeQ:
 			{
 				ReplicatedStroke M;
-				if (!DecodePayload(Payload, M)) return false;
+				if (Type == MsgType::ReplStroke)
+				{
+					if (!DecodePayload(Payload, M)) return false;
+				}
+				else
+				{
+					ByteReader R(Payload.data(), Payload.size());
+					if (!DecodeCompact(R, M, CodecIn) || !R.AtEnd()) return false;
+				}
 				++Stats.StrokesReplayed;
 				const CleanResult R = Cores.Mask->ApplyStroke(M.Stroke, M.Limits);
 				if (R.Refusal == CleanRefusal::NotLoaded) ++Stats.ReplayNotLoaded;
@@ -196,6 +208,14 @@ namespace Pan::Coop
 				Held.erase(M.Tile);
 				Awaiting.insert(M.Tile);
 				RequestTiles(std::vector<MaskTileId>{ M.Tile });
+				return true;
+			}
+			case MsgType::Redirect:
+			{
+				RedirectMsg M;
+				if (!DecodePayload(Payload, M)) return false;
+				++Stats.Redirects;
+				Listener->OnRedirect(M);
 				return true;
 			}
 			case MsgType::Event:
@@ -315,7 +335,19 @@ namespace Pan::Coop
 		CleanStroke S = Stroke;
 		S.Id.Player = P->Me;
 		S.Id.Seq = Stroke.Id.Seq + P->StrokeOffset;
-		P->Ch.Send(MsgType::Stroke, S);
+		if (P->Config.bCompactStrokes)
+		{
+			// Arrondi avant l'envoi : l'hôte appliquera exactement ces valeurs.
+			S = QuantizeStroke(S);
+			std::vector<uint8_t> Payload;
+			ByteWriter W(Payload);
+			EncodeCompact(W, S, P->CodecOut);
+			P->Ch.Push(MsgType::StrokeQ, Payload);
+		}
+		else
+		{
+			P->Ch.Send(MsgType::Stroke, S);
+		}
 		++P->Stats.StrokesSent;
 		return true;
 	}

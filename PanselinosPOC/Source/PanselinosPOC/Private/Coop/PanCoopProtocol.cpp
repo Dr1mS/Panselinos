@@ -3,6 +3,8 @@
 #include "Coop/PanCoopProtocol.h"
 
 #include <algorithm>
+#include <climits>
+#include <cmath>
 #include <cstring>
 
 namespace Pan::Coop
@@ -36,6 +38,9 @@ namespace Pan::Coop
 		case MsgType::Event: return "evenement";
 		case MsgType::Reserve: return "reserve";
 		case MsgType::Ready: return "pret";
+		case MsgType::StrokeQ: return "passage_compact";
+		case MsgType::ReplStrokeQ: return "passage_diffuse_compact";
+		case MsgType::Redirect: return "bascule";
 		case MsgType::Fragment: return "fragment";
 		}
 		return "inconnu";
@@ -794,5 +799,227 @@ namespace Pan::Coop
 		Incoming.pop_front();
 		++Counters.MessagesIn;
 		return true;
+	}
+
+	// ------------------------------------------------------------------------
+	// Bascule vers un autre hôte (multi-hôte).
+	// ------------------------------------------------------------------------
+
+	void Encode(ByteWriter& W, const RedirectMsg& M)
+	{
+		W.VarU(M.TargetHost);
+		W.U64(M.Ticket);
+	}
+
+	bool Decode(ByteReader& R, RedirectMsg& M)
+	{
+		M.TargetHost = static_cast<uint32_t>(R.VarUMax(UINT32_MAX));
+		M.Ticket = R.U64();
+		return R.Ok();
+	}
+
+	// ------------------------------------------------------------------------
+	// Format compact des passages.
+	// ------------------------------------------------------------------------
+
+	namespace
+	{
+		enum CompactFlags : uint8_t
+		{
+			Compact_FromIsPrevTo = 1 << 0,
+			Compact_SameUp = 1 << 1,
+			Compact_SameToolWidth = 1 << 2,
+			Compact_NextSeq = 1 << 3,
+			Compact_SameLimits = 1 << 4,
+		};
+
+		// Les facteurs sont des puissances de deux : multiplier et diviser est
+		// exact, l'arrondi (llround) ne dépend pas du mode flottant.
+		int64_t QPos(double V) { return std::llround(V * kStrokePosUnitsPerM); }
+		int64_t QUp(double V) { return std::llround(V * kStrokeUpUnits); }
+		double DPos(int64_t Q) { return double(Q) / kStrokePosUnitsPerM; }
+		double DUp(int64_t Q) { return double(Q) / kStrokeUpUnits; }
+
+		void QVec(const Vec3d& V, int64_t Out[3], int64_t (*Q)(double))
+		{
+			Out[0] = Q(V.X);
+			Out[1] = Q(V.Y);
+			Out[2] = Q(V.Z);
+		}
+
+		bool SameLimits(const StrokeLimits& A, const StrokeLimits& B)
+		{
+			return A.MaxDustG == B.MaxDustG && A.MaxWidthMm == B.MaxWidthMm && A.MaxHeadSpeedMmPerS == B.MaxHeadSpeedMmPerS;
+		}
+
+		/** Fini, lu dans les bits (std::isfinite ne tient pas en fast-math). */
+		bool FiniteBits(double V)
+		{
+			uint64_t Bits = 0;
+			std::memcpy(&Bits, &V, sizeof(Bits));
+			return ((Bits >> 52) & 0x7FFu) != 0x7FFu;
+		}
+
+		bool FiniteVec(const Vec3d& V)
+		{
+			return FiniteBits(V.X) && FiniteBits(V.Y) && FiniteBits(V.Z);
+		}
+
+		/** Bornes de la grille : |position| < 2^40 m·unités, normale < 2^20 unités. */
+		bool PosInRange(const Vec3d& V)
+		{
+			const double L = 1.0e8;  // 100 000 km : bien au-delà de la Lune
+			return FiniteVec(V) && std::fabs(V.X) < L && std::fabs(V.Y) < L && std::fabs(V.Z) < L;
+		}
+
+		bool UpInRange(const Vec3d& V)
+		{
+			return FiniteVec(V) && std::fabs(V.X) < 16.0 && std::fabs(V.Y) < 16.0 && std::fabs(V.Z) < 16.0;
+		}
+
+		void EncodeBody(ByteWriter& W, const CleanStroke& M, StrokeCodec::Prev& P, bool bHas, uint8_t ExtraFlags)
+		{
+			int64_t From[3], To[3], Up[3];
+			QVec(M.From, From, QPos);
+			QVec(M.To, To, QPos);
+			QVec(M.Up, Up, QUp);
+			const uint16_t Tool = static_cast<uint16_t>(M.Tool);
+			uint8_t Flags = ExtraFlags;
+			if (bHas && From[0] == P.To[0] && From[1] == P.To[1] && From[2] == P.To[2]) Flags |= Compact_FromIsPrevTo;
+			if (bHas && Up[0] == P.Up[0] && Up[1] == P.Up[1] && Up[2] == P.Up[2]) Flags |= Compact_SameUp;
+			if (bHas && Tool == P.Tool && M.WidthMm == P.WidthMm) Flags |= Compact_SameToolWidth;
+			if (bHas && M.Id.Seq == P.Seq + 1) Flags |= Compact_NextSeq;
+			W.U8(Flags);
+			if (!(Flags & Compact_NextSeq)) W.VarU(M.Id.Seq);
+			if (!(Flags & Compact_SameToolWidth))
+			{
+				W.VarU(Tool);
+				W.VarI(M.WidthMm);
+			}
+			if (!(Flags & Compact_FromIsPrevTo))
+			{
+				for (int I = 0; I < 3; ++I) W.VarI(From[I] - P.To[I]);
+			}
+			for (int I = 0; I < 3; ++I) W.VarI(To[I] - From[I]);
+			if (!(Flags & Compact_SameUp))
+			{
+				for (int I = 0; I < 3; ++I) W.VarI(Up[I] - P.Up[I]);
+			}
+			W.VarI(M.TimeMs - P.TimeMs);
+			W.VarU(M.DurationMs);
+			for (int I = 0; I < 3; ++I)
+			{
+				P.To[I] = To[I];
+				P.Up[I] = Up[I];
+			}
+			P.TimeMs = M.TimeMs;
+			P.Seq = M.Id.Seq;
+			P.Tool = Tool;
+			P.WidthMm = M.WidthMm;
+		}
+
+		bool DecodeBody(ByteReader& R, uint8_t Flags, CleanStroke& M, StrokeCodec::Prev& P)
+		{
+			M.Id.Seq = (Flags & Compact_NextSeq) ? P.Seq + 1 : static_cast<uint32_t>(R.VarUMax(UINT32_MAX));
+			uint16_t Tool = P.Tool;
+			LengthMm Width = P.WidthMm;
+			if (!(Flags & Compact_SameToolWidth))
+			{
+				Tool = static_cast<uint16_t>(R.VarUMax(UINT16_MAX));
+				const int64_t Wd = R.VarI();
+				if (Wd < INT32_MIN || Wd > INT32_MAX) R.Fail();
+				Width = static_cast<LengthMm>(Wd);
+			}
+			// Écarts bornés : jamais de débordement, même sur un paquet malveillant.
+			constexpr int64_t kPosLimit = int64_t(1) << 40;
+			constexpr int64_t kUpLimit = int64_t(1) << 21;
+			auto Delta = [&R](int64_t Limit) {
+				const int64_t D = R.VarI();
+				if (D <= -2 * Limit || D >= 2 * Limit) R.Fail();
+				return R.Ok() ? D : int64_t(0);
+			};
+			auto Bounded = [&R](int64_t V, int64_t Limit) {
+				if (V <= -Limit || V >= Limit) R.Fail();
+				return V;
+			};
+			int64_t From[3], To[3], Up[3];
+			for (int I = 0; I < 3; ++I) From[I] = Bounded((Flags & Compact_FromIsPrevTo) ? P.To[I] : P.To[I] + Delta(kPosLimit), kPosLimit);
+			for (int I = 0; I < 3; ++I) To[I] = Bounded(From[I] + Delta(kPosLimit), kPosLimit);
+			for (int I = 0; I < 3; ++I) Up[I] = Bounded((Flags & Compact_SameUp) ? P.Up[I] : P.Up[I] + Delta(kUpLimit), kUpLimit);
+			M.TimeMs = P.TimeMs + R.VarI();
+			M.DurationMs = static_cast<uint32_t>(R.VarUMax(UINT32_MAX));
+			if (!R.Ok()) return false;
+			M.Tool = static_cast<ToolId>(Tool);
+			M.WidthMm = Width;
+			M.From = Vec3d{ DPos(From[0]), DPos(From[1]), DPos(From[2]) };
+			M.To = Vec3d{ DPos(To[0]), DPos(To[1]), DPos(To[2]) };
+			M.Up = Vec3d{ DUp(Up[0]), DUp(Up[1]), DUp(Up[2]) };
+			for (int I = 0; I < 3; ++I)
+			{
+				P.To[I] = To[I];
+				P.Up[I] = Up[I];
+			}
+			P.TimeMs = M.TimeMs;
+			P.Seq = M.Id.Seq;
+			P.Tool = Tool;
+			P.WidthMm = Width;
+			return true;
+		}
+	}
+
+	CleanStroke QuantizeStroke(const CleanStroke& Stroke)
+	{
+		CleanStroke S = Stroke;
+		if (!PosInRange(S.From) || !PosInRange(S.To) || !UpInRange(S.Up)) return S;  // mal formé : l'hôte le refusera
+		int64_t Q[3];
+		QVec(S.From, Q, QPos);
+		S.From = Vec3d{ DPos(Q[0]), DPos(Q[1]), DPos(Q[2]) };
+		QVec(S.To, Q, QPos);
+		S.To = Vec3d{ DPos(Q[0]), DPos(Q[1]), DPos(Q[2]) };
+		QVec(S.Up, Q, QUp);
+		S.Up = Vec3d{ DUp(Q[0]), DUp(Q[1]), DUp(Q[2]) };
+		return S;
+	}
+
+	void EncodeCompact(ByteWriter& W, const CleanStroke& M, StrokeCodec& Codec)
+	{
+		const bool bHas = Codec.ByPlayer.count(M.Id.Player) != 0;
+		StrokeCodec::Prev& P = Codec.ByPlayer[M.Id.Player];
+		EncodeBody(W, M, P, bHas, 0);
+	}
+
+	bool DecodeCompact(ByteReader& R, PlayerId Player, CleanStroke& M, StrokeCodec& Codec)
+	{
+		StrokeCodec::Prev& P = Codec.ByPlayer[Player];
+		const uint8_t Flags = R.U8();
+		M = CleanStroke{};
+		M.Id.Player = Player;
+		return DecodeBody(R, Flags, M, P) && R.Ok();
+	}
+
+	void EncodeCompact(ByteWriter& W, const ReplicatedStroke& M, StrokeCodec& Codec)
+	{
+		const PlayerId Player = M.Stroke.Id.Player;
+		W.VarU(Player);
+		const bool bHas = Codec.ByPlayer.count(Player) != 0;
+		StrokeCodec::Prev& P = Codec.ByPlayer[Player];
+		const bool bSameLimits = bHas && SameLimits(P.Limits, M.Limits);
+		EncodeBody(W, M.Stroke, P, bHas, bSameLimits ? uint8_t(Compact_SameLimits) : uint8_t(0));
+		if (!bSameLimits) PutLimits(W, M.Limits);
+		P.Limits = M.Limits;
+	}
+
+	bool DecodeCompact(ByteReader& R, ReplicatedStroke& M, StrokeCodec& Codec)
+	{
+		M = ReplicatedStroke{};
+		const PlayerId Player = static_cast<PlayerId>(R.VarUMax(UINT32_MAX));
+		const uint8_t Flags = R.U8();
+		if (!R.Ok()) return false;
+		StrokeCodec::Prev& P = Codec.ByPlayer[Player];
+		M.Stroke.Id.Player = Player;
+		if (!DecodeBody(R, Flags, M.Stroke, P)) return false;
+		M.Limits = (Flags & Compact_SameLimits) ? P.Limits : GetLimits(R);
+		P.Limits = M.Limits;
+		return R.Ok();
 	}
 }
