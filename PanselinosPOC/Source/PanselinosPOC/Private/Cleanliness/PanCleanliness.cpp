@@ -838,14 +838,20 @@ namespace Pan::Cleanliness
 
 	void CleanlinessAuthority::UpdateResidency(const std::vector<Vec3d>& Focus)
 	{
+		// Chaque point garde la position de son dernier balayage : un joueur qui
+		// marche est rebalayé tous les 8 m (et non jamais, si on comparait à la
+		// trame précédente). Correctif du fil coop à 8 (PR 20), 6 décembre 2026.
+		const size_t Known = P->LastScan.size();
+		P->LastScan.resize(Focus.size());
 		for (size_t I = 0; I < Focus.size(); ++I)
 		{
 			if (!IsFiniteVec(Focus[I])) continue;
-			const bool bMoved = I >= P->LastScan.size()
+			const bool bMoved = I >= Known || !IsFiniteVec(P->LastScan[I])
 				|| Distance(OnReferenceSphere(Focus[I]), OnReferenceSphere(P->LastScan[I])) > kRescanDistanceM;
-			if (bMoved) P->Scan(Focus[I]);
+			if (!bMoved) continue;
+			P->Scan(Focus[I]);
+			P->LastScan[I] = Focus[I];
 		}
-		P->LastScan = Focus;
 
 		for (auto It = P->Tiles.begin(); It != P->Tiles.end();)
 		{
