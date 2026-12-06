@@ -40,6 +40,9 @@ namespace Pan::DevMenu
 		bool bApplyOnChange = false;           // Choice
 		bool bHostOnly = false;                // passe par l'hôte (affiché « hôte »)
 		bool bEnabled = true;                  // grisé et sauté sinon
+		bool bModified = false;                // réglage changé par l'utilisateur (marqué dans le menu)
+		bool bResettable = false;              // Slider : Entrée remet DefaultValue
+		double DefaultValue = 0.0;
 	};
 
 	struct Section
@@ -58,6 +61,7 @@ namespace Pan::DevMenu
 		int Index = 0;
 		std::string OptionId;
 		double Value = 0.0;
+		bool bReset = false;   // Entrée sur un réglage : revenir au défaut
 	};
 
 	struct StatusLine
@@ -142,6 +146,18 @@ namespace Pan::DevMenu
 		std::vector<ChoiceItem> Tools;         // Id = ToolId en décimal
 		double LunarHour = 6.8;
 		std::vector<ChoiceItem> ExtraToggles;  // variables « pan.* » de la console (booléens)
+
+		/** Réglages (PanDevMenuTuning.h) vus par la colle. Vide : valeurs de repli, tous disponibles. */
+		struct TuningView
+		{
+			std::string Id;
+			double Value = 0.0;
+			double Default = 0.0;
+			bool bOverridden = false;
+			bool bAvailable = true;
+		};
+		std::vector<TuningView> Tunings;
+		int TuningsChanged = 0;      // réglages changés (les deux portées)
 	};
 
 	/** Identifiants des lignes (utilisés par la colle et les tests). */
@@ -178,7 +194,14 @@ namespace Pan::DevMenu
 		inline constexpr const char* Reset30 = "sol.neuf_30";
 		inline constexpr const char* Player2 = "coop.joueur2";
 		inline constexpr const char* Player2Hidden = "coop.joueur2_cache";
+		inline constexpr const char* TuningPrefix = "regl:";   // + identifiant du réglage
+		inline constexpr const char* TuningResetLocal = "regl.defaut_machine";
+		inline constexpr const char* TuningResetGame = "regl.defaut_partie";
 	}
+
+	/** Sections des réglages seules (en tête du menu), et mise à jour de leurs valeurs sans tout reconstruire. */
+	std::vector<Section> BuildTuningSections(const MenuContext& Ctx);
+	void RefreshTuningEntries(MenuModel& Model, const MenuContext& Ctx);
 
 	std::vector<Section> BuildDefaultSections(const MenuContext& Ctx);
 

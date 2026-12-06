@@ -2,6 +2,7 @@
 #include "DevMenu/PanDevMenuModel.h"
 
 #include "DevMenu/PanDevMenuCore.h"
+#include "DevMenu/PanDevMenuTuning.h"
 
 #include <algorithm>
 #include <cmath>
@@ -255,6 +256,12 @@ namespace Pan::DevMenu
 			E.bOn = !E.bOn;
 			Queue(E);
 			return true;
+		case EntryType::Slider:
+			if (!E.bResettable) return false;
+			E.Value = E.DefaultValue;
+			Queue(E);
+			Pending.back().bReset = true;
+			return true;
 		default:
 			return false;
 		}
@@ -262,7 +269,11 @@ namespace Pan::DevMenu
 
 	bool MenuModel::Click(int SectionIndex, int EntryIndex)
 	{
-		return Select(SectionIndex, EntryIndex) && Activate();
+		if (!Select(SectionIndex, EntryIndex)) return false;
+		// Clic sur un curseur : le choisir seulement (Entrée le remet par défaut, un clic ne doit pas).
+		const Entry* E = Selected();
+		if (E && E->Type == EntryType::Slider) return true;
+		return Activate();
 	}
 
 	bool MenuModel::ClickAdjust(int SectionIndex, int EntryIndex, int Dir)
@@ -309,7 +320,7 @@ namespace Pan::DevMenu
 	std::vector<Section> BuildDefaultSections(const MenuContext& Ctx)
 	{
 		const bool bRemote = !Ctx.bIsHost;
-		std::vector<Section> Out;
+		std::vector<Section> Out = BuildTuningSections(Ctx);
 
 		{
 			Section S{ "eco", "Économie (passe par l'hôte)", {} };
@@ -411,5 +422,118 @@ namespace Pan::DevMenu
 			Out.push_back(std::move(S));
 		}
 		return Out;
+	}
+
+	// ------------------------------------------------------------------------
+	// Réglages
+	// ------------------------------------------------------------------------
+
+	namespace
+	{
+		const MenuContext::TuningView* FindView(const MenuContext& Ctx, const char* Id)
+		{
+			for (const MenuContext::TuningView& V : Ctx.Tunings)
+			{
+				if (V.Id == Id) return &V;
+			}
+			return nullptr;
+		}
+
+		void FillTuningEntry(Entry& E, const TuningDef& D, const MenuContext& Ctx)
+		{
+			const MenuContext::TuningView* V = FindView(Ctx, D.Id);
+			const double Value = V ? V->Value : D.Fallback;
+			const double Default = V ? V->Default : D.Fallback;
+			const bool bAvailable = V ? V->bAvailable : true;
+			E.Value = Value;
+			E.bOn = Value >= 0.5;
+			E.DefaultValue = Default;
+			E.bModified = V && V->bOverridden;
+			E.bEnabled = bAvailable;
+			std::string Label = D.Label;
+			if (!bAvailable) Label += " (en attente)";
+			E.Label = Label;
+			std::string Hint = D.Hint;
+			if (!IsToggle(D))
+			{
+				Hint += " Entr\xC3\xA9" "e : d\xC3\xA9" "faut (" + FormatDouble(D.Format, Default) + ").";
+			}
+			if (!bAvailable)
+			{
+				Hint = std::string("En attente : ") + D.Owner + " (" + D.TargetName + ").";
+			}
+			E.Hint = Hint;
+		}
+	}
+
+	std::vector<Section> BuildTuningSections(const MenuContext& Ctx)
+	{
+		std::vector<Section> Out;
+		{
+			Section S{ "reglages", "R\xC3\xA9glages (gard\xC3\xA9s d'un lancement \xC3\xA0 l'autre)", {} };
+			Entry Info;
+			Info.Type = EntryType::Info;
+			char Buf[160];
+			if (Ctx.TuningsChanged > 0)
+			{
+				std::snprintf(Buf, sizeof(Buf), "%d réglage(s) changé(s), marqué(s) ●, gardé(s) dans Saved/%s.", Ctx.TuningsChanged, kTuningFileName);
+			}
+			else
+			{
+				std::snprintf(Buf, sizeof(Buf), "Rien de changé : le jeu tourne avec ses défauts (fichier : Saved/%s).", kTuningFileName);
+			}
+			Info.Label = Buf;
+			S.Entries.push_back(Info);
+			S.Entries.push_back(Action(Ids::TuningResetLocal, "Remettre ma machine par d\xC3\xA9" "faut",
+				"Tous les r\xC3\xA9glages \xC2\xAB ta machine \xC2\xBB reviennent aux valeurs du jeu."));
+			S.Entries.push_back(Action(Ids::TuningResetGame, "Remettre la partie par d\xC3\xA9" "faut",
+				"Brosse et \xC3\xA9" "carts au r\xC3\xA9" "el reviennent aux valeurs du jeu, pour tous les joueurs.", true));
+			Out.push_back(std::move(S));
+		}
+		for (const TuningGroup& G : TuningGroups())
+		{
+			Section S{ std::string("reglages.") + G.Id, G.Title, {} };
+			for (const TuningDef& D : TuningDefs())
+			{
+				if (std::string(D.Group) != G.Id) continue;
+				Entry E = Action("", D.Label, D.Hint, D.Scope == TuningScope::Game);
+				E.Id = std::string(Ids::TuningPrefix) + D.Id;
+				if (IsToggle(D))
+				{
+					E.Type = EntryType::Toggle;
+				}
+				else
+				{
+					E.Type = EntryType::Slider;
+					E.Min = D.Min;
+					E.Max = D.Max;
+					E.Step = D.Step;
+					E.Format = D.Format;
+					E.bResettable = true;
+				}
+				FillTuningEntry(E, D, Ctx);
+				S.Entries.push_back(E);
+			}
+			Out.push_back(std::move(S));
+		}
+		return Out;
+	}
+
+	void RefreshTuningEntries(MenuModel& Model, const MenuContext& Ctx)
+	{
+		for (const TuningDef& D : TuningDefs())
+		{
+			if (Entry* E = Model.Find(std::string(Ids::TuningPrefix) + D.Id))
+			{
+				FillTuningEntry(*E, D, Ctx);
+			}
+		}
+		// L'en-tête (nombre de réglages changés).
+		std::vector<Section> Fresh = BuildTuningSections(Ctx);
+		for (Section& S : Model.MutableSections())
+		{
+			if (S.Id != "reglages" || S.Entries.empty() || Fresh.empty() || Fresh[0].Entries.empty()) continue;
+			S.Entries[0].Label = Fresh[0].Entries[0].Label;
+		}
 	}
 }

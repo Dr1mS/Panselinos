@@ -31,8 +31,11 @@ class PANSELINOSPOC_API APanDevMenuRelay : public AActor
 
 public:
 	APanDevMenuRelay();
+	/** Déclaré ici pour que le code généré ne détruise pas les TUniquePtr de types incomplets. */
+	APanDevMenuRelay(FVTableHelper& Helper);
 	virtual ~APanDevMenuRelay() override;
 
+	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
@@ -46,6 +49,16 @@ public:
 	void ServerRun(const TArray<uint8>& Packet);
 	UFUNCTION(Client, Reliable)
 	void ClientResult(const TArray<uint8>& Packet);
+
+	/** Réglage de partie demandé par un client (Op : 0 = valeur, 1 = défaut, 2 = toute la partie). */
+	UFUNCTION(Server, Reliable)
+	void ServerSetTuning(const FString& Id, double Value, uint8 Op);
+	/** Client qui arrive : demande la liste des réglages de partie. */
+	UFUNCTION(Server, Reliable)
+	void ServerRequestTuning();
+	/** Liste complète des réglages de partie de l'hôte (« id=valeur » par ligne). */
+	UFUNCTION(Client, Reliable)
+	void ClientTuning(const FString& Snapshot);
 
 private:
 	APlayerController* GetOwningPC() const;
@@ -65,6 +78,7 @@ private:
 	void ApplySpeeds();
 	void ApplyLocalOverrides();
 	void TryPendingEquip();
+	void RefreshTunings(bool bForce);
 	bool PawnFeetMoonFixed(double& X, double& Y, double& Z) const;
 	void ConsoleToggle(const TCHAR* On, const TCHAR* Off, bool bOn);
 
@@ -87,6 +101,8 @@ private:
 
 	/** Aperçu d'outil demandé par ce joueur, appliqué aussi à son propre catalogue. */
 	TUniquePtr<std::vector<Pan::DevMenu::ToolOverride>> LocalOverrides;
+	uint64 TuningSignature = 0;
+	double TuningRefreshTimer = 0.0;
 	uint8 PendingEquipTool = 0;
 	double PendingEquipUntil = 0.0;
 };

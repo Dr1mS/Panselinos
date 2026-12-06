@@ -12,7 +12,34 @@ la slice (outils, économie, Soleil, coop) sans jouer deux heures. Il n'existe p
 - Menu ouvert, le jeu ne reçoit plus le clavier (pas de nettoyage ni de pas par erreur).
 - Désactiver le menu dans un build de dev : `-PanNoDevMenu`.
 
-## Contenu (7 sections)
+## Réglages (en tête du menu)
+
+Demande d'Adrien : « surtout un menu pour que je puisse faire des réglages », au lieu d'un .bat par option.
+Gauche / droite change la valeur **tout de suite** ; **Entrée remet le défaut** de la ligne ; une ligne
+changée est marquée ●. Deux lignes remettent tout par défaut (ta machine, ou la partie).
+
+| Groupe | Réglages | Portée |
+|---|---|---|
+| Sol nettoyé | profondeur du creusé (0 à 10 cm), relief oui / non, clarté du fond, texture sale gardée, teinte froid ↔ chaud, sol nettoyé vu de loin | ta machine |
+| Geste de la brosse | largeur minimale du trait (MinWidthMm), angle qui coupe le trait (BendDeg) | la partie |
+| Écarts au réel (GDD §6, 0 = réel) | Terre plus grande, étoiles plus visibles, couleurs du sol accentuées, poussière plus visible | la partie |
+| Lumière | exposition, exposition de nuit, ombres débouchées | ta machine |
+| Commandes et affichage | sensibilité de la souris, finesse du relief lointain (Cesium) | ta machine |
+
+- **Défaut** = la valeur que le jeu avait avant que le menu y touche, lue sur la cible (options de lancement
+  comprises). Le menu n'écrit que ce que tu as changé.
+- **Sauvegarde** : `Saved/Panselinos/Reglages.txt`, une ligne `id=valeur` par réglage changé (jamais dans
+  Config/). Si le POC change un défaut, il s'applique à tous ceux qui n'y ont pas touché. Au lancement, un
+  message dit combien de valeurs ont été relues.
+- **Essais automatiques** : avec `-RenderOffscreen`, le fichier est ignoré (les mesures ne dépendent pas de
+  tes réglages) ; `-PanReglages` le force, `-PanNoReglages` le coupe toujours.
+- **Coop** : « la partie » appartient à l'hôte, comme le GDD §6 le veut pour les écarts au réel (« identiques
+  pour tous les joueurs »). Un client qui en change un l'envoie à l'hôte, qui renvoie la liste complète à
+  tout le monde. « Ta machine » ne sort jamais de ta machine.
+- **Cible absente** : la ligne est grisée, « en attente », avec le lot qui doit la fournir (voir
+  INTEGRATION.md). Le menu compile sans elles.
+
+## Le reste du menu (7 sections)
 
 | Section | Lignes |
 |---|---|
@@ -61,6 +88,9 @@ cmake -S tools/devmenu -B build/devmenu && cmake --build build/devmenu && ctest 
 
 - `devmenu_coeur` : 158 vérifications (paquets, bornes, économie, réserves, masque, Soleil, points, modèle).
   `EMPREINTE devmenu_hote=dc8674f180e4568f` (g++ C++17, clang C++20, clang fast-math).
+- `devmenu_reglages` : 64 vérifications (liste, bornes, fichier abîmé, liste de l'hôte, lignes du menu).
+  `EMPREINTE devmenu_reglages=b2e8aca50cdb4882` (change quand la liste des réglages change).
 - `devmenu_coop` : hôte et 2 clients simulés avec le monde de `tools/coop`.
-  `EMPREINTE devmenu_coop=50638bdc2c96fbab`.
+  `EMPREINTE devmenu_coop=50638bdc2c96fbab` sur main, `7f690d6dc16f329b` avec les règles coop de la PR 15
+  (integ/cleanfeel). Elle suit les cœurs E0-1, E0-3 et E0-10 : pas de référence fixe.
 - MSVC : `tools/devmenu/check_msvc.ps1` (à lancer sur le PC).

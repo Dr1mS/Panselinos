@@ -382,14 +382,14 @@ namespace
 			}
 		}
 		Check(Ids.size() == Count, "identifiants de lignes uniques");
-		Check(M.Selected() && M.Selected()->Id == Ids::Credits10k, "première ligne choisie");
+		Check(M.Selected() && M.Selected()->Id == Ids::TuningResetLocal, "première ligne choisie : les réglages sont en tête");
 		Check(M.Move(-1) && M.Selected()->Type != EntryType::Info, "boucle vers la fin sans tomber sur une info");
-		Check(M.Move(1) && M.Selected()->Id == Ids::Credits10k, "retour au début");
+		Check(M.Move(1) && M.Selected()->Id == Ids::TuningResetLocal, "retour au début");
 
 		std::vector<Activation> Acts;
 		Check(M.Activate(), "Entrée sur une action");
 		M.TakeActivations(Acts);
-		Check(Acts.size() == 1 && Acts[0].Id == Ids::Credits10k, "action en file");
+		Check(Acts.size() == 1 && Acts[0].Id == Ids::TuningResetLocal, "action en file");
 		M.TakeActivations(Acts);
 		Check(Acts.empty(), "file vidée");
 

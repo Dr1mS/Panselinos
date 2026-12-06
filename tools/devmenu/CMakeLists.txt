@@ -70,14 +70,15 @@ target_compile_options(pan_devmenu_deps PRIVATE ${PAN_FP_FLAGS})
 # Cœur du lot : avertissements stricts, sans exceptions ni RTTI.
 add_library(pan_devmenu STATIC
   ${PAN_SRC}/Private/DevMenu/PanDevMenuCore.cpp
-  ${PAN_SRC}/Private/DevMenu/PanDevMenuModel.cpp)
+  ${PAN_SRC}/Private/DevMenu/PanDevMenuModel.cpp
+  ${PAN_SRC}/Private/DevMenu/PanDevMenuTuning.cpp)
 target_include_directories(pan_devmenu PUBLIC ${PAN_SRC}/Public)
 target_compile_options(pan_devmenu PRIVATE ${PAN_STRICT_WARNINGS} ${PAN_UNREAL_FLAGS} ${PAN_FP_FLAGS})
 target_link_libraries(pan_devmenu PUBLIC pan_devmenu_deps)
 
 # Chaque en-tête public du cœur compile seul.
 set(PAN_DEVMENU_SEUL)
-foreach(H DevMenu/PanDevMenuCore.h DevMenu/PanDevMenuModel.h)
+foreach(H DevMenu/PanDevMenuCore.h DevMenu/PanDevMenuModel.h DevMenu/PanDevMenuTuning.h)
   string(MAKE_C_IDENTIFIER ${H} N)
   set(TU ${CMAKE_CURRENT_BINARY_DIR}/seul/${N}_seul.cpp)
   file(WRITE ${TU}.in "#include \"${H}\"\n#include \"${H}\" // deux fois : #pragma once\nint ${N}_seul() { return 1; }\n")
@@ -91,6 +92,10 @@ target_compile_options(test_devmenu PRIVATE ${PAN_STRICT_WARNINGS} ${PAN_FP_FLAG
 target_compile_definitions(test_devmenu PRIVATE
   PAN_BALANCE_DATA="${PAN_ROOT}/PanselinosPOC/Data/Balance/ere0.json")
 
+add_executable(test_devmenu_reglages test_devmenu_reglages.cpp)
+target_link_libraries(test_devmenu_reglages PRIVATE pan_devmenu)
+target_compile_options(test_devmenu_reglages PRIVATE ${PAN_STRICT_WARNINGS} ${PAN_FP_FLAGS})
+
 add_executable(test_devmenu_coop test_devmenu_coop.cpp)
 target_link_libraries(test_devmenu_coop PRIVATE pan_devmenu)
 # coop_world.h (banc de E0-10) n'est pas écrit pour -Wconversion : avertissements ordinaires.
@@ -99,4 +104,5 @@ target_compile_definitions(test_devmenu_coop PRIVATE
   PAN_BALANCE_DATA="${PAN_ROOT}/PanselinosPOC/Data/Balance/ere0.json")
 
 add_test(NAME devmenu_coeur COMMAND test_devmenu)
+add_test(NAME devmenu_reglages COMMAND test_devmenu_reglages)
 add_test(NAME devmenu_coop COMMAND test_devmenu_coop)
