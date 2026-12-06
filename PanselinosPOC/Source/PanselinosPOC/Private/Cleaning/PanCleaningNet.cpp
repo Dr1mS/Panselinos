@@ -1,7 +1,15 @@
-// Pansélinos - PROVISOIRE (fil POC) : voir PanCleaningNet.h.
+// Pansélinos - propreté de la partie, coop (E0-10) et rendu du masque (E0-2) : voir PanCleaningNet.h.
 #include "Cleaning/PanCleaningNet.h"
 
 #include "Cleanliness/PanCleanliness.h"
+#include "Misc/Guid.h"
+#include "Economy/PanEconomyAuthority.h"
+#include "Depot/PanDepot.h"
+#include "Depot/PanDepotActor.h"
+#include "CleaningTools/PanCleaningToolComponent.h"
+#include "Coop/PanCoopProtocol.h"
+#include "Coop/PanCoopClient.h"
+#include "Coop/PanCoopHost.h"
 #include "CleaningTools/PanPlayerTools.h"
 #include "Slice/PanEra0Subsystem.h"
 #include "Heritage/PanHeritageCatalog.h"
@@ -30,21 +38,6 @@ namespace
 	Pan::Contracts::Vec3d ToVec(const FVector& V) { return { V.X, V.Y, V.Z }; }
 	FVector FromVec(const Pan::Contracts::Vec3d& V) { return FVector(V.X, V.Y, V.Z); }
 
-	Pan::Contracts::CleanStroke ToContract(const FPanNetStroke& S)
-	{
-		using namespace Pan::Contracts;
-		CleanStroke Stroke;
-		Stroke.Id.Player = PlayerId(S.Player);
-		Stroke.Id.Seq = uint32_t(S.Seq);
-		Stroke.Tool = ToolId(S.Tool);
-		Stroke.From = ToVec(S.From);
-		Stroke.To = ToVec(S.To);
-		Stroke.Up = ToVec(S.Up);
-		Stroke.WidthMm = S.WidthMm;
-		Stroke.TimeMs = S.TimeMs;
-		Stroke.DurationMs = uint32_t(FMath::Max(0, S.DurationMs));
-		return Stroke;
-	}
 }
 
 FPanNetStroke APanCleaningNet::FromContract(const Pan::Contracts::CleanStroke& S)
@@ -111,195 +104,339 @@ void APanCleaningNet::BeginPlay()
 	}
 }
 
-bool APanCleaningNet::HostApply(FPanNetStroke Stroke, int64& OutCleanedCm2, int64& OutDustG, int32& OutRefusal, int32* OutFlags)
-{
-	using namespace Pan::Contracts;
-	check(HasAuthority());
-	OutCleanedCm2 = OutDustG = 0;
-	if (OutFlags) { *OutFlags = 0; }
-	if (!State)
-	{
-		OutRefusal = int32(CleanRefusal::NotLoaded);
-		return false;
-	}
-	// Hôte des outils (E0-3) : outil débloqué, limites du joueur, réserve qui fait foi. Il appelle
-	// l'autorité de propreté ; APanCleaningNet reste le seul écrivain de l'état (puis diffusion).
-	Pan::CleaningTools::ToolHost* Host = nullptr;
-	if (const UPanEra0Subsystem* Era0 = UPanEra0Subsystem::Get(GetWorld()))
-	{
-		Host = Era0->GetToolHost();
-	}
-	if (Host)
-	{
-		const CleanStroke In = ToContract(Stroke);
-		ReplicatedStroke Rep;
-		const CleanResult R = Host->ProcessStroke(In, *State, &Rep);
-		OutRefusal = int32(R.Refusal);
-		OutCleanedCm2 = R.CleanedCm2;
-		OutDustG = R.DustG;
-		if (OutFlags) { *OutFlags = int32(R.Flags); }
-		if (!R.IsAccepted())
-		{
-			return false;
-		}
-		Stroke.LimitDustG = Rep.Limits.MaxDustG;
-		Stroke.LimitWidthMm = Rep.Limits.MaxWidthMm;
-		Stroke.LimitHeadSpeedMmPerS = Rep.Limits.MaxHeadSpeedMmPerS;
-		TotalCleanedCm2 += R.CleanedCm2;
-		if (R.CleanedCm2 > 0) { ++Revision; }
-	}
-	else
-	{
-		// Sans hôte des outils (banc, carte sans partie) : limites portées par le passage.
-		Apply(Stroke, OutCleanedCm2, OutDustG, OutRefusal);
-		if (OutRefusal != 0)
-		{
-			return false;
-		}
-	}
-	Stroke.HostOrder = NextHostOrder++;
-	MulticastStroke(Stroke);
-	return true;
-}
-
-void APanCleaningNet::MulticastStroke_Implementation(const FPanNetStroke& Stroke)
-{
-	if (HasAuthority())
-	{
-		return; // déjà appliqué par l'hôte
-	}
-	if (!bSnapshotReady || !State)
-	{
-		Queued.Add(Stroke);
-		return;
-	}
-	if (Stroke.HostOrder <= SnapshotOrder)
-	{
-		return; // déjà dans l'instantané
-	}
-	int64 Cleaned, Dust;
-	int32 Refusal;
-	Apply(Stroke, Cleaned, Dust, Refusal);
-	if (Refusal == int32(Pan::Contracts::CleanRefusal::NotLoaded))
-	{
-		// Normal loin du joueur local : la tuile lui arrivera par un instantané (E0-10).
-		UE_LOG(LogPanClean, Verbose, TEXT("Passage %lld hors des tuiles locales."), Stroke.HostOrder);
-	}
-	else if (Refusal != 0)
-	{
-		UE_LOG(LogPanClean, Warning, TEXT("Passage %lld refusé en rejouant (raison %d) : copie désynchronisée."), Stroke.HostOrder, Refusal);
-	}
-}
-
-void APanCleaningNet::Apply(const FPanNetStroke& S, int64& OutCleanedCm2, int64& OutDustG, int32& OutRefusal)
-{
-	using namespace Pan::Contracts;
-	const CleanStroke Stroke = ToContract(S);
-	StrokeLimits Limits;
-	Limits.MaxDustG = S.LimitDustG;
-	Limits.MaxWidthMm = S.LimitWidthMm;
-	Limits.MaxHeadSpeedMmPerS = S.LimitHeadSpeedMmPerS;
-	const CleanResult R = State->ApplyStroke(Stroke, Limits);
-	OutRefusal = int32(R.Refusal);
-	OutCleanedCm2 = R.CleanedCm2;
-	OutDustG = R.DustG;
-	if (R.IsAccepted())
-	{
-		TotalCleanedCm2 += R.CleanedCm2;
-		if (R.CleanedCm2 > 0)
-		{
-			++Revision;
-		}
-	}
-}
+// ---------------------------------------------------------------------------------------------
+// Coop (lot E0-10) : protocole du lot (Pan::Coop::HostSession / ClientSession) transporté par deux
+// RPC fiables du contrôleur (ServerCoop / ClientCoop). Tout ce qui touche au nettoyage, aux tuiles,
+// à l'économie et aux événements d'hôte passe par là, dans l'ordre (voir tools/coop/INTEGRATION.md).
+// ---------------------------------------------------------------------------------------------
 
 namespace
 {
-	// Instantané d'une tuile : identifiant (8 octets) puis paires (valeur, longueur sur 2 octets).
-	void EncodeRle(const std::vector<uint8_t>& Raw, TArray<uint8>& Out)
+	uint64 MakePlayerKey()
 	{
-		Out.Reset();
-		Out.Append(Raw.data(), 8);
-		size_t I = 8;
-		while (I < Raw.size())
+		// Clé stable pour la durée du processus (un joueur qui se reconnecte avec le même processus
+		// garde ses séquences). Proposition : la clé du compte (Steam / EOS) la remplacera.
+		static const FGuid Guid = FGuid::NewGuid();
+		return (uint64(Guid.A) << 32 | uint64(Guid.B)) ^ (uint64(Guid.C) << 32 | uint64(Guid.D));
+	}
+}
+
+struct APanCleaningNet::FCoop final : public Pan::Coop::IClientListener
+{
+	// Hôte.
+	TUniquePtr<Pan::Coop::HostSession> Host;
+	TMap<TWeakObjectPtr<APanPlayerController>, Pan::Coop::ConnectionId> Conns;
+	Pan::Contracts::PlayerId LocalId = Pan::Contracts::kNoPlayer;
+	uint32 StrokeOffset = 0;
+	uint32 NextTx = 1;
+	Pan::Contracts::IGameEventSink* RelaySubscribed = nullptr;
+	// Client.
+	TUniquePtr<Pan::Coop::ClientSession> Client;
+	bool bReady = false;
+	// Joueur local.
+	TWeakObjectPtr<UPanCleaningToolComponent> Tools;
+
+	void OnWelcome(Pan::Contracts::PlayerId Player) override
+	{
+		UE_LOG(LogPanClean, Display, TEXT("Coop : accueilli par l'hôte comme joueur %u."), Player);
+	}
+	void OnRefused(Pan::Coop::RefuseReason Reason) override
+	{
+		UE_LOG(LogPanClean, Warning, TEXT("Coop : refusé par l'hôte (raison %d)."), int32(Reason));
+	}
+	void OnReady() override
+	{
+		bReady = true;
+		UE_LOG(LogPanClean, Display, TEXT("Coop : prêt (état initial reçu)."));
+		if (Tools.IsValid()) { Tools->RefreshEconomy(); }
+	}
+	void OnStrokeResult(const Pan::Contracts::CleanResult& Result, Pan::Contracts::MassG ReserveG) override
+	{
+		if (Tools.IsValid())
 		{
-			const uint8 V = Raw[I];
-			uint32 Run = 1;
-			while (I + Run < Raw.size() && Raw[I + Run] == V && Run < 65535) { ++Run; }
-			Out.Add(V);
-			Out.Add(uint8(Run & 0xFF));
-			Out.Add(uint8(Run >> 8));
-			I += Run;
+			Tools->ReceiveStrokeResult(Result);
+			Tools->ReceiveReserveFromHost(ReserveG);
 		}
 	}
-
-	bool DecodeRle(const TArray<uint8>& Rle, std::vector<uint8_t>& Raw)
+	void OnReserve(Pan::Contracts::MassG ReserveG) override
 	{
-		if (Rle.Num() < 8)
+		if (Tools.IsValid()) { Tools->ReceiveReserveFromHost(ReserveG); }
+	}
+	void OnLedgerRecord(const Pan::Contracts::TxRecord& Record) override
+	{
+		if (Tools.IsValid()) { Tools->RefreshEconomy(); }
+	}
+};
+
+void APanCleaningNet::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (Coop && Coop->RelaySubscribed)
+	{
+		if (UPanEra0Subsystem* Era0 = UPanEra0Subsystem::Get(GetWorld()))
+		{
+			Era0->GetBus().Unsubscribe(Coop->RelaySubscribed);
+		}
+	}
+	Super::EndPlay(EndPlayReason);
+}
+
+int64 APanCleaningNet::CoopNowMs() const
+{
+	const UPanEra0Subsystem* Era0 = UPanEra0Subsystem::Get(GetWorld());
+	return Era0 ? Era0->NowMs() : int64(GetWorld()->GetTimeSeconds() * 1000.0);
+}
+
+FVector APanCleaningNet::FeetEcef(const APawn* Pawn) const
+{
+	const FVector Up = FPanMoon::UpAt(Georeference, Pawn->GetActorLocation());
+	return Georeference->TransformUnrealPositionToEarthCenteredEarthFixed(Pawn->GetActorLocation() - Up * Pawn->GetSimpleCollisionHalfHeight());
+}
+
+void APanCleaningNet::TickCoop()
+{
+	UWorld* World = GetWorld();
+	UPanEra0Subsystem* Era0 = UPanEra0Subsystem::Get(World);
+	if (!State || !Era0 || !Georeference)
+	{
+		return;
+	}
+	if (!Coop)
+	{
+		Coop = MakeShared<FCoop>();
+	}
+	const int64 Now = CoopNowMs();
+
+	if (HasAuthority())
+	{
+		if (!Coop->Host)
+		{
+			if (!Era0->GetToolHost() || !Era0->GetEconomy())
+			{
+				return;
+			}
+			Pan::Coop::HostCores Cores;
+			Cores.Mask = State.Get();
+			Cores.Tools = Era0->GetToolHost();
+			Cores.Economy = Era0->GetEconomy();
+			for (TActorIterator<APanDepotActor> It(World); It; ++It)
+			{
+				// Le cœur du dépôt n'est constant que par son accesseur (proposé à E0-3 : un accesseur non constant).
+				if (It->GetCore()) { Cores.Depots.push_back(const_cast<Pan::Depot::Depot*>(It->GetCore())); }
+			}
+			Cores.Events = &Era0->GetBus();
+			Coop->Host = MakeUnique<Pan::Coop::HostSession>(Cores);
+			Coop->RelaySubscribed = &Coop->Host->EventRelay();
+			Era0->GetBus().Subscribe(Coop->RelaySubscribed);
+			UE_LOG(LogPanClean, Display, TEXT("Coop : session d'hôte ouverte (%d dépôt(s))."), int32(Cores.Depots.size()));
+		}
+		Pan::Coop::HostSession& Host = *Coop->Host;
+
+		// Connexions : une par contrôleur distant.
+		for (TActorIterator<APanPlayerController> It(World); It; ++It)
+		{
+			if (!It->IsLocalController() && !Coop->Conns.Contains(*It))
+			{
+				Coop->Conns.Add(*It, Host.OpenConnection());
+			}
+		}
+		for (auto It = Coop->Conns.CreateIterator(); It; ++It)
+		{
+			if (!It.Key().IsValid())
+			{
+				Host.CloseConnection(It.Value(), Now);
+				It.RemoveCurrent();
+			}
+		}
+
+		// Positions des joueurs (pieds lune-fixes), puis la session.
+		for (const auto& Pair : Coop->Conns)
+		{
+			const APawn* Pawn = Pair.Key->GetPawn();
+			const Pan::Contracts::PlayerId Player = Host.PlayerOf(Pair.Value);
+			if (Pawn && Player != Pan::Contracts::kNoPlayer)
+			{
+				Host.SetPlayerPosition(Player, ToVec(FeetEcef(Pawn)), Now);
+			}
+		}
+		if (Coop->LocalId != Pan::Contracts::kNoPlayer)
+		{
+			if (const APlayerController* PC = World->GetFirstPlayerController())
+			{
+				if (const APawn* Pawn = PC->GetPawn()) { Host.SetPlayerPosition(Coop->LocalId, ToVec(FeetEcef(Pawn)), Now); }
+			}
+		}
+		Host.Tick(Now);
+		std::vector<uint8_t> Buf;
+		for (const auto& Pair : Coop->Conns)
+		{
+			while (Host.TakePacket(Pair.Value, Buf))
+			{
+				Pair.Key->ClientCoop(TArray<uint8>(Buf.data(), int32(Buf.size())));
+			}
+		}
+		return;
+	}
+
+	// Client : la session démarre avec le contrôleur local.
+	APanPlayerController* PC = Cast<APanPlayerController>(World->GetFirstPlayerController());
+	if (!PC || !PC->IsLocalController())
+	{
+		return;
+	}
+	if (!Coop->Client)
+	{
+		Pan::Coop::ClientCores Cores;
+		Cores.Mask = State.Get();
+		Cores.Economy = Era0->GetEconomy();
+		Cores.Events = &Era0->GetBus();
+		Coop->Client = MakeUnique<Pan::Coop::ClientSession>(Cores, Coop.Get());
+		Coop->Client->Start(MakePlayerKey());
+	}
+	Coop->Client->Tick(Now);
+	std::vector<uint8_t> Buf;
+	while (Coop->Client->TakePacket(Buf))
+	{
+		PC->ServerCoop(TArray<uint8>(Buf.data(), int32(Buf.size())));
+	}
+}
+
+void APanCleaningNet::HostReceive(APanPlayerController* From, const TArray<uint8>& Packet)
+{
+	if (!Coop || !Coop->Host)
+	{
+		return;
+	}
+	const Pan::Coop::ConnectionId* Conn = Coop->Conns.Find(From);
+	if (!Conn)
+	{
+		Conn = &Coop->Conns.Add(From, Coop->Host->OpenConnection());
+	}
+	Coop->Host->Receive(*Conn, Packet.GetData(), size_t(Packet.Num()), CoopNowMs());
+	if (Coop->Host->ShouldClose(*Conn))
+	{
+		Coop->Host->CloseConnection(*Conn, CoopNowMs());
+		Coop->Conns.Remove(From);
+	}
+}
+
+void APanCleaningNet::ClientReceive(const TArray<uint8>& Packet)
+{
+	if (Coop && Coop->Client)
+	{
+		Coop->Client->Receive(Packet.GetData(), size_t(Packet.Num()), CoopNowMs());
+	}
+}
+
+bool APanCleaningNet::WireLocalTools(UPanCleaningToolComponent* Tools)
+{
+	UPanEra0Subsystem* Era0 = UPanEra0Subsystem::Get(GetWorld());
+	if (!Tools || !Coop || !Era0)
+	{
+		return false;
+	}
+	TWeakObjectPtr<APanCleaningNet> Self(this);
+	TWeakObjectPtr<UPanCleaningToolComponent> WeakTools(Tools);
+	Coop->Tools = Tools;
+	Tools->SetEconomy(Era0->GetEconomy());
+
+	if (HasAuthority())
+	{
+		if (!Coop->Host)
 		{
 			return false;
 		}
-		Raw.assign(Rle.GetData(), Rle.GetData() + 8);
-		for (int32 I = 8; I + 2 < Rle.Num(); I += 3)
+		if (Coop->LocalId == Pan::Contracts::kNoPlayer)
 		{
-			Raw.insert(Raw.end(), size_t(Rle[I + 1]) | (size_t(Rle[I + 2]) << 8), Rle[I]);
+			Coop->LocalId = Coop->Host->AddLocalPlayer(MakePlayerKey(), CoopNowMs());
+			Coop->StrokeOffset = Coop->Host->NextStrokeSeq(Coop->LocalId) - 1;
+			Coop->NextTx = Coop->Host->NextTxSeq(Coop->LocalId);
 		}
+		// Passages du joueur de l'hôte : mêmes contrôles qu'un passage reçu, puis diffusion.
+		Tools->StrokeRouter = [Self, WeakTools](const Pan::Contracts::CleanStroke& S)
+		{
+			if (!Self.IsValid() || !Self->Coop || !Self->Coop->Host || !WeakTools.IsValid()) return;
+			FCoop& C = *Self->Coop;
+			Pan::Contracts::CleanStroke W = S;
+			W.Id.Player = C.LocalId;
+			W.Id.Seq += C.StrokeOffset;
+			Pan::Contracts::CleanResult R = C.Host->SubmitLocalStroke(W, Self->CoopNowMs());
+			R.Stroke.Seq -= C.StrokeOffset;
+			WeakTools->ReceiveStrokeResult(R);
+			if (const UPanEra0Subsystem* E = UPanEra0Subsystem::Get(Self->GetWorld()))
+			{
+				if (Pan::CleaningTools::ToolHost* Host = E->GetToolHost()) { WeakTools->ReceiveReserveFromHost(Host->ReserveOf(C.LocalId).AmountG()); }
+			}
+		};
+		Tools->NextTxSeq = [Self]() { return (Self.IsValid() && Self->Coop) ? Self->Coop->NextTx++ : 1u; };
+		Tools->UnloadRouter = [Self, WeakTools](const Pan::Contracts::CommandId& Id, APanDepotActor* Depot)
+		{
+			if (!Self.IsValid() || !Self->Coop || !Self->Coop->Host || !WeakTools.IsValid() || !Depot || !Depot->GetCore()) return;
+			Pan::Coop::UnloadMsg U;
+			U.Id = Pan::Contracts::CommandId{ Self->Coop->LocalId, Id.Seq };
+			U.Depot = Depot->GetCore()->Config().Depot;
+			U.TimeMs = Self->CoopNowMs();
+			const Pan::Coop::UnloadResultMsg R = Self->Coop->Host->SubmitLocalUnload(U, U.TimeMs);
+			WeakTools->ReceiveReserveFromHost(R.ReserveG);
+		};
 		return true;
 	}
+
+	if (!Coop->Client)
+	{
+		return false;
+	}
+	// Client : la session décale elle-même les séquences des passages.
+	Tools->StrokeRouter = [Self](const Pan::Contracts::CleanStroke& S)
+	{
+		if (Self.IsValid() && Self->Coop && Self->Coop->Client) { Self->Coop->Client->SendStroke(S); }
+	};
+	Tools->NextTxSeq = [Self]() { return (Self.IsValid() && Self->Coop && Self->Coop->Client) ? Self->Coop->Client->AllocateTxSeq() : 1u; };
+	Tools->UnloadRouter = [Self](const Pan::Contracts::CommandId& Id, APanDepotActor* Depot)
+	{
+		if (!Self.IsValid() || !Self->Coop || !Self->Coop->Client || !Depot || !Depot->GetCore()) return;
+		Pan::Coop::UnloadMsg U;
+		U.Id = Id;
+		U.Depot = Depot->GetCore()->Config().Depot;
+		U.TimeMs = Self->CoopNowMs();
+		Self->Coop->Client->SendUnload(U);
+	};
+	return true;
 }
 
-void APanCleaningNet::HostSendSnapshot(APanPlayerController* To)
+bool APanCleaningNet::SubmitPurchase(const Pan::Contracts::TxRequest& Request)
 {
-	check(HasAuthority());
-	if (!State)
+	if (!Coop)
 	{
-		return;
+		return false;
 	}
-	// Toutes les tuiles chargées chez l'hôte (rayon plus grand que la Lune).
-	std::vector<Pan::Contracts::MaskTileId> Tiles;
-	State->TilesNear(Pan::Contracts::Vec3d{ Pan::Contracts::kMoonRadiusM, 0, 0 }, 1e7, Tiles);
-	std::vector<uint8_t> Raw;
-	TArray<uint8> Rle;
-	int64 Bytes = 0;
-	for (Pan::Contracts::MaskTileId Tile : Tiles)
+	if (Coop->Host && Coop->LocalId != Pan::Contracts::kNoPlayer)
 	{
-		if (State->ExportTile(Tile, Raw))
-		{
-			EncodeRle(Raw, Rle);
-			Bytes += Rle.Num();
-			To->ClientCleanTile(Rle);
-		}
+		Pan::Contracts::TxRequest R = Request;
+		R.Id = Pan::Contracts::CommandId{ Coop->LocalId, Coop->NextTx++ };
+		Coop->Host->SubmitLocalTx(R, CoopNowMs());
+		return true;
 	}
-	To->ClientCleanSnapshotDone(NextHostOrder - 1, TotalCleanedCm2);
-	UE_LOG(LogPanClean, Display, TEXT("Instantané envoyé : %d tuiles, %lld octets"), int32(Tiles.size()), Bytes);
+	if (Coop->Client)
+	{
+		Pan::Contracts::TxRequest R = Request;
+		R.Id.Seq = Coop->Client->AllocateTxSeq();
+		return Coop->Client->SendTx(R);
+	}
+	return false;
 }
 
-void APanCleaningNet::ClientReceiveTile(const TArray<uint8>& Rle)
+int64 APanCleaningNet::GetTotalCleanedCm2() const
 {
-	std::vector<uint8_t> Raw;
-	if (State && DecodeRle(Rle, Raw))
+	if (Coop && Coop->Client)
 	{
-		State->ImportTile(Raw);
-		++Revision;
+		return Coop->Client->TeamCleanedCm2();
 	}
+	return State ? State->TeamCleanedCm2() : 0;
 }
 
-void APanCleaningNet::ClientSnapshotDone(int64 InSnapshotOrder, int64 InTotalCleanedCm2)
+bool APanCleaningNet::IsCoopReady() const
 {
-	if (!State)
-	{
-		return;
-	}
-	SnapshotOrder = InSnapshotOrder;
-	TotalCleanedCm2 = InTotalCleanedCm2;
-	bSnapshotReady = true;
-	Queued.Sort([](const FPanNetStroke& A, const FPanNetStroke& B) { return A.HostOrder < B.HostOrder; });
-	for (const FPanNetStroke& S : Queued)
-	{
-		MulticastStroke_Implementation(S);
-	}
-	Queued.Reset();
-	UE_LOG(LogPanClean, Display, TEXT("Instantané reçu (ordre %lld)"), SnapshotOrder);
+	return HasAuthority() ? (Coop && Coop->Host) : (Coop && Coop->bReady);
 }
 
 uint64 APanCleaningNet::GetStateHash() const
@@ -369,6 +506,7 @@ void APanCleaningNet::Tick(float DeltaSeconds)
 		ResidencyTimer = 0.0;
 		UpdateResidency();
 	}
+	TickCoop();
 	DisplayAccum += DeltaSeconds;
 	UpdateDisplay(false);
 }
@@ -575,7 +713,9 @@ void APanCleaningNet::UpdateWindow(FMaskWindow& W, const FVector& PawnEcef, doub
 						}
 					}
 				}
-				const uint8 V = uint8(FMath::Min(255.0, Sum * InvSamples2 + 0.5));
+				// Affichage : couverture doublée (un texel de 4 cm à moitié brossé s'affiche plein), pour qu'une
+				// trace de brosse à dents (2 cm) se voie autant que le bord d'un balai.
+				const uint8 V = uint8(FMath::Min(255.0, 2.0 * Sum * InvSamples2 + 0.5));
 				if (V > Dst[I])
 				{
 					CleanTexels += Dst[I] == 0;
@@ -591,6 +731,17 @@ void APanCleaningNet::UpdateWindow(FMaskWindow& W, const FVector& PawnEcef, doub
 	{
 		Last = CleanTexels;
 		UE_LOG(LogPanClean, Display, TEXT("Fenêtre %s : %d tuiles, %d texels propres"), W.Prefix, int32(Tiles.size()), CleanTexels);
+	}
+
+	// Diagnostic : -PanCleanTestBlock blanchit un carré de 1 m à 3 m à l'est du centre de la fenêtre proche.
+	static const bool bTestBlock = FParse::Param(FCommandLine::Get(), TEXT("PanCleanTestBlock"));
+	if (bTestBlock && &W == &Near)
+	{
+		for (int32 J = 800 - 12; J < 800 + 13; ++J)
+		{
+			for (int32 I = 800 + 75 - 12; I < 800 + 75 + 13; ++I) { W.Data[J * W.Texels + I + 175] = 255; }
+			for (int32 I = 800 + 75 - 12; I < 800 + 75 + 13; ++I) { W.Data[J * W.Texels + I] = 255; }
+		}
 	}
 
 	// Diagnostic : -PanCleanDump écrit la fenêtre en PGM (Saved/Measurements/<Prefix>.pgm).

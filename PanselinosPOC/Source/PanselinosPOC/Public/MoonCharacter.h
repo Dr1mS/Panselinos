@@ -101,6 +101,8 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	/** Désabonne le son du bus de la partie : le personnage disparaît quand on change de mode (1/2/3, R). */
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Gravité")
 	TObjectPtr<URadialGravityComponent> RadialGravity;

@@ -130,7 +130,7 @@ FRegolithParams RegolithDefaultParams()
 	P.CleanMask = 0.0;
 	P.CleanDarken = 0.35;
 	P.CleanOppositionLoss = 0.8;
-	P.CleanRoughness = 0.85;
+	P.CleanRoughness = 1.0;    // POC : rugosité inchangée, sinon face au soleil le sol nettoyé brille autant qu'il s'assombrit (trace invisible)
 
 	P.Roughness = 1.0;
 	P.Specular = 0.2;

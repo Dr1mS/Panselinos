@@ -14,7 +14,7 @@
 #include "PanCleaningNet.generated.h"
 
 namespace Pan::Cleanliness { class CleanlinessAuthority; }
-namespace Pan::Contracts { struct CleanStroke; class ICleanAuthority; }
+namespace Pan::Contracts { struct CleanStroke; class ICleanAuthority; struct TxRequest; }
 class UTexture2D;
 
 /** Passage d'outil sur le réseau (CleanStroke + limites + ordre de l'hôte). */
@@ -55,46 +55,45 @@ public:
 
 	static APanCleaningNet* Get(const UWorld* World);
 
-	/** Hôte : applique un passage reçu d'un joueur. Renvoie l'aire nettoyée (cm²) et la poussière (g). */
-	bool HostApply(FPanNetStroke Stroke, int64& OutCleanedCm2, int64& OutDustG, int32& OutRefusal, int32* OutFlags = nullptr);
-
-	/** Passage du contrat (E0-0) vers sa forme réseau (sans limites ni ordre). */
+	/** Passage du contrat (E0-0) vers sa forme réseau (banc, diagnostics). */
 	static FPanNetStroke FromContract(const Pan::Contracts::CleanStroke& Stroke);
-	/** Autorité de propreté de cette machine (lecture : visière, récit). */
+	/** Autorité de propreté de cette machine (lecture : visière, récit, banc). */
 	const Pan::Contracts::ICleanAuthority* GetCleanliness() const;
 
 	virtual void Tick(float DeltaSeconds) override;
 
-	/** Hôte : instantané de tout l'état pour un joueur qui arrive (tuiles compressées en RLE). */
-	void HostSendSnapshot(class APanPlayerController* To);
-	/** Client : une tuile de l'instantané, puis la fin (ordre de l'hôte au moment de l'instantané). */
-	void ClientReceiveTile(const TArray<uint8>& Rle);
-	void ClientSnapshotDone(int64 SnapshotOrder, int64 InTotalCleanedCm2);
+	// ---- Coop (E0-10) ----
+	/** Hôte : paquet reçu d'un contrôleur distant (ServerCoop). */
+	void HostReceive(class APanPlayerController* From, const TArray<uint8>& Packet);
+	/** Client : paquet reçu de l'hôte (ClientCoop). */
+	void ClientReceive(const TArray<uint8>& Packet);
+	/** Branche le composant d'outils du joueur local (hôte : soumission locale ; client : session). Faux tant que la session n'est pas prête. */
+	bool WireLocalTools(class UPanCleaningToolComponent* Tools);
+	/** Achat de la visière (E0-7) : soumis par l'hôte, ou envoyé à l'hôte par un client. */
+	bool SubmitPurchase(const Pan::Contracts::TxRequest& Request);
+	bool IsCoopReady() const;
 
-	/** Totaux de la partie, vus par cette machine. */
-	int64 GetTotalCleanedCm2() const { return TotalCleanedCm2; }
+	/** Surface nettoyée par l'équipe, vue par cette machine. */
+	int64 GetTotalCleanedCm2() const;
 	uint64 GetStateHash() const;
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
-	UFUNCTION(NetMulticast, Reliable)
-	void MulticastStroke(const FPanNetStroke& Stroke);
+	struct FCoop;
+	TSharedPtr<FCoop> Coop;
+	void TickCoop();
+	int64 CoopNowMs() const;
+	FVector FeetEcef(const APawn* Pawn) const;
 
-	void Apply(const FPanNetStroke& Stroke, int64& OutCleanedCm2, int64& OutDustG, int32& OutRefusal);
 	void UpdateDisplay(bool bForce);
 
 	void UpdateResidency();
 
 	TSharedPtr<Pan::Cleanliness::CleanlinessAuthority> State; // partagé : le type est incomplet ici (en-tête C++ pur)
 	double ResidencyTimer = 1.0;
-	int64 NextHostOrder = 1;
-	// Client : passages reçus avant la fin de l'instantané, rejoués ensuite dans l'ordre de l'hôte.
-	bool bSnapshotReady = false;
-	int64 SnapshotOrder = 0;
-	TArray<FPanNetStroke> Queued;
-	int64 TotalCleanedCm2 = 0;
 	uint32 Revision = 0;
 	double DisplayAccum = 0.0;
 

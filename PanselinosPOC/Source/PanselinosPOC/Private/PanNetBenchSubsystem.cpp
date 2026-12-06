@@ -1,5 +1,7 @@
 #include "PanNetBenchSubsystem.h"
 #include "Contracts/PanContracts.h"
+#include "Materials/MaterialParameterCollection.h"
+#include "Kismet/KismetMaterialLibrary.h"
 #include "Depot/PanDepotActor.h"
 #include "Slice/PanEra0Subsystem.h"
 #include "Economy/PanEconomyAuthority.h"
@@ -188,7 +190,7 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 		{
 			WalkStart = Me->GetActorLocation();
 			PC->bBenchClean = true;
-			Me->SetBenchPitch(-40.f);
+			Me->SetBenchPitch(-25.f);
 			Enter(EPhase::Walk);
 			break;
 		}
@@ -224,8 +226,7 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 			Me->PanApplyInput(Input, DeltaTime);
 			if (Scenario == TEXT("S") && (Me->GetActorLocation() - WalkStart).Length() / 100000.0 >= WalkKm)
 			{
-				PC->bBenchClean = false;
-				Me->BenchSpeedOverride = 0.f;
+				Me->BenchSpeedOverride = 0.f; // on brosse encore pendant la première capture
 				Enter(EPhase::Visit);
 				break;
 			}
@@ -255,7 +256,7 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 		{
 			auto Shot = [&](const TCHAR* Name)
 			{
-				FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Measurements") / Name), true, false);
+				FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Measurements") / Name), !FParse::Param(FCommandLine::Get(), TEXT("PanShotNoUI")), false);
 			};
 			auto Report = [&](const TCHAR* When)
 			{
@@ -268,7 +269,37 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 					When, Tools ? int32(Tools->GetEquippedTool()) : -1, Tools ? Tools->GetReserveG() : -1, Net ? Net->GetTotalCleanedCm2() / 10000.0 : -1.0,
 					int64(W.Balances.Values[0]), int64(W.Balances.Values[1]), int64(W.Balances.Values[2]), uint64(W.LedgerSize));
 			};
-			if (PhaseTime > 1.0 && PhaseTime - DeltaTime <= 1.0) { Report(TEXT("après le geste")); Shot(TEXT("vs_1_nettoyage.png")); }
+			if (PhaseTime > 1.0 && PhaseTime - DeltaTime <= 1.0)
+			{
+				Report(TEXT("après le geste"));
+				Shot(TEXT("vs_1_nettoyage.png"));
+				IFileManager::Get().Copy(*(FPaths::ProjectSavedDir() / TEXT("Measurements") / TEXT("CleanMask_capture.pgm")),
+					*(FPaths::ProjectSavedDir() / TEXT("Measurements") / TEXT("CleanMask.pgm")));
+				if (Me && Me->GetTools())
+				{
+					const FVector H = Me->GetTools()->GetHeadWorldLocation();
+					UE_LOG(LogPanNet, Display, TEXT("Tête de l'outil à %.2f m du pion"), FVector::Dist(H, Me->GetActorLocation()) / 100.0);
+					if (UMaterialParameterCollection* MPC = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Regolith/MPC_Lune.MPC_Lune")))
+					{
+						for (const TCHAR* Prefix : { TEXT("CleanMask"), TEXT("CleanFar") })
+						{
+							const FString P(Prefix);
+							const FLinearColor Hi = UKismetMaterialLibrary::GetVectorParameterValue(World, MPC, FName(P + TEXT("Hi")));
+							const FLinearColor Lo = UKismetMaterialLibrary::GetVectorParameterValue(World, MPC, FName(P + TEXT("Lo")));
+							const FLinearColor E = UKismetMaterialLibrary::GetVectorParameterValue(World, MPC, FName(P + TEXT("East")));
+							const FLinearColor N = UKismetMaterialLibrary::GetVectorParameterValue(World, MPC, FName(P + TEXT("North")));
+							const float Size = UKismetMaterialLibrary::GetScalarParameterValue(World, MPC, FName(P + TEXT("SizeCm")));
+							const FVector D = H - FVector(Hi.R, Hi.G, Hi.B) - FVector(Lo.R, Lo.G, Lo.B);
+							const FVector Dp = Me->GetActorLocation() - FVector(Hi.R, Hi.G, Hi.B) - FVector(Lo.R, Lo.G, Lo.B);
+							UE_LOG(LogPanNet, Display, TEXT("%s : UV du pion = (%.4f, %.4f)"), Prefix,
+								FVector::DotProduct(Dp, FVector(E.R, E.G, E.B)) / Size, FVector::DotProduct(Dp, FVector(N.R, N.G, N.B)) / Size);
+							UE_LOG(LogPanNet, Display, TEXT("%s : UV de la tête = (%.4f, %.4f), taille %.0f cm, |East| %.3f"), Prefix,
+								FVector::DotProduct(D, FVector(E.R, E.G, E.B)) / Size, FVector::DotProduct(D, FVector(N.R, N.G, N.B)) / Size, Size, FVector(E.R, E.G, E.B).Length());
+						}
+					}
+				}
+			}
+			if (PhaseTime > 1.5 && PhaseTime - DeltaTime <= 1.5) { PC->bBenchClean = false; }
 			// Au dépôt (150 m à l'est du module) : 3 m avant le pylône, puis « Interagir » (touche E).
 			if (PhaseTime > 2.0 && PhaseTime - DeltaTime <= 2.0) { PC->TeleportOnFoot(SiteLat, SiteLon + LonOffsetDeg(147.0, SiteLat)); }
 			if (PhaseTime > 9.0 && PhaseTime - DeltaTime <= 9.0 && Me && Me->GetTools())

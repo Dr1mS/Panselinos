@@ -83,6 +83,11 @@ void APanPlayerController::TickSlice()
 		{
 			bVisorWired = true;
 			Era0->GetBus().Subscribe(Visor->GetEventSink());
+			// Achats de la Matrice : par la session coop (soumis par l'hôte, ou envoyés à l'hôte).
+			Visor->PurchaseRouter = [W = TWeakObjectPtr<UWorld>(GetWorld())](const Pan::Contracts::TxRequest& Request)
+			{
+				if (APanCleaningNet* N = W.IsValid() ? APanCleaningNet::Get(W.Get()) : nullptr) { N->SubmitPurchase(Request); }
+			};
 			if (Pan::Economy::EconomyAuthority* Economy = Era0->GetEconomy())
 			{
 				Visor->SetEconomyAuthority(Economy);
@@ -147,13 +152,6 @@ void APanPlayerController::PlayerTick(float DeltaTime)
 	}
 
 	TickSlice();
-
-	// Arrivée en cours de partie : demande l'état de propreté à l'hôte (une fois).
-	if (!bRequestedCleanSnapshot && GetNetMode() == NM_Client && APanCleaningNet::Get(GetWorld()))
-	{
-		bRequestedCleanSnapshot = true;
-		ServerRequestCleanSnapshot();
-	}
 
 	// Au démarrage : en vol au-dessus du site ; dès que le terrain est chargé, on pose le joueur à pied.
 	// Les bancs automatiques (-PanCapture, -PanWalk…) pilotent eux-mêmes la caméra et le pion.
@@ -223,20 +221,13 @@ void APanPlayerController::TickCleaning(float DeltaTime)
 	}
 	if (WiredTools != Tools)
 	{
-		WiredTools = Tools;
-		TWeakObjectPtr<APanPlayerController> Self(this);
-		Tools->StrokeRouter = [Self](const Pan::Contracts::CleanStroke& S)
+		// Routeurs de la coop (E0-10) : posés par APanCleaningNet dès que la session est ouverte.
+		APanCleaningNet* Net = APanCleaningNet::Get(GetWorld());
+		UPanEra0Subsystem* Era0 = UPanEra0Subsystem::Get(GetWorld());
+		if (Net && Era0 && Net->WireLocalTools(Tools))
 		{
-			if (Self.IsValid()) { Self->ServerCleanStroke(APanCleaningNet::FromContract(S)); }
-		};
-		Tools->UnloadRouter = [Self](const Pan::Contracts::CommandId& Id, APanDepotActor* Depot)
-		{
-			if (Self.IsValid()) { Self->ServerUnload(Depot, int32(Id.Seq)); }
-		};
-		if (UPanEra0Subsystem* Era0 = UPanEra0Subsystem::Get(GetWorld()))
-		{
+			WiredTools = Tools;
 			Tools->SetEventSink(&Era0->GetBus());
-			Tools->SetEconomy(Era0->GetEconomy());
 			Tools->GameClockMs = [W = TWeakObjectPtr<UWorld>(GetWorld())]() { return W.IsValid() ? int64(W->GetTimeSeconds() * 1000.0) : int64(0); };
 			if (UPanSoundComponent* Sound = Walker->GetSound())
 			{
@@ -252,6 +243,18 @@ void APanPlayerController::TickCleaning(float DeltaTime)
 	}
 	bCleaning = (IsInputKeyDown(EKeys::LeftMouseButton) || bBenchClean) && !Walker->IsWaitingForGround() && !bMatrixOpen;
 	if (bCleaning) { Tools->StartPrimary(); } else { Tools->StopPrimary(); }
+
+	// Tête de l'outil visible au sol (anneau de la largeur de l'outil) : le joueur voit où il brosse.
+	const FVector HeadU = Tools->GetHeadWorldLocation();
+	if (Georeference && !HeadU.Equals(Walker->GetActorLocation(), 1.0))
+	{
+		const int32 Index = FMath::Clamp(int32(Tools->GetEquippedTool()) - 1, 0, 3);
+		const double RadiusCm = FMath::Max(3.0, Pan::Contracts::kGddEra0Tools[Index].WidthMm / 20.0);
+		const FVector Up = FPanMoon::UpAt(Georeference, HeadU);
+		const FVector East = FPanMoon::EastAt(Georeference, HeadU);
+		DrawDebugCircle(GetWorld(), HeadU + Up * 1.0, RadiusCm, 32, bCleaning ? FColor(255, 210, 120) : FColor(160, 160, 160), false, -1.f, 0,
+			1.0f, FVector::CrossProduct(Up, East), East, false);
+	}
 	ToolIndex = FMath::Clamp(int32(Tools->GetEquippedTool()) - 1, 0, 3);
 	DustG = Tools->GetReserveG();
 }
@@ -272,100 +275,19 @@ void APanPlayerController::CycleTool()
 	}
 }
 
-void APanPlayerController::ServerCleanStroke_Implementation(FPanNetStroke Stroke)
-{
-	APanCleaningNet* Net = APanCleaningNet::Get(GetWorld());
-	if (!Net)
-	{
-		return;
-	}
-	Stroke.Player = PlayerState ? PlayerState->GetPlayerId() : 0;
-	int64 Cleaned = 0, Dust = 0;
-	int32 Refusal = 0, Flags = 0;
-	Net->HostApply(Stroke, Cleaned, Dust, Refusal, &Flags);
-	if (Refusal != 0 && Refusal != int32(Pan::Contracts::CleanRefusal::ForbiddenZone))
-	{
-		UE_LOG(LogTemp, Verbose, TEXT("Passage refusé : joueur %d, séquence %d, raison %d"), Stroke.Player, Stroke.Seq, Refusal);
-	}
-	MyCleanedCm2 += Cleaned;
-	int64 ReserveG = -1;
-	if (const UPanEra0Subsystem* Era0 = UPanEra0Subsystem::Get(GetWorld()))
-	{
-		if (Pan::CleaningTools::ToolHost* Host = Era0->GetToolHost())
-		{
-			ReserveG = Host->ReserveOf(Pan::Contracts::PlayerId(Stroke.Player)).AmountG();
-		}
-	}
-	ClientCleanResult(MyCleanedCm2, ReserveG, Refusal, Cleaned, Dust, Flags);
-}
-
-void APanPlayerController::ServerUnload_Implementation(APanDepotActor* Depot, int32 Seq)
-{
-	UPanEra0Subsystem* Era0 = UPanEra0Subsystem::Get(GetWorld());
-	Pan::CleaningTools::ToolHost* Host = Era0 ? Era0->GetToolHost() : nullptr;
-	if (!Depot || !Host || !GetPawn())
-	{
-		return;
-	}
-	const Pan::Contracts::PlayerId Who = Pan::Contracts::PlayerId(PlayerState ? PlayerState->GetPlayerId() : 0);
-	Pan::CleaningTools::Reserve& Reserve = Host->ReserveOf(Who);
-	const Pan::Depot::UnloadResult R = Depot->HostUnload(Pan::Contracts::CommandId{ Who, uint32(Seq) }, Era0->NowMs(),
-		GetPawn()->GetActorLocation(), Reserve, &Era0->GetBus());
-	ClientReserve(Reserve.AmountG(), R.IsAccepted());
-}
-
-void APanPlayerController::ClientReserve_Implementation(int64 ReserveG, bool bUnloaded)
-{
-	AMoonCharacter* Walker = Cast<AMoonCharacter>(GetPawn());
-	if (UPanCleaningToolComponent* Tools = Walker ? Walker->GetTools() : nullptr)
-	{
-		Tools->ReceiveReserveFromHost(ReserveG);
-	}
-	DustG = ReserveG;
-}
-
-void APanPlayerController::ServerRequestCleanSnapshot_Implementation()
+void APanPlayerController::ServerCoop_Implementation(const TArray<uint8>& Packet)
 {
 	if (APanCleaningNet* Net = APanCleaningNet::Get(GetWorld()))
 	{
-		Net->HostSendSnapshot(this);
+		Net->HostReceive(this, Packet);
 	}
 }
 
-void APanPlayerController::ClientCleanTile_Implementation(const TArray<uint8>& Rle)
+void APanPlayerController::ClientCoop_Implementation(const TArray<uint8>& Packet)
 {
 	if (APanCleaningNet* Net = APanCleaningNet::Get(GetWorld()))
 	{
-		Net->ClientReceiveTile(Rle);
-	}
-}
-
-void APanPlayerController::ClientCleanSnapshotDone_Implementation(int64 SnapshotOrder, int64 TotalCleanedCm2)
-{
-	if (APanCleaningNet* Net = APanCleaningNet::Get(GetWorld()))
-	{
-		Net->ClientSnapshotDone(SnapshotOrder, TotalCleanedCm2);
-	}
-}
-
-void APanPlayerController::ClientCleanResult_Implementation(int64 CleanedTotalCm2, int64 ReserveG, int32 Refusal, int64 StrokeCleanedCm2, int64 StrokeDustG, int32 Flags)
-{
-	MyCleanedCm2 = CleanedTotalCm2;
-	LastRefusal = Refusal;
-	AMoonCharacter* Walker = Cast<AMoonCharacter>(GetPawn());
-	if (UPanCleaningToolComponent* Tools = Walker ? Walker->GetTools() : nullptr)
-	{
-		Pan::Contracts::CleanResult R;
-		R.Refusal = Pan::Contracts::CleanRefusal(Refusal);
-		R.CleanedCm2 = StrokeCleanedCm2;
-		R.DustG = StrokeDustG;
-		R.Flags = uint32_t(Flags);
-		Tools->ReceiveStrokeResult(R);
-		if (ReserveG >= 0)
-		{
-			Tools->ReceiveReserveFromHost(ReserveG);
-		}
-		DustG = Tools->GetReserveG();
+		Net->ClientReceive(Packet);
 	}
 }
 

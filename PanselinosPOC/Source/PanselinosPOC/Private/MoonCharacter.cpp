@@ -11,6 +11,8 @@
 #include "Audio/PanSoundComponent.h"
 #include "CleaningTools/PanCleaningToolComponent.h"
 #include "PanMoon.h"
+#include "Slice/PanEra0Subsystem.h"
+#include "Contracts/PanContracts.h"
 #include "RadialGravityComponent.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -267,4 +269,16 @@ void AMoonCharacter::GetActorEyesViewPoint(FVector& OutLocation, FRotator& OutRo
 {
 	OutLocation = Camera->GetComponentLocation();
 	OutRotation = Camera->GetComponentRotation();
+}
+
+void AMoonCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (UPanEra0Subsystem* Era0 = UPanEra0Subsystem::Get(GetWorld()))
+	{
+		if (Sound)
+		{
+			Era0->GetBus().Unsubscribe(&Sound->GetEventSink());
+		}
+	}
+	Super::EndPlay(EndPlayReason);
 }

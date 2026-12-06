@@ -14,7 +14,7 @@ while [ $# -gt 0 ]; do
 done
 UE="C:/Users/adri7/Epic Games/UE_5.8/Engine/Binaries/Win64/UnrealEditor.exe"
 PROJ="C:/Dev/Panselinos/PanselinosPOC/PanselinosPOC.uproject"
-COMMON=(-game -windowed -ResX=960 -ResY=540 -nosplash -PanNet -PanNetScenario=$SC)
+COMMON=(-RenderOffscreen -game -windowed -ResX=960 -ResY=540 -nosplash -PanNet -PanNetScenario=$SC)
 HOST_DUR=$((DUR + 60))
 "$UE" "$PROJ" "/Game/Maps/Apollo11_Balade?listen" "${COMMON[@]}" -WinX=0 -WinY=40 -PanNetRole=A -PanNetDuration=$HOST_DUR -log=Net_${SC}_A.log "${HOST_OPTS[@]}" >/dev/null 2>&1 &
 HOST=$!

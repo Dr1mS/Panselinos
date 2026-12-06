@@ -276,4 +276,12 @@ void APanWorldSetup::SetupPostProcess()
 	S.MotionBlurAmount = 0.f;
 	S.bOverride_VignetteIntensity = true;
 	S.VignetteIntensity = 0.f;
+	// Diagnostic du disque solaire : -PanNoBloom coupe le halo et les reflets d'objectif.
+	if (FParse::Param(FCommandLine::Get(), TEXT("PanNoBloom")))
+	{
+		S.bOverride_BloomIntensity = true;
+		S.BloomIntensity = 0.f;
+		S.bOverride_LensFlareIntensity = true;
+		S.LensFlareIntensity = 0.f;
+	}
 }

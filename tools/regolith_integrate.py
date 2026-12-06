@@ -324,7 +324,7 @@ def make_material(textures, mpc, clean_mask, clean_far):
     inside = node(unreal.MaterialExpressionCustom, -550)
     # Fenêtre proche : la texture bilinéaire donne un bord de ~3 texels (12 cm) ; smoothstep le ramène à
     # ~1 texel sans l'escalier du filtrage au plus proche. Une trace fine (couverture ~0,5) reste visible.
-    inside.set_editor_property("code", "if (all(UV > 0.0) && all(UV < 1.0)) return smoothstep(0.2, 0.6, M);\n"
+    inside.set_editor_property("code", "if (all(UV > 0.0) && all(UV < 1.0)) return smoothstep(0.08, 0.45, M);\n"
                                        "return all(UV2 > 0.0) && all(UV2 < 1.0) ? M2 : 0.0;")
     inside.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT1)
     ins = []
