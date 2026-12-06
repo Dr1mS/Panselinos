@@ -72,6 +72,8 @@ namespace Pan::Cleanliness
 	constexpr int64_t kUnitsPerM = kSubUnitsPerTexel * 1000 / kTexelSizeMm;  // 6 400
 	constexpr AreaCm2 kSampleAreaCm2 = AreaCm2(kTexelSizeMm) * kTexelSizeMm / 100 / kSamplesPerTexel;  // 2 cm²
 	constexpr size_t kTileBytes = size_t(kTexelsPerSide) * kTexelsPerSide;  // 589 824 octets
+	constexpr int kQuartersPerLayer = 4;            // couche de poussière d'un sous-échantillon, en quarts
+	constexpr int kMaxToolValue = 4;                // ToolId::BackpackVacuum
 
 	/** Au-delà, un passage est mal formé (Malformed) : bornes du calcul entier. */
 	constexpr LengthMm kMaxStrokeLengthMm = 4000;   // 4 m par passage
@@ -114,6 +116,16 @@ namespace Pan::Cleanliness
 		/** Plafond des tuiles au repos (compressées) gardées par l'hôte. Au-delà,
 		 *  les plus anciennes se fondent dans leur cellule (GDD §2.4). */
 		size_t DormantBudgetBytes = size_t(32) * 1024 * 1024;
+
+		/** Passages répétés (décision d'Adrien du 6 décembre 2026 : « aussi en
+		 *  jeu ») : quarts de la couche de poussière qu'un passage de l'outil
+		 *  retire, indexé par ToolId (1 à 4). 4 = la couche part d'un coup (comme
+		 *  en version 1). Avec 1, il faut 4 passages au même endroit : chacun
+		 *  rapporte un quart de la poussière, et l'aire ne compte (CleanedCm2,
+		 *  masque, cellules) qu'au passage qui finit la couche. Proposition :
+		 *  brosse à dents = 1, les autres = 4, la colle le lit dans
+		 *  Data/Balance/ (champ quarts_par_passage, à ajouter par E0-5). */
+		uint8_t QuartersPerPass[kMaxToolValue + 1] = { 4, 4, 4, 4, 4 };
 	};
 
 	/** Variation du cumul d'une cellule, pour la Vérité (GDD §4.1 : deltas
@@ -173,6 +185,15 @@ namespace Pan::Cleanliness
 		 *  de cellule : ceux-ci arrivent par SetCellCleaned. */
 		bool ImportTile(const std::vector<uint8_t>& Data) override;
 
+		/** Enlèvement de la couche, pour le rendu du creusé (2 octets par texel,
+		 *  ligne par ligne comme CopyTexels) : [0] = part des sous-échantillons
+		 *  touchés (propres ou entamés), 0..255 ; [1] = profondeur moyenne de
+		 *  ces sous-échantillons, 0..255 (255 = couche entière). Sans couche
+		 *  entamée, [0] = CopyTexels et [1] = 255 là où [0] > 0. */
+		bool CopyRemovalTexels(MaskTileId Tile, uint32_t X0, uint32_t Y0, uint32_t W, uint32_t H, uint8_t* Out) const;
+		/** Nombre de texels entamés (couche pas finie) dans les tuiles chargées. */
+		size_t PartialTexelCount() const;
+
 		// Résidence -----------------------------------------------------------
 
 		/** Charge les tuiles proches des points donnés (positions des joueurs),
@@ -208,6 +229,8 @@ namespace Pan::Cleanliness
 		/** Événements émis : passage_refuse, premier_m2, palier_surface (hôte seulement). */
 		void SetEventSink(IGameEventSink* Sink);
 		void SetDustDensity(MassG GPerM2);
+		/** Quarts de couche par passage d'un outil (1 à 4), voir CleanlinessConfig. */
+		void SetQuartersPerPass(Pan::Contracts::ToolId Tool, int Quarters);
 		MaskMemoryStats GetMemoryStats() const;
 
 		/** Empreinte des texels des tuiles chargées (comparaison hôte / client). */

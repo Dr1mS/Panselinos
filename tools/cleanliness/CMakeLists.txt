@@ -70,6 +70,11 @@ add_executable(test_cleanliness test_cleanliness.cpp ${PAN_SEUL})
 target_link_libraries(test_cleanliness PRIVATE pan_cleanliness pan_cleanliness_scenario)
 target_compile_options(test_cleanliness PRIVATE ${PAN_STRICT_WARNINGS} ${PAN_FP_FLAGS})
 
+# Passages répétés (couche entamée, décision du 6 décembre 2026).
+add_executable(test_cleanliness_passages test_passages.cpp)
+target_link_libraries(test_cleanliness_passages PRIVATE pan_cleanliness pan_cleanliness_scenario)
+target_compile_options(test_cleanliness_passages PRIVATE ${PAN_STRICT_WARNINGS} ${PAN_FP_FLAGS})
+
 add_executable(bench_cleanliness bench_cleanliness.cpp)
 target_link_libraries(bench_cleanliness PRIVATE pan_cleanliness pan_cleanliness_scenario)
 target_compile_options(bench_cleanliness PRIVATE ${PAN_STRICT_WARNINGS} ${PAN_FP_FLAGS})
@@ -90,3 +95,4 @@ endif()
 # « EMPREINTE masque=<hex> », référence dans empreintes_reference.json.
 add_test(NAME cleanliness COMMAND test_cleanliness)
 add_test(NAME cleanliness_banc COMMAND bench_cleanliness)
+add_test(NAME cleanliness_passages COMMAND test_cleanliness_passages)

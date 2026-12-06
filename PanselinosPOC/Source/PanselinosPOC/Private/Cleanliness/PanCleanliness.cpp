@@ -56,7 +56,7 @@ namespace Pan::Cleanliness
 		struct PlayerState
 		{
 			uint32_t LastSeq = 0;
-			int64_t DustRemainder = 0;  // cm² × g/m² en attente (< 10 000)
+			int64_t DustRemainder = 0;  // quarts de cm² × g/m² en attente (< 40 000), voir EncodeRemainder
 			AreaCm2 CleanedCm2 = 0;
 		};
 
@@ -72,7 +72,29 @@ namespace Pan::Cleanliness
 			int64_t OwnedHit = 0;     // sous-échantillons propriétaires sous l'empreinte
 			int64_t OwnedZoned = 0;   // dont dans une zone interdite
 			int64_t NewOwned = 0;     // dont nouvellement nettoyés
+			int64_t NewQuarters = 0;  // quarts de couche retirés des sous-échantillons propriétaires
 		};
+
+		struct PendingPartial
+		{
+			Tile* T = nullptr;
+			uint32_t Index = 0;
+			uint16_t Value = 0;      // nouvelle valeur de la couche entamée (0 : l'entrée disparaît)
+		};
+
+		/** Reste de poussière (en quarts de cm² × g/m²) tel qu'il entre dans
+		 *  l'empreinte et la sauvegarde : divisé par 4 quand il tombe juste, ce
+		 *  qui est toujours le cas sans couche entamée (mêmes octets qu'en
+		 *  version 1) ; sinon codé en négatif, valeur impossible en version 1. */
+		int64_t EncodeRemainder(int64_t Quarters)
+		{
+			return Quarters % 4 == 0 ? Quarters / 4 : -Quarters - 1;
+		}
+
+		int64_t DecodeRemainder(int64_t Stored)
+		{
+			return Stored >= 0 ? Stored * 4 : -(Stored + 1);
+		}
 
 		struct PendingWrite
 		{
@@ -138,6 +160,10 @@ namespace Pan::Cleanliness
 		std::vector<Vec3d> ScanScratch;
 		std::vector<TileHit> Hits;
 		std::vector<PendingWrite> Writes;
+		std::vector<PendingPartial> Partials;
+		std::vector<uint16_t> RowPartialMask = std::vector<uint16_t>(kTexelsPerSide, uint16_t(0));
+		std::vector<uint16_t> RowPartialValue = std::vector<uint16_t>(kTexelsPerSide, uint16_t(0));
+		int CurQuarters = kQuartersPerLayer;  // quarts retirés par le passage en cours
 		mutable std::vector<uint8_t> CopyScratch;
 
 		explicit Impl(const CleanlinessConfig& InConfig) : Config(InConfig) {}
@@ -316,6 +342,8 @@ namespace Pan::Cleanliness
 		const bool bRaw = !T.Content.Samples.empty();
 		const uint8_t* Data = bRaw ? T.Content.Samples.data() : nullptr;
 		const uint8_t Uniform = T.Content.Uniform;
+		// Chemin de la version 1 : la couche part d'un coup et rien n'est entamé.
+		const bool bWholeLayer = CurQuarters >= kQuartersPerLayer && T.Content.Partial.empty();
 
 		for (int64_t Ty = TyLo; Ty <= TyHi; ++Ty)
 		{
@@ -358,19 +386,52 @@ namespace Pan::Cleanliness
 					if (bZoned) continue;
 					const uint8_t Old = bRaw ? Data[RowBase + size_t(Tx)] : Uniform;
 					if ((Old & Bit) != 0) continue;
-					RowBits[size_t(Tx)] = static_cast<uint8_t>(RowBits[size_t(Tx)] | Bit);
-					if (bOwned) ++Hit.NewOwned;
+					int Done = 0;
+					if (!bWholeLayer && !T.Content.Partial.empty())
+					{
+						const auto PIt = T.Content.Partial.find(static_cast<uint32_t>(RowBase + size_t(Tx)));
+						if (PIt != T.Content.Partial.end()) Done = PartialQuarters(PIt->second, K);
+					}
+					const int Removed = std::min(CurQuarters, kQuartersPerLayer - Done);
+					const uint16_t Mask2 = static_cast<uint16_t>(3u << (2 * K));
+					if (Done + Removed >= kQuartersPerLayer)
+					{
+						RowBits[size_t(Tx)] = static_cast<uint8_t>(RowBits[size_t(Tx)] | Bit);
+						if (Done > 0) RowPartialMask[size_t(Tx)] = static_cast<uint16_t>(RowPartialMask[size_t(Tx)] | Mask2);
+						if (bOwned) ++Hit.NewOwned;
+					}
+					else
+					{
+						RowPartialMask[size_t(Tx)] = static_cast<uint16_t>(RowPartialMask[size_t(Tx)] | Mask2);
+						RowPartialValue[size_t(Tx)] = static_cast<uint16_t>(RowPartialValue[size_t(Tx)] | (unsigned(Done + Removed) << (2 * K)));
+					}
+					if (bOwned) Hit.NewQuarters += Removed;
 					RowMin = std::min(RowMin, Tx);
 					RowMax = std::max(RowMax, Tx);
 				}
 			}
 			for (int64_t Tx = RowMin; Tx <= RowMax; ++Tx)
 			{
+				const uint32_t Index = static_cast<uint32_t>(size_t(Ty) * kTexelsPerSide + size_t(Tx));
+				const uint16_t PMask = RowPartialMask[size_t(Tx)];
+				if (PMask != 0)
+				{
+					uint16_t OldPartial = 0;
+					const auto PIt = T.Content.Partial.find(Index);
+					if (PIt != T.Content.Partial.end()) OldPartial = PIt->second;
+					PendingPartial PW;
+					PW.T = &T;
+					PW.Index = Index;
+					PW.Value = static_cast<uint16_t>((OldPartial & ~PMask) | RowPartialValue[size_t(Tx)]);
+					Partials.push_back(PW);
+					RowPartialMask[size_t(Tx)] = 0;
+					RowPartialValue[size_t(Tx)] = 0;
+				}
 				const uint8_t Bits = RowBits[size_t(Tx)];
 				if (Bits == 0) continue;
 				PendingWrite W;
 				W.T = &T;
-				W.Index = static_cast<uint32_t>(size_t(Ty) * kTexelsPerSide + size_t(Tx));
+				W.Index = Index;
 				W.Bits = Bits;
 				Writes.push_back(W);
 				RowBits[size_t(Tx)] = 0;
@@ -441,6 +502,8 @@ namespace Pan::Cleanliness
 		const uint64_t Stamp = ++StrokeCounter;
 		Hits.clear();
 		Writes.clear();
+		Partials.clear();
+		CurQuarters = std::clamp<int>(Config.QuartersPerPass[ToolValue], 1, kQuartersPerLayer);
 		bool bEndpointInTile = false;
 		for (auto& Entry : Tiles)
 		{
@@ -462,21 +525,25 @@ namespace Pan::Cleanliness
 		if (!bEndpointInTile)
 		{
 			Writes.clear();
+			Partials.clear();
 			return Refuse(CleanRefusal::NotLoaded);
 		}
 
 		int64_t OwnedHit = 0;
 		int64_t OwnedZoned = 0;
 		int64_t NewOwned = 0;
+		int64_t NewQuarters = 0;
 		for (const TileHit& H : Hits)
 		{
 			OwnedHit += H.OwnedHit;
 			OwnedZoned += H.OwnedZoned;
 			NewOwned += H.NewOwned;
+			NewQuarters += H.NewQuarters;
 		}
 		if (OwnedHit > 0 && OwnedZoned == OwnedHit)
 		{
 			Writes.clear();
+			Partials.clear();
 			return Refuse(CleanRefusal::ForbiddenZone);
 		}
 
@@ -493,6 +560,18 @@ namespace Pan::Cleanliness
 			}
 		}
 		Writes.clear();
+		for (const PendingPartial& W : Partials)
+		{
+			Tile& T = *W.T;
+			if (W.Value == 0) T.Content.Partial.erase(W.Index);
+			else T.Content.Partial[W.Index] = W.Value;
+			if (T.StrokeStamp != Stamp)
+			{
+				T.StrokeStamp = Stamp;
+				T.Revision = ++RevisionCounter;
+			}
+		}
+		Partials.clear();
 
 		CellId Touched[kMaxTouchedCells * 4];
 		int NumTouched = 0;
@@ -509,15 +588,18 @@ namespace Pan::Cleanliness
 
 		R.CleanedCm2 = NewOwned * kSampleAreaCm2;
 		if (OwnedZoned > 0) R.Flags = static_cast<uint8_t>(R.Flags | CleanFlag_ClippedByZone);
-		if (R.CleanedCm2 == 0) R.Flags = static_cast<uint8_t>(R.Flags | CleanFlag_AlreadyClean);
+		if (R.CleanedCm2 == 0 && NewQuarters == 0) R.Flags = static_cast<uint8_t>(R.Flags | CleanFlag_AlreadyClean);
 
-		// 6. Poussière : aire × densité, reste reporté d'un passage à l'autre.
+		// 6. Poussière : quarts de couche retirés × aire d'un sous-échantillon ×
+		// densité, en quarts de cm² ; reste reporté d'un passage à l'autre. Sans
+		// couche entamée, NewQuarters = 4 × NewOwned : même poussière qu'en version 1.
 		PlayerState& PS = Players[Stroke.Id.Player];
 		PS.LastSeq = Stroke.Id.Seq;
 		PS.CleanedCm2 += R.CleanedCm2;
-		const int64_t Acc = PS.DustRemainder + R.CleanedCm2 * Config.DustDensityGPerM2;
-		const MassG Dust = Acc / Pan::Contracts::kCm2PerM2;
-		PS.DustRemainder = Acc % Pan::Contracts::kCm2PerM2;
+		const int64_t QuarterDivisor = Pan::Contracts::kCm2PerM2 * kQuartersPerLayer;
+		const int64_t Acc = PS.DustRemainder + NewQuarters * kSampleAreaCm2 * Config.DustDensityGPerM2;
+		const MassG Dust = Acc / QuarterDivisor;
+		PS.DustRemainder = Acc % QuarterDivisor;
 		if (Dust > Limits.MaxDustG)
 		{
 			// Proposition : le passage nettoie quand même ; le surplus de poussière est perdu.
@@ -595,7 +677,7 @@ namespace Pan::Cleanliness
 		{
 			H = HashU64(H, Entry.first);
 			H = HashU64(H, Entry.second.LastSeq);
-			H = HashU64(H, uint64_t(Entry.second.DustRemainder));
+			H = HashU64(H, uint64_t(EncodeRemainder(Entry.second.DustRemainder)));
 			H = HashU64(H, uint64_t(Entry.second.CleanedCm2));
 		}
 		for (const auto& Entry : P->Cells)
@@ -836,6 +918,67 @@ namespace Pan::Cleanliness
 		P->Config.DustDensityGPerM2 = GPerM2 < 0 ? 0 : GPerM2;
 	}
 
+	void CleanlinessAuthority::SetQuartersPerPass(ToolId Tool, int Quarters)
+	{
+		const int V = int(Tool);
+		if (V < 1 || V > kMaxToolValue) return;
+		P->Config.QuartersPerPass[V] = static_cast<uint8_t>(std::clamp(Quarters, 1, kQuartersPerLayer));
+	}
+
+	size_t CleanlinessAuthority::PartialTexelCount() const
+	{
+		size_t N = 0;
+		for (const auto& Entry : P->Tiles) N += Entry.second.Content.Partial.size();
+		return N;
+	}
+
+	bool CleanlinessAuthority::CopyRemovalTexels(MaskTileId Tile, uint32_t X0, uint32_t Y0, uint32_t W, uint32_t H, uint8_t* Out) const
+	{
+		const auto It = P->Tiles.find(Tile);
+		if (It == P->Tiles.end() || !Out) return false;
+		if (uint64_t(X0) + W > kTexelsPerSide || uint64_t(Y0) + H > kTexelsPerSide) return false;
+		const TileContent& C = It->second.Content;
+		const uint8_t* Base = C.Samples.data();
+		if (C.IsPacked())
+		{
+			Unpack(C, P->CopyScratch);
+			Base = P->CopyScratch.data();
+		}
+		const std::map<uint32_t, uint16_t>& Partial = C.Partial;
+		for (uint32_t Y = 0; Y < H; ++Y)
+		{
+			uint8_t* Dst = Out + size_t(Y) * W * 2;
+			const size_t Row = size_t(Y0 + Y) * kTexelsPerSide;
+			auto PIt = Partial.empty() ? Partial.end() : Partial.lower_bound(static_cast<uint32_t>(Row + X0));
+			for (uint32_t X = 0; X < W; ++X)
+			{
+				const uint32_t Index = static_cast<uint32_t>(Row + X0 + X);
+				const uint8_t Full = C.IsUniform() ? C.Uniform : Base[Index];
+				uint16_t Part = 0;
+				while (PIt != Partial.end() && PIt->first < Index) ++PIt;
+				if (PIt != Partial.end() && PIt->first == Index) Part = PIt->second;
+				int Touched = 0;
+				int Quarters = 0;
+				for (int K = 0; K < kSamplesPerTexel; ++K)
+				{
+					if ((Full >> K) & 1u)
+					{
+						++Touched;
+						Quarters += kQuartersPerLayer;
+					}
+					else if (const int Q = PartialQuarters(Part, K))
+					{
+						++Touched;
+						Quarters += Q;
+					}
+				}
+				Dst[2 * X] = static_cast<uint8_t>((Touched * 255 + kSamplesPerTexel / 2) / kSamplesPerTexel);  // comme CoverageOfBits
+				Dst[2 * X + 1] = Touched == 0 ? uint8_t(0) : static_cast<uint8_t>((Quarters * 255 + Touched * 2) / (Touched * kQuartersPerLayer));
+			}
+		}
+		return true;
+	}
+
 	MaskMemoryStats CleanlinessAuthority::GetMemoryStats() const
 	{
 		MaskMemoryStats S;
@@ -894,7 +1037,7 @@ namespace Pan::Cleanliness
 		{
 			W.U32(Entry.first);
 			W.U32(Entry.second.LastSeq);
-			W.I64(Entry.second.DustRemainder);
+			W.I64(EncodeRemainder(Entry.second.DustRemainder));
 			W.I64(Entry.second.CleanedCm2);
 		}
 
@@ -956,7 +1099,7 @@ namespace Pan::Cleanliness
 			const PlayerId Id = In.U32();
 			PlayerState S;
 			S.LastSeq = In.U32();
-			S.DustRemainder = In.I64();
+			S.DustRemainder = DecodeRemainder(In.I64());
 			S.CleanedCm2 = In.I64();
 			Players[Id] = S;
 		}

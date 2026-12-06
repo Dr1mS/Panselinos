@@ -1,0 +1,505 @@
+// Pansélinos - tests du ressenti du nettoyage (fil « Rendre le nettoyage satisfaisant »).
+// Vérifie : sillons et prédiction (posée, confirmée, refusée, expirée), « sale
+// sous la tête » pour le son, fenêtre du creusé (bord, profondeur par quarts,
+// paroi étendue, relecture partielle), grains balistiques (g lunaire, retombée
+// au sol, aspirateur qui finit dans la buse, plafond), son de contact, et la
+// chaîne tête d'outil -> masque avec la brosse en quarts (4 passages par rang,
+// débit du GDD gardé).
+#include "CleanFeel/PanCleanFeel.h"
+
+#include "CleaningTools/PanToolHead.h"
+#include "Cleanliness/PanCleanliness.h"
+#include "scenario.h"
+
+#include <algorithm>
+#include <cinttypes>
+#include <cmath>
+#include <cstdio>
+#include <vector>
+
+using namespace Pan::Contracts;
+using namespace Pan::CleanFeel;
+using Pan::Cleanliness::CleanlinessAuthority;
+using Pan::Cleanliness::CleanlinessConfig;
+using PanTest::LocalPlane;
+
+namespace
+{
+	int GFailures = 0;
+
+	void Check(bool bOk, const char* What, int Line)
+	{
+		if (!bOk)
+		{
+			++GFailures;
+			std::printf("ECHEC ligne %d : %s\n", Line, What);
+		}
+	}
+#define CHECK(Cond) Check((Cond), #Cond, __LINE__)
+
+	constexpr double kApolloLat = 0.67408;
+	constexpr double kApolloLon = 23.47297;
+
+	double Dot(const Vec3d& A, const Vec3d& B) { return A.X * B.X + A.Y * B.Y + A.Z * B.Z; }
+	Vec3d Sub(const Vec3d& A, const Vec3d& B) { return Vec3d{ A.X - B.X, A.Y - B.Y, A.Z - B.Z }; }
+	Vec3d Add(const Vec3d& A, const Vec3d& B) { return Vec3d{ A.X + B.X, A.Y + B.Y, A.Z + B.Z }; }
+	Vec3d Scale(const Vec3d& A, double S) { return Vec3d{ A.X * S, A.Y * S, A.Z * S }; }
+
+	StrokeLimits OpenLimits()
+	{
+		StrokeLimits L;
+		L.MaxDustG = int64_t(1) << 40;
+		L.MaxWidthMm = 2000;
+		L.MaxHeadSpeedMmPerS = 1000000;
+		return L;
+	}
+
+	CleanStroke Make(const LocalPlane& L, int64_t AX, int64_t AY, int64_t BX, int64_t BY, LengthMm W, ToolId Tool, uint32_t Seq)
+	{
+		CleanStroke S;
+		PanTest::StrokeMm(L, AX, AY, BX, BY, W, S);
+		S.Id.Player = 1;
+		S.Id.Seq = Seq;
+		S.Tool = Tool;
+		S.DurationMs = 1000;
+		S.TimeMs = int64_t(Seq) * 16;
+		return S;
+	}
+
+	/** Texel de trace sous un point du plan. */
+	uint16_t TraceAt(const TraceLayer& T, const LocalPlane& L, double XM, double YM)
+	{
+		const Vec3d P = PanTest::At(L, XM, YM);
+		const MaskTileId Tile = CleanlinessAuthority::TileIdAt(P);
+		MaskTileFrame F;
+		if (!T.GetTileFrame(Tile, F)) return 0;
+		double X = 0.0, Y = 0.0;
+		if (!CleanlinessAuthority::WorldToTexel(F, P, X, Y)) return 0;
+		return T.TexelAt(Tile, uint32_t(X), uint32_t(Y));
+	}
+
+	WindowFrame FrameAround(const LocalPlane& L, double CXM, double CYM, double SizeM, uint32_t Texels)
+	{
+		WindowFrame W;
+		W.Origin = PanTest::At(L, CXM - 0.5 * SizeM, CYM - 0.5 * SizeM);
+		W.East = L.East;
+		W.North = L.North;
+		W.SizeM = SizeM;
+		W.Texels = Texels;
+		return W;
+	}
+
+	const uint8_t* WinAt(const std::vector<uint8_t>& Win, const WindowFrame& W, const LocalPlane& L, double XM, double YM)
+	{
+		const Vec3d D = Sub(PanTest::At(L, XM, YM), W.Origin);
+		const int I = int(std::floor(Dot(D, W.East) / W.SizeM * W.Texels));
+		const int J = int(std::floor(Dot(D, W.North) / W.SizeM * W.Texels));
+		static const uint8_t Zero[4] = { 0, 0, 0, 0 };
+		if (I < 0 || J < 0 || I >= int(W.Texels) || J >= int(W.Texels)) return Zero;
+		return Win.data() + (size_t(J) * W.Texels + size_t(I)) * 4;
+	}
+
+	// --------------------------------------------------------------------
+
+	void TestDirection()
+	{
+		CHECK(QuantizeDirection(1.0, 0.0) == 0);
+		CHECK(QuantizeDirection(0.0, 1.0) == 64);
+		CHECK(QuantizeDirection(-1.0, 0.0) == 128);
+		CHECK(QuantizeDirection(0.0, -1.0) == 192);
+		CHECK(QuantizeDirection(0.0, 0.0) == 0);
+	}
+
+	void TestPrediction()
+	{
+		const LocalPlane L = PanTest::MakePlane(kApolloLat, kApolloLon, 0.0);
+		TraceConfig C;
+		C.QuartersPerPass[int(ToolId::Toothbrush)] = 1;
+		TraceLayer T(C);
+
+		// Aller vers l'est : outil, prédit, 1 passage en vol, sens 0.
+		const CleanStroke A = Make(L, 0, 0, 300, 0, 20, ToolId::Toothbrush, 1);
+		const StampResult R = T.StampPredicted(A, 1000);
+		CHECK(R.Texels > 0 && R.DirtyTexels == R.Texels);  // sans masque, tout est sale
+		uint16_t V = TraceAt(T, L, 0.15, 0.0);
+		CHECK(TraceTool(V) == ToolId::Toothbrush);
+		CHECK(TraceIsPredicted(V));
+		CHECK(TracePending(V) == 1);
+		const int Dir = int(TraceDirection(V));
+		CHECK(Dir <= 3 || Dir >= 253);  // l'est du plan ≈ l'est de la tuile près d'Apollo 11
+
+		// Retour vers l'ouest sur le même rang : 2 en vol, sens ≈ 128.
+		const CleanStroke B = Make(L, 300, 0, 0, 0, 20, ToolId::Toothbrush, 2);
+		T.StampPredicted(B, 1010);
+		V = TraceAt(T, L, 0.15, 0.0);
+		CHECK(TracePending(V) == 2);
+		CHECK(std::abs(int(TraceDirection(V)) - 128) <= 3);
+		CHECK(T.GetStats().PendingStrokes == 2);
+
+		// L'hôte confirme le premier : plus qu'un en vol, toujours prédit.
+		T.StampConfirmed(A);
+		V = TraceAt(T, L, 0.15, 0.0);
+		CHECK(TracePending(V) == 1 && TraceIsPredicted(V));
+		// Puis le second : plus de prédiction, la trace reste (sens du dernier passage confirmé).
+		T.StampConfirmed(B);
+		V = TraceAt(T, L, 0.15, 0.0);
+		CHECK(!TraceIsPredicted(V) && TracePending(V) == 0);
+		CHECK(TraceTool(V) == ToolId::Toothbrush);
+		CHECK(std::abs(int(TraceDirection(V)) - 128) <= 3);
+		CHECK(T.GetStats().PendingStrokes == 0);
+
+		// Refus sur un sol vierge : la prédiction disparaît sans laisser de trace.
+		const CleanStroke Cs = Make(L, 0, 500, 300, 500, 20, ToolId::Toothbrush, 3);
+		T.StampPredicted(Cs, 1100);
+		CHECK(TraceIsPredicted(TraceAt(T, L, 0.15, 0.5)));
+		T.Reject(Cs.Id);
+		CHECK(TraceAt(T, L, 0.15, 0.5) == 0);
+		CHECK(T.GetStats().Rejected == 1);
+
+		// Expiration : sans réponse au-delà du délai.
+		const CleanStroke D = Make(L, 0, 1000, 300, 1000, 20, ToolId::Toothbrush, 4);
+		T.StampPredicted(D, 2000);
+		T.Expire(2000 + int64_t(C.PredictionTimeoutMs) - 1);
+		CHECK(TraceIsPredicted(TraceAt(T, L, 0.15, 1.0)));
+		T.Expire(2000 + int64_t(C.PredictionTimeoutMs) + 1);
+		CHECK(TraceAt(T, L, 0.15, 1.0) == 0);
+		CHECK(T.GetStats().Expired == 1);
+
+		// Un passage confirmé d'un autre joueur (pas de prédiction) laisse sa trace.
+		CleanStroke E = Make(L, 0, 1500, 300, 1500, 250, ToolId::HandBroom, 1);
+		E.Id.Player = 2;
+		T.StampConfirmed(E);
+		V = TraceAt(T, L, 0.15, 1.5);
+		CHECK(TraceTool(V) == ToolId::HandBroom && !TraceIsPredicted(V));
+
+		// Le son sait ce qui était déjà propre : repasser sur un sol nettoyé n'est pas sale.
+		CleanlinessAuthority M;
+		M.UpdateResidency({ PanTest::At(L, 0.0, 3.0) });
+		const CleanStroke F1 = Make(L, 0, 3000, 400, 3000, 250, ToolId::HandBroom, 10);
+		CHECK(M.ApplyStroke(F1, OpenLimits()).IsAccepted());
+		TraceLayer T2;
+		const StampResult Clean = T2.StampPredicted(Make(L, 100, 3000, 300, 3000, 100, ToolId::HandBroom, 11), 0, &M);
+		CHECK(Clean.Texels > 0 && Clean.DirtyTexels == 0);
+		const StampResult Fresh = T2.StampPredicted(Make(L, 100, 3600, 300, 3600, 100, ToolId::HandBroom, 12), 0, &M);
+		CHECK(Fresh.Texels > 0 && Fresh.DirtyTexels == Fresh.Texels);
+		std::printf("prédiction : %u texels sous la tête, %u sales sur sol vierge, %u sur sol propre\n", Fresh.Texels, Fresh.DirtyTexels, Clean.DirtyTexels);
+	}
+
+	void TestWindow()
+	{
+		const LocalPlane L = PanTest::MakePlane(kApolloLat, kApolloLon, 0.0);
+		CleanlinessConfig MC;
+		MC.QuartersPerPass[int(ToolId::Toothbrush)] = 1;
+		CleanlinessAuthority M(MC);
+		M.UpdateResidency({ PanTest::At(L, 0.0, 0.0) });
+		TraceConfig TC;
+		TC.QuartersPerPass[int(ToolId::Toothbrush)] = 1;
+		TraceLayer T(TC);
+
+		// Balayette : couche entière en un passage. Brosse : un quart.
+		const CleanStroke Hand = Make(L, -1000, 0, 1000, 0, 250, ToolId::HandBroom, 1);
+		CHECK(M.ApplyStroke(Hand, OpenLimits()).IsAccepted());
+		T.StampConfirmed(Hand);
+		const CleanStroke Brush = Make(L, -1000, 1000, 1000, 1000, 120, ToolId::Toothbrush, 2);
+		CHECK(M.ApplyStroke(Brush, OpenLimits()).IsAccepted());
+		T.StampConfirmed(Brush);
+
+		const WindowFrame W = FrameAround(L, 0.0, 0.0, 8.0, 400);  // 2 cm par texel
+		FeelWindow FW;
+		std::vector<uint8_t> Win;
+		const WindowStats S = FW.Fill(&M, &T, W, Win);
+		CHECK(Win.size() == size_t(400) * 400 * 4);
+		CHECK(S.TouchedTexels > 0 && S.TracedTexels > 0 && S.PredictedTexels == 0);
+		const uint8_t* H = WinAt(Win, W, L, 0.0, 0.0);
+		CHECK(H[0] == 255 && H[1] == 255);
+		CHECK((H[2] & 7) == unsigned(ToolId::HandBroom) && (H[2] >> 4) == 4);
+		const uint8_t* B = WinAt(Win, W, L, 0.0, 1.0);
+		CHECK(B[0] > 200);
+		CHECK(B[1] >= 60 && B[1] <= 68);  // un quart : 255 / 4
+		CHECK((B[2] & 7) == unsigned(ToolId::Toothbrush) && (B[2] >> 4) == 1);
+		const uint8_t* Far = WinAt(Win, W, L, 0.0, 2.5);
+		CHECK(Far[0] == 0 && Far[1] == 0 && Far[2] == 0);
+		// Paroi : juste au-delà du bord (12,5 cm + 3 cm), la profondeur est
+		// encore celle du fond alors que la part enlevée tombe à 0.
+		const uint8_t* Edge = WinAt(Win, W, L, 0.0, 0.145);
+		std::printf("fenêtre : balayette R=%d G=%d, brosse 1 passage R=%d G=%d, bord R=%d G=%d\n", H[0], H[1], B[0], B[1], Edge[0], Edge[1]);
+		CHECK(Edge[1] == 255);
+
+		// Trois passages de brosse de plus : la couche entière.
+		for (uint32_t K = 0; K < 3; ++K)
+		{
+			const CleanStroke More = Make(L, -1000, 1000, 1000, 1000, 120, ToolId::Toothbrush, 3 + K);
+			CHECK(M.ApplyStroke(More, OpenLimits()).IsAccepted());
+		}
+		FW.Fill(&M, &T, W, Win);
+		B = WinAt(Win, W, L, 0.0, 1.0);
+		CHECK(B[1] == 255);
+
+		// Prédiction d'un passage de brosse sur sol vierge : R plein, G = un quart.
+		const CleanStroke P = Make(L, -1000, -1500, 1000, -1500, 120, ToolId::Toothbrush, 20);
+		T.StampPredicted(P, 0, &M);
+		const WindowStats S2 = FW.Fill(&M, &T, W, Win);
+		CHECK(S2.PredictedTexels > 0);
+		const uint8_t* Pr = WinAt(Win, W, L, 0.0, -1.5);
+		CHECK(Pr[0] == 255 && Pr[1] == 64 && (Pr[2] & 8) != 0);
+		// Refus : la fenêtre redevient vierge à cet endroit (la boîte précédente est effacée).
+		T.Reject(P.Id);
+		FW.Fill(&M, &T, W, Win);
+		Pr = WinAt(Win, W, L, 0.0, -1.5);
+		CHECK(Pr[0] == 0 && Pr[1] == 0 && Pr[2] == 0);
+
+		// Même contenu qu'une fenêtre neuve (le cache ne laisse rien traîner).
+		FeelWindow Fresh;
+		std::vector<uint8_t> Win2;
+		Fresh.Fill(&M, &T, W, Win2);
+		CHECK(Win == Win2);
+		// Sans rien : tout à zéro.
+		CleanlinessAuthority Empty;
+		FW.Fill(&Empty, nullptr, W, Win);
+		CHECK(std::all_of(Win.begin(), Win.end(), [](uint8_t X) { return X == 0; }));
+	}
+
+	void TestDust()
+	{
+		const Vec3d Up{ 0.0, 0.0, 1.0 };
+		DustConfig C;
+		C.Seed = 7;
+		DustSim D(C);
+		D.EmitForStroke(ToolId::HandBroom, Vec3d{ 0, 0, 0 }, Vec3d{ 0.02, 0, 0 }, Up, 250, 1.0, 10.0);
+		CHECK(D.Count() == 30);  // balayette : 30 grains visibles par gramme
+		double MaxLife = 0.0, MaxRange = 0.0, MaxHeight = 0.0;
+		bool bBelow = false, bLanded = true;
+		for (const DustGrain& G : D.All())
+		{
+			CHECK(std::fabs(G.G.Z + 1.62) < 1e-12);
+			MaxLife = std::max(MaxLife, G.Life);
+			// Échantillonne la trajectoire.
+			for (int K = 0; K <= 20; ++K)
+			{
+				const double T = G.Life * K / 20.0;
+				const Vec3d P = Add(G.P0, Add(Scale(G.V0, T), Scale(G.G, 0.5 * T * T)));
+				if (P.Z < -1e-9) bBelow = true;
+				MaxHeight = std::max(MaxHeight, P.Z);
+				if (K == 20)
+				{
+					if (std::fabs(P.Z) > 1e-9) bLanded = false;
+					MaxRange = std::max(MaxRange, std::hypot(P.X - G.P0.X, P.Y - G.P0.Y));
+				}
+			}
+		}
+		CHECK(!bBelow && bLanded);
+		// Balayette : 1,4 m/s au plus, 45° au plus -> portée ≤ v²/g ≈ 1,21 m, vol ≤ 2 v sin45 / g ≈ 1,22 s.
+		CHECK(MaxRange < 1.25 && MaxLife < 1.25 && MaxHeight < 0.31);
+		std::printf("grains balayette (1 g) : %zu grains, vol max %.2f s, portée max %.2f m, hauteur max %.2f m\n", D.Count(), MaxLife, MaxRange, MaxHeight);
+
+		std::vector<GrainInstance> Now;
+		D.Evaluate(10.1, Now);
+		CHECK(Now.size() == 30);
+		D.Advance(10.0 + MaxLife + 1e-6);
+		CHECK(D.Count() == 0);
+
+		// Même graine, mêmes grains.
+		DustSim D2(C), D3(C);
+		D2.EmitForStroke(ToolId::Toothbrush, Vec3d{ 0, 0, 0 }, Vec3d{ 0.03, 0, 0 }, Up, 20, 1.0, 0.0);
+		D3.EmitForStroke(ToolId::Toothbrush, Vec3d{ 0, 0, 0 }, Vec3d{ 0.03, 0, 0 }, Up, 20, 1.0, 0.0);
+		CHECK(D2.Count() == D3.Count() && D2.Count() == 60);
+		bool bSame = D2.Count() == D3.Count();
+		for (size_t K = 0; bSame && K < D2.Count(); ++K) bSame = D2.All()[K].V0.X == D3.All()[K].V0.X && D2.All()[K].Life == D3.All()[K].Life;
+		CHECK(bSame);
+		// Brosse : vers l'arrière (composante le long du passage négative en moyenne).
+		double MeanAlong = 0.0;
+		for (const DustGrain& G : D2.All()) MeanAlong += G.V0.X;
+		CHECK(MeanAlong < 0.0);
+
+		// Petit passage de brosse (0,01 g, 0,3 grain attendu) : en moyenne 0,3 grain.
+		DustSim Small(C);
+		for (int K = 0; K < 1000; ++K) Small.EmitForStroke(ToolId::Toothbrush, Vec3d{ 0, 0, 0 }, Vec3d{ 0.01, 0, 0 }, Up, 20, 0.005, 0.0);
+		std::printf("brosse 0,005 g × 1000 : %zu grains (300 attendus)\n", Small.Count());
+		CHECK(Small.Count() > 240 && Small.Count() < 360);
+
+		// Aspirateur : chaque grain finit dans la buse (3 cm au-dessus du point d'arrivée).
+		DustSim V(C);
+		const Vec3d To{ 1.0, 2.0, 0.0 };
+		V.EmitForStroke(ToolId::BackpackVacuum, Vec3d{ 0, 2.0, 0 }, To, Up, 1000, 2.0, 5.0);
+		CHECK(V.Count() == 12);
+		for (const DustGrain& G : V.All())
+		{
+			const Vec3d P = Add(G.P0, Add(Scale(G.V0, G.Life), Scale(G.G, 0.5 * G.Life * G.Life)));
+			CHECK(std::fabs(P.X - To.X) < 1e-9 && std::fabs(P.Y - To.Y) < 1e-9 && std::fabs(P.Z - 0.03) < 1e-9);
+			CHECK(G.bToHead && G.Life < 0.25);
+		}
+
+		// Plafond : les plus anciens disparaissent.
+		DustConfig CC = C;
+		CC.MaxGrains = 100;
+		DustSim Cap(CC);
+		for (int K = 0; K < 10; ++K) Cap.EmitForStroke(ToolId::PushBroom, Vec3d{ 0, 0, 0 }, Vec3d{ 0.05, 0, 0 }, Up, 600, 2.0, double(K));
+		CHECK(Cap.Count() == 100);
+		CHECK(Cap.All().front().T0 >= 5.0 && Cap.All().back().T0 == 9.0);  // 24 grains par passage
+
+		// Curseur « poussière plus visible » : plus de grains, plus gros.
+		DustConfig Vis = C;
+		Vis.Visibility = 1.0;
+		DustSim DV(Vis);
+		DV.EmitForStroke(ToolId::HandBroom, Vec3d{ 0, 0, 0 }, Vec3d{ 0.02, 0, 0 }, Up, 250, 1.0, 0.0);
+		CHECK(DV.Count() == 90);
+	}
+
+	void TestContact()
+	{
+		ContactFeel F;
+		ContactInput In;
+		In.Tool = ToolId::HandBroom;
+		In.bActive = true;
+		In.ReserveCapacityG = 500;
+		In.DtS = 1.0 / 60.0;
+		ContactOutput O;
+		// Sur du sale pendant 0,5 s.
+		for (int K = 0; K < 30; ++K)
+		{
+			In.SweptTexels = 50;
+			In.DirtyTexels = 50;
+			O = F.Update(In);
+		}
+		CHECK(O.Dirt > 0.95f && O.Grit > 0.9f && O.Smooth < 0.05f);
+		// Passe sur du propre : le crissement s'éteint en moins de 0,3 s.
+		for (int K = 0; K < 18; ++K)
+		{
+			In.DirtyTexels = 0;
+			O = F.Update(In);
+		}
+		CHECK(O.Dirt < 0.05f && O.Grit < 0.05f && O.Smooth > 0.6f);
+		// Relâché : silence.
+		In.bActive = false;
+		for (int K = 0; K < 60; ++K) O = F.Update(In);
+		CHECK(O.Grit < 0.01f && O.Smooth < 0.01f && O.Rumble < 0.01f);
+
+		// Tics de réserve : balayette, un tic tous les 2 g.
+		F = ContactFeel();
+		In.bActive = true;
+		In.ReserveG = 100;
+		O = F.Update(In);
+		CHECK(O.ReserveTicks == 0);
+		int Ticks = 0;
+		for (int K = 0; K < 10; ++K)
+		{
+			In.ReserveG += 3;
+			Ticks += F.Update(In).ReserveTicks;
+		}
+		CHECK(Ticks == 15);
+		In.ReserveG = 0;  // dépôt : pas de tic
+		CHECK(F.Update(In).ReserveTicks == 0);
+
+		// Bip du m² : au franchissement de 10 000 cm².
+		In.PlayerCleanedCm2 = 9990;
+		CHECK(!F.Update(In).bSquareMeter);
+		In.PlayerCleanedCm2 = 10010;
+		CHECK(F.Update(In).bSquareMeter);
+		CHECK(!F.Update(In).bSquareMeter);
+	}
+
+	/** La brosse en quarts dans la vraie chaîne : tête qui frotte 4 fois chaque
+	 *  rang à 400 mm/s, masque qui retire un quart par passage. Le débit reste
+	 *  celui du GDD (2 cm × 10 cm/s = 0,002 m²/s) et la poussière par m² ne change pas. */
+	struct ChainResult
+	{
+		double M2 = 0.0;
+		int64_t DustG = 0;
+		size_t Partial = 0;
+	};
+
+	ChainResult RunChain(uint32_t PassesPerRow, int Quarters, SpeedMmPerS Speed, uint32_t Seconds)
+	{
+		const LocalPlane L = PanTest::MakePlane(kApolloLat, kApolloLon, 0.0);
+		CleanlinessConfig MC;
+		MC.QuartersPerPass[int(ToolId::Toothbrush)] = uint8_t(Quarters);
+		CleanlinessAuthority M(MC);
+		M.UpdateResidency({ PanTest::At(L, 0.5, 0.0) });
+		Pan::CleaningTools::ToolHead Head;
+		Pan::CleaningTools::ToolHeadParams Params = Pan::CleaningTools::DefaultHeadParams(ToolId::Toothbrush);
+		Params.PassesPerRow = PassesPerRow;
+		ToolSpec Spec;
+		Spec.Tool = ToolId::Toothbrush;
+		Spec.WidthMm = 20;
+		Spec.HeadSpeedMmPerS = Speed;
+		Spec.ReserveCapacityG = 40;
+		StrokeLimits Lim = OpenLimits();
+		Lim.MaxWidthMm = Spec.WidthMm;
+		Lim.MaxHeadSpeedMmPerS = Speed;
+
+		Pan::CleaningTools::ToolHeadInput In;
+		In.bAction = true;
+		In.Feet = PanTest::At(L, 0.0, 0.0);
+		In.Facing = L.East;
+		std::vector<Pan::CleaningTools::HeadStroke> Out;
+		ChainResult R;
+		uint32_t Seq = 0;
+		int64_t Cm2 = 0;
+		int64_t NowMs = 0;
+		for (uint32_t F = 0; F < Seconds * 1000 / 16; ++F)
+		{
+			// Le joueur avance au pas des rangs (2 cm toutes les 3 s : 30 cm à
+			// 10 cm/s, ou 4 × 30 cm à 40 cm/s) ; immobile, il repasserait sur
+			// son carré de 30 cm déjà propre.
+			In.Feet = PanTest::At(L, double(F) * 0.016 * 0.020 / 3.0, 0.0);
+			Out.clear();
+			Head.Tick(In, Spec, Params, 16, Out);
+			for (const auto& H : Out)
+			{
+				CleanStroke S;
+				S.Id.Player = 1;
+				S.Id.Seq = ++Seq;
+				S.Tool = ToolId::Toothbrush;
+				S.From = H.From;
+				S.To = H.To;
+				S.Up = H.Up;
+				S.WidthMm = H.WidthMm;
+				S.DurationMs = H.DurationMs;
+				S.TimeMs = NowMs + int64_t(H.EndOffsetMs);
+				const CleanResult Res = M.ApplyStroke(S, Lim);
+				CHECK(Res.IsAccepted());
+				Cm2 += Res.CleanedCm2;
+				R.DustG += Res.DustG;
+			}
+			NowMs += 16;
+		}
+		R.M2 = double(Cm2) / 1e4;
+		R.Partial = M.PartialTexelCount();
+		return R;
+	}
+
+	void TestChain()
+	{
+		const ChainResult Gdd = RunChain(1, 4, 100, 60);    // d'origine : brosse entière à 10 cm/s
+		const ChainResult Quart = RunChain(4, 1, 400, 60);  // proposé : 4 passages par rang à 40 cm/s
+		const ChainResult Slow = RunChain(4, 1, 100, 60);   // autre lecture : 4 passages à 10 cm/s
+		const ChainResult Mid = RunChain(4, 1, 400, 50);    // arrêt en cours de rang : couche entamée
+		std::printf("brosse 60 s : d'origine %.4f m² (%" PRId64 " g) ; 4 passages à 40 cm/s %.4f m² (%" PRId64 " g) ; 4 passages à 10 cm/s %.4f m² ; arrêt à 50 s : %zu texels entamés\n",
+			Gdd.M2, Gdd.DustG, Quart.M2, Quart.DustG, Slow.M2, Mid.Partial);
+		CHECK(Mid.Partial > 0);
+		// Le débit du GDD est gardé à 10 % près (les retournements et le rang
+		// entamé à la fin ne comptent pas pareil) ; la poussière suit l'aire.
+		CHECK(Quart.M2 > 0.9 * Gdd.M2 && Quart.M2 < 1.1 * Gdd.M2);
+		CHECK(Slow.M2 < 0.3 * Gdd.M2);
+		const double GPerM2Gdd = double(Gdd.DustG) / std::max(1e-9, Gdd.M2);
+		const double GPerM2Quart = double(Quart.DustG) / std::max(1e-9, Quart.M2);
+		CHECK(GPerM2Quart > 0.85 * GPerM2Gdd && GPerM2Quart < 1.2 * GPerM2Gdd);
+	}
+}
+
+int main()
+{
+	TestDirection();
+	TestPrediction();
+	TestWindow();
+	TestDust();
+	TestContact();
+	TestChain();
+	if (GFailures)
+	{
+		std::printf("%d échec(s)\n", GFailures);
+		return 1;
+	}
+	std::printf("ressenti du nettoyage : tout est bon\n");
+	return 0;
+}

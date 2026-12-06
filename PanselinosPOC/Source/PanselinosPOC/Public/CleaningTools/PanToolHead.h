@@ -41,6 +41,12 @@ namespace Pan::CleaningTools
 		LengthMm MaxReachMm = 2000;      // distance maximale pieds -> centre du rang
 		LengthMm AimDistanceMm = 800;    // point visé par défaut quand la colle n'en donne pas
 		uint32_t MaxStrokeMs = 100;      // durée maximale d'un passage (latence : effet au sol < 0,2 s)
+		/** Passages répétés (décision du 6 décembre 2026) : nombre d'allers ou de
+		 *  retours sur le même rang avant de passer au suivant, pour un outil qui
+		 *  ne retire qu'une partie de la couche par passage (brosse à dents : 4,
+		 *  si E0-1 a QuartersPerPass = 1). La colle le règle d'après Data/Balance/ ;
+		 *  1 = comportement d'origine. */
+		uint32_t PassesPerRow = 1;
 	};
 
 	/** Réglages par défaut de chaque outil de l'ère 0 (Proposition). */
@@ -87,6 +93,7 @@ namespace Pan::CleaningTools
 		/** Position de la tête (pour l'animation de la colle). */
 		Vec3d HeadPosition() const;
 		uint32_t RowIndex() const { return Row; }
+		uint32_t RowPassIndex() const { return RowPass; }
 		uint32_t NumReanchors() const { return Reanchors; }
 
 	private:
@@ -103,6 +110,7 @@ namespace Pan::CleaningTools
 		Vec3d Right;               // direction des rangs (unitaire)
 		Vec3d Up;                  // normale du plan du motif
 		uint32_t Row = 0;
+		uint32_t RowPass = 0;      // passage en cours sur le même rang (0 .. PassesPerRow - 1)
 		double RowOffsetM = 0.0;   // décalage du centre du rang courant depuis l'ancre, le long de Fwd
 		LengthMm RowWidthMm = 0;
 		LengthMm RowSpanMm = 0;

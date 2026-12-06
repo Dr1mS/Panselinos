@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <map>
 #include <vector>
 
 namespace Pan::Cleanliness::Detail
@@ -28,6 +29,12 @@ namespace Pan::Cleanliness::Detail
 	constexpr int64_t kSampleStep = kSubUnitsPerTexel / kSamplesPerTexel;  // 32
 	constexpr int64_t SampleOffsetX(int K) { return kSampleStep / 2 + kSampleStep * K; }
 	constexpr int64_t SampleOffsetY(int K) { return kSampleStep / 2 + kSampleStep * ((3 * K) % kSamplesPerTexel); }
+
+	/** Quarts de couche déjà retirés du sous-échantillon K (couche entamée). */
+	constexpr int PartialQuarters(uint16_t Partial, int K) { return int((Partial >> (2 * K)) & 3u); }
+
+	/** Version d'instantané de tuile qui porte une couche entamée. */
+	constexpr uint8_t kTileVersionPartial = 2;
 
 	/** Couverture (0..255) d'un texel selon le nombre de sous-échantillons propres. */
 	uint8_t CoverageOfBits(uint8_t Bits);
@@ -270,6 +277,12 @@ namespace Pan::Cleanliness::Detail
 		std::vector<uint8_t> Samples;
 		std::vector<uint8_t> Packed;
 		uint8_t Uniform = 0;
+		/** Couche entamée (passages répétés, voir CleanlinessConfig::QuartersPerPass) :
+		 *  texel -> 2 bits par sous-échantillon (bits 2K et 2K+1), quarts de couche
+		 *  déjà retirés (1 à 3) d'un sous-échantillon pas encore propre. Absent = 0.
+		 *  Vide pour tous les outils qui retirent la couche d'un coup : les octets,
+		 *  instantanés et empreintes sont alors ceux de la version 1. */
+		std::map<uint32_t, uint16_t> Partial;
 
 		bool IsRaw() const { return !Samples.empty(); }
 		bool IsPacked() const { return Samples.empty() && !Packed.empty(); }
@@ -277,7 +290,8 @@ namespace Pan::Cleanliness::Detail
 	};
 
 	/** Instantané : « PCMT », version, géométrie du masque, tuile, révision,
-	 *  plages (longueur, octet), empreinte FNV-1a des octets bruts. */
+	 *  plages (longueur, octet), [version 2 : couche entamée], empreinte FNV-1a
+	 *  des octets bruts. Version 1 quand la couche entamée est vide. */
 	void EncodeTile(MaskTileId Tile, uint32_t Revision, const TileContent& Content, std::vector<uint8_t>& Out);
 	/** Le contenu décodé est compressé (ou uniforme). */
 	bool DecodeTile(ByteReader& In, MaskTileId& OutTile, uint32_t& OutRevision, TileContent& OutContent);
@@ -293,7 +307,7 @@ namespace Pan::Cleanliness::Detail
 	void Compact(TileContent& Content);
 	/** Octets bruts d'un contenu, quelle que soit sa forme (kTileBytes octets). */
 	void Unpack(const TileContent& Content, std::vector<uint8_t>& Out);
-	/** Vrai si au moins un sous-échantillon est propre. */
+	/** Vrai si au moins un sous-échantillon est propre ou entamé. */
 	bool HasCleanSample(const TileContent& Content);
 	/** Octets occupés en mémoire par le contenu. */
 	size_t ContentBytes(const TileContent& Content);

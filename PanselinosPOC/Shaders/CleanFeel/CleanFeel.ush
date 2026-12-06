@@ -1,0 +1,297 @@
+// Pansélinos - Ressenti du nettoyage : le régolithe « creusé » là où il a été enlevé.
+// (fil « Rendre le nettoyage satisfaisant », 6 décembre 2026, PROPOSITION hors GDD)
+//
+// Lit la fenêtre RGBA8 construite par Pan::CleanFeel::FeelWindow (64 m, 4 cm
+// par texel, autour du joueur) :
+//   R = part du texel enlevée (bord), G = profondeur enlevée (255 = 1 cm),
+//   B = outil (bits 0-2) + 8 si prédit + 16 × quarts par passage, A = sens.
+// Deux fonctions pour deux nœuds Custom du matériau du régolithe :
+//   CleanFeelMask    -> entrée CleanMask du nœud Regolith (assombrissement,
+//                       rugosité, perte de l'opposition), bord irrégulier ;
+//   CleanFeelSurface -> après le nœud Regolith : normale de la paroi et des
+//                       sillons, ombre de la paroi vers le soleil, parallaxe
+//                       de près, rides « pelouse tondue », éclats du fond.
+// Le maillage ne bouge pas : le creux de 1 cm n'existe que dans l'éclairage.
+//
+// Écrit pour compiler AUSSI en C++ (tools/cleanfeel/apercu_cleanfeel.cpp,
+// cale hlsl_cale.h) : l'aperçu hors moteur exécute ce fichier tel quel.
+// D'où : pas de « swizzle » (seulement .x .y .z .w), pas de [unroll] nu,
+// textures lues par CF_LOAD, paramètres de sortie par CF_OUT.
+#ifndef PANSELINOS_CLEANFEEL_USH
+#define PANSELINOS_CLEANFEEL_USH
+
+#ifndef CF_CPP
+#define CF_TEX Texture2D
+#define CF_LOAD(T, X, Y) T.Load(int3(X, Y, 0))
+#define CF_OUT(Type) out Type
+#endif
+
+struct FCleanFeelParams
+{
+	float DepthCm;         // profondeur de la couche entière (décision du 6 décembre : 1 cm)
+	float WindowSizeCm;    // côté de la fenêtre (6 400 cm)
+	float WindowTexels;    // texels par côté (1 600)
+	float EdgeWidth;       // demi-largeur du passage sale -> propre, en part de texel (raideur de la paroi)
+	float EdgeNoise;       // irrégularité du bord (0 = bord lisse de la fenêtre)
+	float StripeAmpCm;     // amplitude des sillons laissés par les poils
+	float RippleContrast;  // rides « pelouse tondue » : écart de clarté entre deux rangs de sens opposés
+	float GlintAmount;     // éclats (verres d'impact) du fond révélé
+	float ShadowKeep;      // part du soleil gardée dans l'ombre de la paroi (0 : ombre noire du vide)
+	float ReliefFadeCm;    // au-delà, plus de relief (seulement l'assombrissement)
+	float ParallaxFadeCm;  // en deçà, parallaxe (le fond se décale avec le regard)
+};
+
+FCleanFeelParams CleanFeelDefaultParams()
+{
+	FCleanFeelParams P;
+	P.DepthCm = 1.0;
+	P.WindowSizeCm = 6400.0;
+	P.WindowTexels = 1600.0;
+	P.EdgeWidth = 0.07;
+	P.EdgeNoise = 0.45;
+	P.StripeAmpCm = 0.035;
+	P.RippleContrast = 0.06;
+	P.GlintAmount = 1.0;
+	P.ShadowKeep = 0.0;
+	P.ReliefFadeCm = 2500.0;
+	P.ParallaxFadeCm = 1000.0;
+	return P;
+}
+
+static const float CleanFeelPi = 3.14159265;
+
+// ---------------------------------------------------------------------------
+// Bruit fixé au monde. Pos = position (cm) depuis l'origine CleanFeelOrigin,
+// posée par la colle sur un réseau de 2 048 m : le bruit est périodique de
+// 256 cellules (2,5 cm -> 6,4 m ; 1 cm -> 2,56 m), qui divisent 2 048 m, donc
+// un changement d'origine ne déforme pas les bords déjà creusés.
+// ---------------------------------------------------------------------------
+
+float CleanFeelWrap(float X)
+{
+	return X - 256.0 * floor(X / 256.0);
+}
+
+float CleanFeelHash(float X, float Y, float Z)
+{
+	// Hachage sans entiers 32 bits (identique en HLSL et en C++), cellules entières < 256.
+	float A = frac(CleanFeelWrap(X) * 0.1031);
+	float B = frac(CleanFeelWrap(Y) * 0.1030);
+	float C = frac(CleanFeelWrap(Z) * 0.0973);
+	const float D = A * (B + 33.33) + B * (C + 33.33) + C * (A + 33.33);
+	A += D; B += D; C += D;
+	return frac((A + B) * C);
+}
+
+float CleanFeelValueNoise(float3 Q)
+{
+	const float X0 = floor(Q.x), Y0 = floor(Q.y), Z0 = floor(Q.z);
+	float Fx = Q.x - X0, Fy = Q.y - Y0, Fz = Q.z - Z0;
+	Fx = Fx * Fx * (3.0 - 2.0 * Fx);
+	Fy = Fy * Fy * (3.0 - 2.0 * Fy);
+	Fz = Fz * Fz * (3.0 - 2.0 * Fz);
+	const float A = lerp(CleanFeelHash(X0, Y0, Z0), CleanFeelHash(X0 + 1.0, Y0, Z0), Fx);
+	const float B = lerp(CleanFeelHash(X0, Y0 + 1.0, Z0), CleanFeelHash(X0 + 1.0, Y0 + 1.0, Z0), Fx);
+	const float C = lerp(CleanFeelHash(X0, Y0, Z0 + 1.0), CleanFeelHash(X0 + 1.0, Y0, Z0 + 1.0), Fx);
+	const float D = lerp(CleanFeelHash(X0, Y0 + 1.0, Z0 + 1.0), CleanFeelHash(X0 + 1.0, Y0 + 1.0, Z0 + 1.0), Fx);
+	return lerp(lerp(A, B, Fy), lerp(C, D, Fy), Fz);
+}
+
+/** Irrégularité du bord : 0..1, grains de 2,5 cm et 1 cm. */
+float CleanFeelEdgeNoise(float3 PosCm)
+{
+	return 0.65 * CleanFeelValueNoise(PosCm / 2.5) + 0.35 * CleanFeelValueNoise(PosCm);
+}
+
+// ---------------------------------------------------------------------------
+// Lecture de la fenêtre : R et G interpolés, B et A au plus proche (codes).
+// ---------------------------------------------------------------------------
+
+float4 CleanFeelFetch(CF_TEX Tex, float2 UV, FCleanFeelParams P)
+{
+	const float N = P.WindowTexels;
+	const float X = UV.x * N - 0.5, Y = UV.y * N - 0.5;
+	const float X0 = floor(X), Y0 = floor(Y);
+	const float Fx = X - X0, Fy = Y - Y0;
+	const int IX0 = (int)clamp(X0, 0.0, N - 1.0), IX1 = (int)clamp(X0 + 1.0, 0.0, N - 1.0);
+	const int IY0 = (int)clamp(Y0, 0.0, N - 1.0), IY1 = (int)clamp(Y0 + 1.0, 0.0, N - 1.0);
+	const float4 A = CF_LOAD(Tex, IX0, IY0);
+	const float4 B = CF_LOAD(Tex, IX1, IY0);
+	const float4 C = CF_LOAD(Tex, IX0, IY1);
+	const float4 D = CF_LOAD(Tex, IX1, IY1);
+	const float R = lerp(lerp(A.x, B.x, Fx), lerp(C.x, D.x, Fx), Fy);
+	const float G = lerp(lerp(A.y, B.y, Fx), lerp(C.y, D.y, Fx), Fy);
+	const float4 Near = Fy < 0.5 ? (Fx < 0.5 ? A : B) : (Fx < 0.5 ? C : D);
+	return float4(R, G, Near.z, Near.w);
+}
+
+/** Part « creusée » du point, bord irrégulier : 0 = sol intact, 1 = enlevé. */
+float CleanFeelEdge(float R, float Noise, FCleanFeelParams P)
+{
+	const float T = 0.5 + P.EdgeNoise * (Noise - 0.5);
+	return smoothstep(T - P.EdgeWidth, T + P.EdgeWidth, R);
+}
+
+/** Hauteur (cm, négative sous la surface) au point UV / PosCm. */
+float CleanFeelHeight(CF_TEX Tex, float2 UV, float3 PosCm, FCleanFeelParams P)
+{
+	const float4 W = CleanFeelFetch(Tex, UV, P);
+	if (W.x <= 0.0) return 0.0;
+	return -P.DepthCm * W.y * CleanFeelEdge(W.x, CleanFeelEdgeNoise(PosCm), P);
+}
+
+bool CleanFeelInside(float2 UV)
+{
+	return UV.x > 0.0 && UV.y > 0.0 && UV.x < 1.0 && UV.y < 1.0;
+}
+
+// ---------------------------------------------------------------------------
+// Nœud 1 : masque pour le nœud Regolith (remplace la lecture directe de la
+// fenêtre proche d'E0-2 ; au-delà de la fenêtre proche, la colle garde la
+// fenêtre lointaine).
+// ---------------------------------------------------------------------------
+
+float CleanFeelMask(CF_TEX Tex, float2 UV, float3 PosCm, FCleanFeelParams P)
+{
+	if (!CleanFeelInside(UV)) return 0.0;
+	const float4 W = CleanFeelFetch(Tex, UV, P);
+	if (W.x <= 0.0) return 0.0;
+	return CleanFeelEdge(W.x, CleanFeelEdgeNoise(PosCm), P);
+}
+
+// ---------------------------------------------------------------------------
+// Nœud 2 : relief, ombre, sillons, éclats.
+//   East, North : axes de la fenêtre (monde, unitaires) ; Up = East × North.
+//   CameraVec : du point vers la caméra (unitaire). SunDir : vers le soleil.
+//   PixelDistCm : distance caméra -> point.
+//   BaseColor, Normal : sorties du nœud Regolith (normale en repère monde).
+// ---------------------------------------------------------------------------
+
+/** Pas des sillons (cm) et part de leur amplitude, par outil (Proposition). */
+void CleanFeelToolStripes(float Tool, CF_OUT(float) PitchCm, CF_OUT(float) AmpScale)
+{
+	PitchCm = 0.2; AmpScale = 1.0;                         // brosse à dents : poils serrés
+	if (Tool > 1.5) { PitchCm = 0.4; AmpScale = 1.0; }    // balayette
+	if (Tool > 2.5) { PitchCm = 0.5; AmpScale = 0.8; }    // balai-brosse
+	if (Tool > 3.5) { PitchCm = 1.0; AmpScale = 0.3; }    // aspirateur : lèvres de la buse, presque lisse
+}
+
+void CleanFeelSurface(CF_TEX Tex, float2 UV, float3 PosCm, float3 East, float3 North,
+	float3 CameraVec, float3 SunDir, float PixelDistCm, float3 BaseColor, float3 Normal, FCleanFeelParams P,
+	CF_OUT(float3) OutBaseColor, CF_OUT(float3) OutNormal)
+{
+	OutBaseColor = BaseColor;
+	OutNormal = Normal;
+	const float Fade = 1.0 - smoothstep(0.6 * P.ReliefFadeCm, P.ReliefFadeCm, PixelDistCm);
+	if (Fade <= 0.0 || !CleanFeelInside(UV)) return;
+	// Rien d'enlevé à moins d'un texel : on sort tout de suite (presque tout le sol).
+	const float4 W0 = CleanFeelFetch(Tex, UV, P);
+	const float Texel = 1.0 / P.WindowTexels;
+	if (W0.x <= 0.0 && W0.y <= 0.0)
+	{
+		const float4 Wn = CleanFeelFetch(Tex, float2(UV.x + Texel, UV.y), P);
+		const float4 Ws = CleanFeelFetch(Tex, float2(UV.x - Texel, UV.y), P);
+		const float4 We = CleanFeelFetch(Tex, float2(UV.x, UV.y + Texel), P);
+		const float4 Wo = CleanFeelFetch(Tex, float2(UV.x, UV.y - Texel), P);
+		if (Wn.y + Ws.y + We.y + Wo.y <= 0.0) return;
+	}
+
+	const float3 Up = normalize(cross(East, North));
+	const float Vt0 = dot(CameraVec, East), Vt1 = dot(CameraVec, North);
+	const float Vz = max(dot(CameraVec, Up), 0.2);
+
+	// Parallaxe : on cherche le point du fond que le regard touche vraiment.
+	float2 UVp = UV;
+	float3 Pos = PosCm;
+	const float ParFade = Fade * (1.0 - smoothstep(0.6 * P.ParallaxFadeCm, P.ParallaxFadeCm, PixelDistCm));
+	if (ParFade > 0.0)
+	{
+		for (int K = 0; K < 3; ++K)
+		{
+			const float H = CleanFeelHeight(Tex, UVp, Pos, P);
+			const float OffE = Vt0 / Vz * H * ParFade, OffN = Vt1 / Vz * H * ParFade;
+			UVp = float2(UV.x + OffE / P.WindowSizeCm, UV.y + OffN / P.WindowSizeCm);
+			Pos = PosCm + East * OffE + North * OffN;
+		}
+	}
+
+	// Normale de la paroi : différences centrées à un demi-texel (2 cm).
+	const float DCm = 0.5 * P.WindowSizeCm * Texel;
+	const float Du = 0.5 * Texel;
+	const float H0 = CleanFeelHeight(Tex, UVp, Pos, P);
+	const float He = CleanFeelHeight(Tex, float2(UVp.x + Du, UVp.y), Pos + East * DCm, P);
+	const float Hw = CleanFeelHeight(Tex, float2(UVp.x - Du, UVp.y), Pos - East * DCm, P);
+	const float Hn = CleanFeelHeight(Tex, float2(UVp.x, UVp.y + Du), Pos + North * DCm, P);
+	const float Hs = CleanFeelHeight(Tex, float2(UVp.x, UVp.y - Du), Pos - North * DCm, P);
+	float GradE = (He - Hw) / (2.0 * DCm);
+	float GradN = (Hn - Hs) / (2.0 * DCm);
+
+	// Fond : part creusée au point (après parallaxe).
+	const float4 W = CleanFeelFetch(Tex, UVp, P);
+	const float Floor = W.x > 0.0 ? CleanFeelEdge(W.x, CleanFeelEdgeNoise(Pos), P) * saturate(W.y * 4.0) : 0.0;
+
+	// Sillons des poils, le long du dernier passage, et rides « pelouse tondue ».
+	const float Tool = floor(W.z * 255.0 + 0.5) - 8.0 * floor((W.z * 255.0 + 0.5) / 8.0);
+	float Ripple = 0.0;
+	if (Floor > 0.0 && Tool > 0.5)
+	{
+		float PitchCm, AmpScale;
+		CleanFeelToolStripes(Tool, PitchCm, AmpScale);
+		const float Angle = W.w * (2.0 * CleanFeelPi * 255.0 / 256.0);
+		const float3 Dir = East * cos(Angle) + North * sin(Angle);
+		const float3 Perp = cross(Up, Dir);
+		const float S = dot(PosCm, Perp) / PitchCm;
+		const float StripeFade = 1.0 - smoothstep(PitchCm * 800.0, PitchCm * 2000.0, PixelDistCm);
+		const float Amp = P.StripeAmpCm * AmpScale * StripeFade * Floor;
+		// Profil un peu dissymétrique (les poils poussent le grain d'un côté).
+		const float Slope = Amp * (2.0 * CleanFeelPi * cos(2.0 * CleanFeelPi * S) + 0.35 * 4.0 * CleanFeelPi * cos(4.0 * CleanFeelPi * S + 1.0)) / PitchCm;
+		GradE += Slope * dot(Perp, East);
+		GradN += Slope * dot(Perp, North);
+		// Deux rangs de sens opposés ne renvoient pas la lumière pareil.
+		const float VLen = sqrt(Vt0 * Vt0 + Vt1 * Vt1) + 1e-4;
+		Ripple = P.RippleContrast * Floor * (dot(Dir, East) * Vt0 + dot(Dir, North) * Vt1) / VLen;
+	}
+
+	const float3 Tilt = East * GradE + North * GradN;
+	const float3 N = normalize(Normal - Tilt * Fade);
+	OutNormal = N;
+
+	// Ombre de la paroi : on remonte vers le soleil ; la paroi ombre le fond
+	// sur DepthCm / tan(élévation) (5 cm à 11°).
+	float Lit = 1.0;
+	const float Sz = dot(SunDir, Up);
+	const float St0 = dot(SunDir, East), St1 = dot(SunDir, North);
+	const float StLen = sqrt(St0 * St0 + St1 * St1);
+	if (Sz > 0.01 && StLen > 1e-3 && H0 < -0.01)
+	{
+		const float TanE = Sz / StLen;
+		const float Reach = min(-H0 / TanE, 16.0);
+		for (int K = 1; K <= 6; ++K)
+		{
+			const float Dist = Reach * float(K) / 6.0;
+			const float OE = St0 / StLen * Dist, ON = St1 / StLen * Dist;
+			const float Hk = CleanFeelHeight(Tex, float2(UVp.x + OE / P.WindowSizeCm, UVp.y + ON / P.WindowSizeCm), Pos + East * OE + North * ON, P);
+			// Rayon vers le soleil à Dist : H0 + Dist × tan(élévation).
+			Lit = min(Lit, saturate((H0 + Dist * TanE - Hk) / 0.08 + 0.5));
+		}
+	}
+	const float Shadow = (1.0 - Lit) * Fade;
+
+	// Éclats du fond (verres d'impact, Proposition) : facettes de 5 mm.
+	float Glint = 0.0;
+	if (Floor > 0.0 && P.GlintAmount > 0.0 && Lit > 0.5)
+	{
+		const float Hc = CleanFeelHash(floor(Pos.x / 0.5), floor(Pos.y / 0.5), floor(Pos.z / 0.5));
+		if (Hc > 0.97)
+		{
+			const float Ha = CleanFeelHash(floor(Pos.x / 0.5) + 17.0, floor(Pos.y / 0.5) + 31.0, floor(Pos.z / 0.5) + 7.0);
+			const float3 Facet = normalize(N + (East * (Ha - 0.5) + North * (Hc * 30.0 - 29.5)) * 0.6);
+			const float3 Refl = Facet * (2.0 * dot(Facet, SunDir)) - SunDir;
+			Glint = P.GlintAmount * Floor * Fade * 6.0 * pow(saturate(dot(Refl, CameraVec)), 24.0);
+		}
+	}
+
+	OutBaseColor = BaseColor * (1.0 + Ripple) * lerp(1.0, P.ShadowKeep, Shadow) + BaseColor * Glint;
+}
+
+#endif // PANSELINOS_CLEANFEEL_USH

@@ -131,6 +131,27 @@ namespace Pan::CleaningTools
 		const double WidthM = static_cast<double>(Spec.WidthMm) * 1e-3;
 		const double SpanM = static_cast<double>(Span) * 1e-3;
 
+		// Passages répétés : le même rang, dans l'autre sens, tant qu'il en reste
+		// et que le joueur vise toujours le même endroit.
+		if (bHasPattern && RowPass + 1 < Params.PassesPerRow && RowSpanMm == Span)
+		{
+			const Vec3d Current = Add(Anchor, Scale(Fwd, RowOffsetM));
+			const Vec3d ToAimNow = Flatten(Sub(Aim, Current), UpNow);
+			const double AimTolNow = SpanM > 2.0 * WidthM ? SpanM : 2.0 * WidthM;
+			if (Dot(FwdNow, Fwd) >= kCosReanchorAngle && Dot(ToAimNow, ToAimNow) <= AimTolNow * AimTolNow && Spec.WidthMm == RowWidthMm)
+			{
+				++RowPass;
+				RowDir = -RowDir;
+				RowLenUm = int64_t(Span) * 1000;
+				ProgressUm = 0;
+				ChunkStartUm = 0;
+				ChunkMs = 0;
+				bHasRow = true;
+				return;
+			}
+		}
+		RowPass = 0;
+
 		bool bContinue = false;
 		double NextOffsetM = 0.0;
 		if (bHasPattern)
