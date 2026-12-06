@@ -111,6 +111,17 @@ void UPanCaptureSubsystem::BuildViewpoints()
 		Viewpoints.Add(V);
 	};
 
+	// -PanCaptureDepot (lot E0-3) : pylône du dépôt vu de près, à 1 km et à 3 km, depuis le nord (carte VS_Ere0).
+	if (FParse::Param(FCommandLine::Get(), TEXT("PanCaptureDepot")))
+	{
+		const double DepotLat = Apollo11Lat;      // 0,67416
+		const double DepotLon = 23.478087;        // 150 m à l'est de l'étage de descente
+		Add(TEXT("20_depot_15m"), 0.674655, DepotLon, 1.8, true, DepotLat, DepotLon, 8.0, false, 90.f);
+		Add(TEXT("21_depot_1km"), 0.707138, DepotLon, 1.8, true, DepotLat, DepotLon, 50.0, false, 60.f);
+		Add(TEXT("22_depot_3km"), 0.773094, DepotLon, 1.8, true, DepotLat, DepotLon, 60.0, false, 60.f);
+		return;
+	}
+
 	// -PanCaptureSky : vues du ciel seules. Vue d'Apollo 11, la Terre est à ~66° de hauteur à
 	// l'ouest (azimut 268°) : cible à 0,01° de longitude (≈ 303 m) et 680 m au-dessus du sol.
 	if (FParse::Param(FCommandLine::Get(), TEXT("PanCaptureSky")))

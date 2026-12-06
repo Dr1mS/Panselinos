@@ -220,8 +220,7 @@ void APanCleaningNet::TickCoop()
 			Cores.Economy = Era0->GetEconomy();
 			for (TActorIterator<APanDepotActor> It(World); It; ++It)
 			{
-				// Le cœur du dépôt n'est constant que par son accesseur (proposé à E0-3 : un accesseur non constant).
-				if (It->GetCore()) { Cores.Depots.push_back(const_cast<Pan::Depot::Depot*>(It->GetCore())); }
+				if (Pan::Depot::Depot* Core = It->GetMutableCore()) { Cores.Depots.push_back(Core); }
 			}
 			Cores.Events = &Era0->GetBus();
 			Coop->Host = MakeUnique<Pan::Coop::HostSession>(Cores);
