@@ -283,6 +283,14 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 	case EPhase::Walk:
 		if (Me)
 		{
+			// Nettoyage en marchant : bilan toutes les 10 s (correctif de résidence E0-1 : au-delà de 160 m
+			// du départ, les tuiles doivent se charger pour que les passages comptent encore).
+			if (PC->bBenchClean && FMath::Fmod(PhaseTime, 10.0) < DeltaTime && PhaseTime > 1.0)
+			{
+				const APanCleaningNet* WalkNet = APanCleaningNet::Get(World);
+				UE_LOG(LogPanNet, Display, TEXT("Marche : %.0f m du départ, nettoyé %.3f m²"),
+					(Me->GetActorLocation() - WalkStart).Length() / 100.0, WalkNet ? WalkNet->GetTotalCleanedCm2() / 10000.0 : -1.0);
+			}
 			Me->BenchSpeedOverride = SpeedMs * 100.0;
 			FPanInput Input;
 			Input.Move.Y = 1.0;
