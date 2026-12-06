@@ -75,6 +75,8 @@ class TestCarte(unittest.TestCase):
         self.assertEqual(c.proprietaire(M + "/Public/Depot/PanDepot.h"), "E0-3")
         self.assertEqual(c.proprietaire("PanselinosPOC/Data/Balance/ere0.json"), "E0-5")
         self.assertEqual(c.proprietaire("tools/CMakeLists.txt"), "E0-11")
+        self.assertEqual(c.proprietaire(M + "/Private/Coop/PanCoop.cpp"), "E0-10")
+        self.assertEqual(c.proprietaire("tools/coop/CMakeLists.txt"), "E0-10")
         self.assertEqual(c.proprietaire(".github/workflows/ci.yml"), "E0-11")
         self.assertEqual(c.proprietaire("tools/ui_integrate.py"), "E0-7")
         self.assertEqual(c.proprietaire("tools/ui_integrate.pyc"), cp.POC)  # un fichier n'est pas un préfixe
@@ -92,6 +94,7 @@ class TestCarte(unittest.TestCase):
         self.assertEqual(c.lot_de_branche("lot/e0-99-x"), None)
         self.assertEqual(c.lot_de_branche("claude/project-thread-krksq5"), "E0-0")
         self.assertEqual(c.lot_de_branche("claude/project-thread-2fdd6o"), "E0-3")
+        self.assertEqual(c.lot_de_branche("claude/project-thread-gu3nd2"), "E0-10")
         self.assertEqual(c.lot_de_branche("main"), cp.POC)
         self.assertEqual(c.lot_de_branche("integ/e0-vague1"), cp.POC)
         self.assertEqual(c.lot_de_branche("lot/regolithe"), None)
