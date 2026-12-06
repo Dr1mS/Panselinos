@@ -28,9 +28,9 @@ Tant que ce n'est pas fait, tout reste comme avant (couche entière en un passag
 | Où (POC) | Appel |
 |---|---|
 | Après création de l'autorité (`APanCleaningNet::BeginPlay`) | `Sub->SetMask(State.Get()); Sub->SetQuartersPerPass(ToolId::Toothbrush, 1); Sub->SetLocalPlayer(MonId);` |
-| Juste avant d'envoyer un passage du joueur local à l'hôte (`APanPlayerController`, avant `ServerCleanStroke` / canal coop E0-10) | `Sub->OnLocalStroke(Stroke);` |
-| Quand un passage est appliqué sur cette machine (rejeu client, ou hôte), avec son résultat | `Sub->OnStrokeConfirmed(Stroke, Result);` |
-| Quand l'hôte refuse un passage du joueur local | `Sub->OnStrokeRejected(Stroke.Id);` |
+| Juste avant d'envoyer un passage du joueur local (client coop E0-10 ; sur l'hôte, avant `HostSession::SubmitLocalStroke`) | `Sub->OnLocalStroke(Stroke);` |
+| `IClientListener::OnStrokeReplayed(Repl, Local)` (passage rejoué, le sien ou celui d'un autre) ; sur l'hôte, après chaque passage appliqué | `Sub->OnStrokeConfirmed(Repl.Stroke, Local);` |
+| `IClientListener::OnStrokeResult(Result, …)` avec `!Result.IsAccepted()` | `Sub->OnStrokeRejected(Result.Stroke);` |
 | Chaque trame, depuis le composant d'outil | `Sub->SetPlayerState(Outil, bActionTenue, ReserveG, CapaciteG, TotalNettoyeCm2);` |
 
 Le son (E0-9) lit `GetContactFeel()` : `Grit` et `Smooth` = volumes des deux couches de frottement, `ReserveTicks` tics à jouer, `bSquareMeter` bip, `Rumble` vibration.
