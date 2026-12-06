@@ -1,5 +1,6 @@
 #include "PanNetBenchSubsystem.h"
 #include "Contracts/PanContracts.h"
+#include "Depot/PanDepotActor.h"
 #include "Slice/PanEra0Subsystem.h"
 #include "Economy/PanEconomyAuthority.h"
 #include "CleaningTools/PanCleaningToolComponent.h"
@@ -272,6 +273,13 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 			if (PhaseTime > 2.0 && PhaseTime - DeltaTime <= 2.0) { PC->TeleportOnFoot(SiteLat, SiteLon + LonOffsetDeg(147.0, SiteLat)); }
 			if (PhaseTime > 9.0 && PhaseTime - DeltaTime <= 9.0 && Me && Me->GetTools())
 			{
+				Me->SetBenchPitch(5.f);
+				for (TActorIterator<APanDepotActor> It(World); It; ++It)
+				{
+					const FVector Up = -Me->GetGravityDirection();
+					const FVector D = It->GetActorLocation() - Me->GetActorLocation();
+					UE_LOG(LogPanNet, Display, TEXT("Dépôt à %.1f m (dont %.1f m à la verticale)"), D.Length() / 100.0, FVector::DotProduct(D, Up) / 100.0);
+				}
 				const bool bOk = Me->GetTools()->Interact();
 				UE_LOG(LogPanNet, Display, TEXT("Interagir au dépôt : %s"), bOk ? TEXT("accepté") : TEXT("hors de portée"));
 			}

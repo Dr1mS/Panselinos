@@ -147,12 +147,20 @@ void UPanEra0Subsystem::OnWorldBeginPlay(UWorld& InWorld)
 		}
 	}
 
-	if (bAuthority)
-	{
-		Publish(uint16(Pan::Contracts::GameEventType::SessionStarted), Pan::Contracts::kNoPlayer, 0, 42);
-	}
 	UE_LOG(LogPanSlice, Display, TEXT("Ère 0 : bus prêt (%s), économie %s, hôte des outils %s."),
 		bAuthority ? TEXT("hôte") : TEXT("client"), Economy ? TEXT("oui") : TEXT("non"), Tools ? TEXT("oui") : TEXT("non"));
+}
+
+void UPanEra0Subsystem::StartSessionOnce()
+{
+	// Publié quand le joueur local est branché (récit, son, visière abonnés) : sinon l'accueil de
+	// P.É.N.É.L.O.P.E. et le premier objectif partiraient dans le vide.
+	if (bSessionStarted || !Tools)
+	{
+		return;
+	}
+	bSessionStarted = true;
+	Publish(uint16(Pan::Contracts::GameEventType::SessionStarted), Pan::Contracts::kNoPlayer, 0, 42);
 }
 
 void UPanEra0Subsystem::Deinitialize()

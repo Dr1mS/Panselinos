@@ -55,7 +55,10 @@ void APanPlayerController::TickSlice()
 		Pan::Contracts::GameEventBus& Bus = Era0->GetBus();
 		Narrative->InitNarrative(LocalId, HasAuthority(), &Bus);
 		Bus.Subscribe(Narrative->GetEventSink());
-		Narrative->SetAnchor(TEXT("chantier"), GetPawn()->GetActorLocation());
+		// Chantier : le point de départ des joueurs, au sol (hauteur Cesium mesurée par le banc réseau).
+		Narrative->SetAnchor(TEXT("chantier"), Georeference
+			? FPanMoon::LlhToUnreal(Georeference, FPanMoon::StartLat, FPanMoon::StartLon, 593.6)
+			: GetPawn()->GetActorLocation());
 		for (TActorIterator<APanDepotActor> It(GetWorld()); It; ++It)
 		{
 			Narrative->SetAnchor(TEXT("depot"), It->GetActorLocation());
@@ -68,6 +71,10 @@ void APanPlayerController::TickSlice()
 			if (Narrative->GetDirector()) { Narrative->GetDirector()->SetSites(Sites); }
 			It->SetEventSink(&Bus);
 			break;
+		}
+		if (HasAuthority())
+		{
+			Era0->StartSessionOnce();
 		}
 	}
 	if (!bVisorWired)

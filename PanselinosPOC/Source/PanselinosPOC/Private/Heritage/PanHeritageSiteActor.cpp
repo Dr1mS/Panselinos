@@ -49,24 +49,8 @@ void APanHeritageSiteActor::BeginPlay()
 		return;
 	}
 
-	for (const Pan::Heritage::ObjectInfo& Object : Catalog->Objects())
-	{
-		FVector Base, East, North, Up;
-		if (!PlaceOnGround(Object.LatDeg, Object.LonDeg, Base, East, North, Up))
-		{
-			UE_LOG(LogPanHeritage, Warning, TEXT("Sol introuvable sous %s : objet posé sur la sphère de référence."),
-				UTF8_TO_TCHAR(Object.Base.Key.c_str()));
-		}
-		PlacedLocations.Add(FName(UTF8_TO_TCHAR(Object.Base.Key.c_str())), Base);
-		if (bSpawnPlaceholders)
-		{
-			SpawnObjectPlaceholders(Object, Base, East, North, Up);
-		}
-	}
-	if (bSpawnPerimeterBeacons)
-	{
-		SpawnPerimeter();
-	}
+	// Intégration POC : au BeginPlay, les tuiles fines ne sont pas encore chargées sous le site. La pose
+	// attend le sol (Tick, PlaceObjectsWhenGroundReady), 20 s au plus.
 	UE_LOG(LogPanHeritage, Log, TEXT("Base Tranquillité : %d objets, %d zones, empreinte %016llx."),
 		int32(Catalog->Objects().size()), int32(Catalog->Zones().size()), (unsigned long long)Catalog->ContentHash());
 }
@@ -244,9 +228,44 @@ void APanHeritageSiteActor::ApplyToGroundParams(PanGround::PanGroundParams& InOu
 	}
 }
 
+void APanHeritageSiteActor::PlaceObjectsWhenGroundReady(float DeltaSeconds)
+{
+	if (bObjectsPlaced || !Catalog || !Catalog->IsValid() || !Georeference || Catalog->Objects().empty())
+	{
+		return;
+	}
+	PlaceWaitS += DeltaSeconds;
+	const Pan::Heritage::ObjectInfo& First = Catalog->Objects().front();
+	FVector B, E, N, U;
+	if (!PlaceOnGround(First.LatDeg, First.LonDeg, B, E, N, U) && PlaceWaitS < 20.0f)
+	{
+		return;
+	}
+	bObjectsPlaced = true;
+	for (const Pan::Heritage::ObjectInfo& Object : Catalog->Objects())
+	{
+		FVector Base, East, North, Up;
+		if (!PlaceOnGround(Object.LatDeg, Object.LonDeg, Base, East, North, Up))
+		{
+			UE_LOG(LogPanHeritage, Warning, TEXT("Sol introuvable sous %s : objet posé sur la sphère de référence."),
+				UTF8_TO_TCHAR(Object.Base.Key.c_str()));
+		}
+		PlacedLocations.Add(FName(UTF8_TO_TCHAR(Object.Base.Key.c_str())), Base);
+		if (bSpawnPlaceholders)
+		{
+			SpawnObjectPlaceholders(Object, Base, East, North, Up);
+		}
+	}
+	if (bSpawnPerimeterBeacons)
+	{
+		SpawnPerimeter();
+	}
+}
+
 void APanHeritageSiteActor::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	PlaceObjectsWhenGroundReady(DeltaSeconds);
 	ElapsedMs += double(DeltaSeconds) * 1000.0;
 	if (!Proximity || !Georeference) return;
 	const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;

@@ -92,6 +92,11 @@ public:
 
 	virtual void Tick(float DeltaSeconds) override;
 
+	/** Intégration POC : pose différée des objets, une fois le sol fin chargé sous le site. */
+	void PlaceObjectsWhenGroundReady(float DeltaSeconds);
+	bool bObjectsPlaced = false;
+	float PlaceWaitS = 0.f;
+
 protected:
 	virtual void BeginPlay() override;
 

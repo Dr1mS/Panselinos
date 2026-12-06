@@ -116,7 +116,12 @@ void APanDepotActor::UpdateBeamWidth()
 	const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
 	if (!PC || !PC->PlayerCameraManager) return;
 	const FVector Cam = PC->PlayerCameraManager->GetCameraLocation();
-	const double DistanceM = FVector::Dist(Cam, GetActorLocation() + GetActorUpVector() * (0.5 * Pan::Depot::kPylonHeightM * 100.0)) / 100.0;
+	// Intégration POC : distance au point le plus proche de l'axe du faisceau (et non à son milieu, à
+	// des centaines de mètres de haut) : au pied du pylône, le faisceau restait large de plusieurs mètres
+	// et la caméra se retrouvait dedans.
+	const FVector Bottom = GetActorLocation();
+	const FVector Top = Bottom + GetActorUpVector() * (Pan::Depot::kPylonHeightM * 100.0);
+	const double DistanceM = FVector::Dist(Cam, FMath::ClosestPointOnSegment(Cam, Bottom, Top)) / 100.0;
 	double ScreenWidth = 2560.0;
 	if (GEngine && GEngine->GameViewport)
 	{

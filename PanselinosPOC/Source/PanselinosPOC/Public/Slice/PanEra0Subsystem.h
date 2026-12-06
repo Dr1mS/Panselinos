@@ -41,6 +41,8 @@ public:
 	int64 NowMs() const;
 	/** Publie un événement daté maintenant (Player 0 = équipe). */
 	void Publish(uint16 Type, uint32 Player, int64 Value = 0, uint64 Ref = 0);
+	/** Hôte / solo : publie session_debut une fois, quand le joueur local est branché. */
+	void StartSessionOnce();
 
 private:
 	struct FSink;
@@ -49,4 +51,5 @@ private:
 	TSharedPtr<Pan::CleaningTools::ToolHost> Tools;
 	TSharedPtr<FSink> PurchaseSink;
 	bool bTelemetry = false;
+	bool bSessionStarted = false;
 };
