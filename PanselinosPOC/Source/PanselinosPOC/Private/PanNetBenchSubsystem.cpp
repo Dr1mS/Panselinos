@@ -177,6 +177,10 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 			Lon = SiteLon + LonOffsetDeg(100.0, SiteLat);
 			Lat = SiteLat + FMath::RadiansToDegrees(3.0 * RoleIndex / Pan::Contracts::kMoonRadiusM);
 		}
+		// -PanNetNordM=m : départ décalé de m mètres vers le nord (la bande du scénario C passe sinon
+		// par le socle du dépôt, à 48 m à l'est du départ de l'hôte).
+		double NorthM = 0.0;
+		if (FParse::Value(FCommandLine::Get(), TEXT("PanNetNordM="), NorthM)) { Lat += FMath::RadiansToDegrees(NorthM / Pan::Contracts::kMoonRadiusM); }
 		PC->TeleportOnFoot(Lat, Lon);
 		UE_LOG(LogPanNet, Display, TEXT("Placement en %.5f, %.5f"), Lat, Lon);
 		Enter(EPhase::Ground);
@@ -288,8 +292,25 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 			if (PC->bBenchClean && FMath::Fmod(PhaseTime, 10.0) < DeltaTime && PhaseTime > 1.0)
 			{
 				const APanCleaningNet* WalkNet = APanCleaningNet::Get(World);
-				UE_LOG(LogPanNet, Display, TEXT("Marche : %.0f m du départ, nettoyé %.3f m²"),
-					(Me->GetActorLocation() - WalkStart).Length() / 100.0, WalkNet ? WalkNet->GetTotalCleanedCm2() / 10000.0 : -1.0);
+				const FVector Llh = FPanMoon::UnrealToLlh(Georeference, Me->GetActorLocation());
+				const UCharacterMovementComponent* Move = Me->GetCharacterMovement();
+				// Ce qui est devant le pion (balayage de sa capsule sur 1 m), pour un arrêt inexpliqué.
+				FString Ahead = TEXT("rien");
+				{
+					FHitResult Hit;
+					const FVector From = Me->GetActorLocation();
+					const FVector To = From + Me->GetActorForwardVector() * 100.0;
+					FCollisionQueryParams Q(SCENE_QUERY_STAT(PanBenchAhead), false, Me);
+					if (World->SweepSingleByChannel(Hit, From, To, Me->GetActorQuat(), ECC_Pawn,
+						FCollisionShape::MakeCapsule(Me->GetSimpleCollisionRadius(), Me->GetSimpleCollisionHalfHeight() * 0.9f), Q))
+					{
+						Ahead = FString::Printf(TEXT("%s (%s) à %.0f cm, normale·haut %.2f"), Hit.GetActor() ? *Hit.GetActor()->GetName() : TEXT("?"),
+							Hit.GetComponent() ? *Hit.GetComponent()->GetName() : TEXT("?"), Hit.Distance, FVector::DotProduct(Hit.ImpactNormal, -Me->GetGravityDirection()));
+					}
+				}
+				UE_LOG(LogPanNet, Display, TEXT("Marche : %.0f m du départ, nettoyé %.3f m² ; lat %.6f lon %.6f h %.1f m, vitesse %.2f m/s, mode %d, attente du sol %d ; devant : %s"),
+					(Me->GetActorLocation() - WalkStart).Length() / 100.0, WalkNet ? WalkNet->GetTotalCleanedCm2() / 10000.0 : -1.0,
+					Llh.Y, Llh.X, Llh.Z, Me->GetVelocity().Length() / 100.0, Move ? int32(Move->MovementMode) : -1, Me->IsWaitingForGround() ? 1 : 0, *Ahead);
 			}
 			Me->BenchSpeedOverride = SpeedMs * 100.0;
 			FPanInput Input;
