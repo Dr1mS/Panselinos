@@ -57,6 +57,9 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Outils") double AimTraceCm = 600.0;
 	/** La tête suit le point visé (retour d'Adrien du 6 décembre 2026) ; false = motif automatique en rangs. */
 	UPROPERTY(EditAnywhere, Category = "Outils") bool bFollowAim = true;
+	/** Point visé (Unreal) à la dernière trame, et s'il est à portée de la brosse. */
+	FVector AimWorld = FVector::ZeroVector;
+	bool bAimInReach = false;
 
 	// ---- Branchements C++ (pas de Blueprint : types du cœur) ----
 

@@ -58,6 +58,7 @@ namespace Pan::Cleanliness
 			uint32_t LastSeq = 0;
 			int64_t DustRemainder = 0;  // quarts de cm² × g/m² en attente (< 40 000), voir EncodeRemainder
 			AreaCm2 CleanedCm2 = 0;
+			int64_t AreaRemainder = 0;  // quarts de cm² en attente (0..3), voir EncodeCleaned
 		};
 
 		struct CellState
@@ -94,6 +95,23 @@ namespace Pan::Cleanliness
 		int64_t DecodeRemainder(int64_t Stored)
 		{
 			return Stored >= 0 ? Stored * 4 : -(Stored + 1);
+		}
+
+		/** Aire d'un joueur telle qu'elle entre dans l'empreinte et la sauvegarde :
+		 *  en cm² quand il n'y a pas de quart de cm² en attente (toujours le cas
+		 *  sans couche entamée : mêmes octets qu'en version 1) ; sinon en quarts
+		 *  de cm², codée en négatif. */
+		int64_t EncodeCleaned(AreaCm2 Cm2, int64_t QuarterRemainder)
+		{
+			return QuarterRemainder == 0 ? Cm2 : -(Cm2 * 4 + QuarterRemainder) - 1;
+		}
+
+		void DecodeCleaned(int64_t Stored, AreaCm2& Cm2, int64_t& QuarterRemainder)
+		{
+			if (Stored >= 0) { Cm2 = Stored; QuarterRemainder = 0; return; }
+			const int64_t Quarters = -(Stored + 1);
+			Cm2 = Quarters / 4;
+			QuarterRemainder = Quarters % 4;
 		}
 
 		struct PendingWrite
@@ -531,13 +549,11 @@ namespace Pan::Cleanliness
 
 		int64_t OwnedHit = 0;
 		int64_t OwnedZoned = 0;
-		int64_t NewOwned = 0;
 		int64_t NewQuarters = 0;
 		for (const TileHit& H : Hits)
 		{
 			OwnedHit += H.OwnedHit;
 			OwnedZoned += H.OwnedZoned;
-			NewOwned += H.NewOwned;
 			NewQuarters += H.NewQuarters;
 		}
 		if (OwnedHit > 0 && OwnedZoned == OwnedHit)
@@ -573,27 +589,38 @@ namespace Pan::Cleanliness
 		}
 		Partials.clear();
 
+		// Aire (décision d'Adrien du 6 décembre : chaque quart rapporte sa part) :
+		// quarts de couche retirés × aire d'un sous-échantillon, en quarts de cm²,
+		// reste reporté d'un passage à l'autre comme la poussière. Les cellules
+		// reçoivent la même aire, tuile par tuile, dans l'ordre des tuiles touchées.
+		// Sans couche entamée, NewQuarters = 4 × NewOwned : même aire qu'en version 1.
+		PlayerState& PS = Players[Stroke.Id.Player];
+		int64_t AreaQuarters = PS.AreaRemainder;
+		AreaCm2 Credited = 0;
 		CellId Touched[kMaxTouchedCells * 4];
 		int NumTouched = 0;
 		for (const TileHit& H : Hits)
 		{
 			H.T->LastTouch = ++TouchCounter;
-			if (H.NewOwned > 0) AddCellArea(H.T->Geom.Cell, H.NewOwned * kSampleAreaCm2);
+			AreaQuarters += H.NewQuarters * kSampleAreaCm2;
+			const AreaCm2 Upto = AreaQuarters / kQuartersPerLayer;
+			if (Upto > Credited) AddCellArea(H.T->Geom.Cell, Upto - Credited);
+			Credited = Upto;
 			if (H.OwnedHit > 0 && NumTouched < kMaxTouchedCells * 4) Touched[NumTouched++] = H.T->Geom.Cell;
 		}
+		PS.AreaRemainder = AreaQuarters % kQuartersPerLayer;
 		std::sort(Touched, Touched + NumTouched);
 		NumTouched = int(std::unique(Touched, Touched + NumTouched) - Touched);
 		for (int I = 0; I < NumTouched && I < kMaxTouchedCells; ++I) R.TouchedCells[I] = Touched[I];
 		R.NumTouchedCells = static_cast<uint8_t>(std::min(NumTouched, kMaxTouchedCells));
 
-		R.CleanedCm2 = NewOwned * kSampleAreaCm2;
+		R.CleanedCm2 = Credited;
 		if (OwnedZoned > 0) R.Flags = static_cast<uint8_t>(R.Flags | CleanFlag_ClippedByZone);
 		if (R.CleanedCm2 == 0 && NewQuarters == 0) R.Flags = static_cast<uint8_t>(R.Flags | CleanFlag_AlreadyClean);
 
 		// 6. Poussière : quarts de couche retirés × aire d'un sous-échantillon ×
 		// densité, en quarts de cm² ; reste reporté d'un passage à l'autre. Sans
 		// couche entamée, NewQuarters = 4 × NewOwned : même poussière qu'en version 1.
-		PlayerState& PS = Players[Stroke.Id.Player];
 		PS.LastSeq = Stroke.Id.Seq;
 		PS.CleanedCm2 += R.CleanedCm2;
 		const int64_t QuarterDivisor = Pan::Contracts::kCm2PerM2 * kQuartersPerLayer;
@@ -678,7 +705,7 @@ namespace Pan::Cleanliness
 			H = HashU64(H, Entry.first);
 			H = HashU64(H, Entry.second.LastSeq);
 			H = HashU64(H, uint64_t(EncodeRemainder(Entry.second.DustRemainder)));
-			H = HashU64(H, uint64_t(Entry.second.CleanedCm2));
+			H = HashU64(H, uint64_t(EncodeCleaned(Entry.second.CleanedCm2, Entry.second.AreaRemainder)));
 		}
 		for (const auto& Entry : P->Cells)
 		{
@@ -1038,7 +1065,7 @@ namespace Pan::Cleanliness
 			W.U32(Entry.first);
 			W.U32(Entry.second.LastSeq);
 			W.I64(EncodeRemainder(Entry.second.DustRemainder));
-			W.I64(Entry.second.CleanedCm2);
+			W.I64(EncodeCleaned(Entry.second.CleanedCm2, Entry.second.AreaRemainder));
 		}
 
 		size_t NumCells = 0;
@@ -1100,7 +1127,7 @@ namespace Pan::Cleanliness
 			PlayerState S;
 			S.LastSeq = In.U32();
 			S.DustRemainder = DecodeRemainder(In.I64());
-			S.CleanedCm2 = In.I64();
+			DecodeCleaned(In.I64(), S.CleanedCm2, S.AreaRemainder);
 			Players[Id] = S;
 		}
 		std::map<CellId, CellState> Cells;

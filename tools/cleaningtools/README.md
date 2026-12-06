@@ -95,3 +95,7 @@ Le GDD fixe les outils, leurs débits, la boucle micro et courte et les trois mo
 ## Passages répétés (fil « Rendre le nettoyage satisfaisant », 6 décembre 2026)
 
 `ToolHeadParams::PassesPerRow` : la tête refait le même rang dans l'autre sens tant qu'il reste des passages et que le joueur vise au même endroit (sinon comportement d'origine). `ToolBalance` lit `layer_quarters_per_pass` (1..4, facultatif) et en déduit `PassesPerRow` = 4 / quarts. Décidé par Adrien : garder le débit du GDD. La tête va `PassesPerRow` fois plus vite que `HeadSpeedMmPerS` et `ToolHost::LimitsFor` relève d'autant le plafond ; `head_speed_mm_s` reste la vitesse du GDD (débit = largeur × vitesse). Détails : `tools/cleanfeel/README.md`.
+
+## Tête qui suit le curseur (`HeadMode::FollowAim`, 6 décembre 2026)
+
+Demande d'Adrien après l'essai du creusé : la zone nettoyée doit être sous le curseur, pas en rangs automatiques, et marcher en marchant. `ToolHeadParams::Mode = HeadMode::FollowAim` (réglé par `PlayerTools::Mode`) : la tête suit `ToolHeadInput::Aim` à `HeadSpeedMmPerS × PassesPerRow` au plus, émet des passages de `MaxStrokeMs` au plus, ne produit rien à l'arrêt, se lève hors de portée ou si le curseur la distance de plus de `LiftLagMm` (30 cm, Proposition). Le défaut reste `Pattern` : empreintes inchangées. Tests : `tools/cleanfeel/test_cleanfeel.cpp` (`TestFollow`), détails dans `tools/cleanfeel/README.md`.

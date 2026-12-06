@@ -485,6 +485,132 @@ namespace
 		const double GPerM2Quart = double(Quart.DustG) / std::max(1e-9, Quart.M2);
 		CHECK(GPerM2Quart > 0.85 * GPerM2Gdd && GPerM2Quart < 1.2 * GPerM2Gdd);
 	}
+
+	/** La tête qui suit le curseur (demande d'Adrien après l'essai) : frotter sur
+	 *  place, nettoyer en marchant, se lever sur un geste brusque ou hors de portée. */
+	struct FollowRun
+	{
+		LocalPlane L = PanTest::MakePlane(kApolloLat, kApolloLon, 0.0);
+		CleanlinessAuthority M;
+		Pan::CleaningTools::ToolHead Head;
+		Pan::CleaningTools::ToolHeadParams Params;
+		ToolSpec Spec;
+		StrokeLimits Lim;
+		uint32_t Seq = 0;
+		int64_t Cm2 = 0;
+		int Strokes = 0, Refused = 0;
+		double MaxLenM = 0.0;
+
+		static CleanlinessConfig Cfg()
+		{
+			CleanlinessConfig C;
+			C.QuartersPerPass[int(ToolId::Toothbrush)] = 1;
+			return C;
+		}
+		FollowRun(ToolId Tool, LengthMm Width, SpeedMmPerS Speed, uint32_t Passes) : M(Cfg())
+		{
+			M.UpdateResidency({ PanTest::At(L, 1.0, 0.0) });
+			Params = Pan::CleaningTools::DefaultHeadParams(Tool);
+			Params.Mode = Pan::CleaningTools::HeadMode::FollowAim;
+			Params.PassesPerRow = Passes;
+			Spec.Tool = Tool;
+			Spec.WidthMm = Width;
+			Spec.HeadSpeedMmPerS = Speed;
+			Spec.ReserveCapacityG = 1 << 30;
+			Lim = OpenLimits();
+			Lim.MaxWidthMm = Width;
+			Lim.MaxHeadSpeedMmPerS = Speed * SpeedMmPerS(Passes);  // comme ToolHost::LimitsFor
+		}
+		void Frame(bool bAction, double FeetX, double AimX, double AimY)
+		{
+			Pan::CleaningTools::ToolHeadInput In;
+			In.bAction = bAction;
+			In.Feet = PanTest::At(L, FeetX, 0.0);
+			In.Facing = L.East;
+			In.bHasAim = true;
+			In.Aim = PanTest::At(L, AimX, AimY);
+			std::vector<Pan::CleaningTools::HeadStroke> Out;
+			Head.Tick(In, Spec, Params, 16, Out);
+			for (const auto& H : Out)
+			{
+				CleanStroke S;
+				S.Id.Player = 1;
+				S.Id.Seq = ++Seq;
+				S.Tool = Spec.Tool;
+				S.From = H.From;
+				S.To = H.To;
+				S.Up = H.Up;
+				S.WidthMm = H.WidthMm;
+				S.DurationMs = H.DurationMs;
+				S.TimeMs = int64_t(Seq) * 16;
+				const CleanResult R = M.ApplyStroke(S, Lim);
+				++Strokes;
+				if (!R.IsAccepted()) ++Refused;
+				Cm2 += R.CleanedCm2;
+				MaxLenM = std::max(MaxLenM, PanTest::Dist(H.From, H.To));
+			}
+		}
+	};
+
+	void TestFollow()
+	{
+		// Curseur immobile : la tête se pose, rien ne part.
+		{
+			FollowRun R(ToolId::Toothbrush, 20, 100, 4);
+			for (int F = 0; F < 60; ++F) R.Frame(true, 0.0, 0.5, 0.0);
+			CHECK(R.Strokes == 0 && R.Head.IsHeadDown());
+		}
+		// Frotter sur place à la brosse : le curseur fait des allers-retours de 20 cm,
+		// 1 par seconde ; la tête suit à 40 cm/s au plus ; la bande se creuse puis compte.
+		{
+			FollowRun R(ToolId::Toothbrush, 20, 100, 4);
+			for (int F = 0; F < 62 * 6; ++F)
+			{
+				const double Ph = double(F) * 0.016;
+				R.Frame(true, 0.0, 0.4 + 0.1 * std::sin(Ph * 2.0 * 3.14159265358979), 0.0);
+			}
+			std::printf("suivi du curseur, brosse frottée 6 s sur 20 cm : %d passages, %d refusés, %.4f m², passage le plus long %.1f cm\n", R.Strokes, R.Refused, double(R.Cm2) / 1e4, R.MaxLenM * 100.0);
+			CHECK(R.Refused == 0 && R.Strokes > 30);
+			CHECK(R.Cm2 > 30);                    // la bande de 20 cm × 2 cm a reçu ses 4 quarts
+			CHECK(R.MaxLenM <= 0.4 * 0.1 + 1e-6); // jamais plus vite que 40 cm/s sur 100 ms
+		}
+		// En marchant à la balayette (20 cm/s au plus) : le curseur avance avec le joueur.
+		// Plus lent que l'outil : traînée continue. Plus vite : la tête se lève et se
+		// repose au curseur dès qu'elle a 30 cm de retard (traînée en pointillés), le
+		// débit reste celui de l'outil.
+		for (const double Walk : { 0.15, 0.6 })
+		{
+			FollowRun R(ToolId::HandBroom, 250, 200, 1);
+			for (int F = 0; F < 625; ++F)  // 10 s
+			{
+				const double X = Walk * double(F) * 0.016;
+				R.Frame(true, X, X + 0.7, 0.0);
+			}
+			const double Continuous = 0.25 * Walk * 10.0;  // largeur × distance, m²
+			const double Capped = 0.25 * 0.2 * 10.0;       // largeur × vitesse de l'outil
+			const double Expected = std::min(Continuous, Capped);
+			std::printf("suivi du curseur, balayette en marchant 10 s à %.0f cm/s : %.3f m² (plafond %.3f), %d refusés\n", Walk * 100.0, double(R.Cm2) / 1e4, Expected, R.Refused);
+			CHECK(R.Refused == 0);
+			if (Walk < 0.2) CHECK(double(R.Cm2) / 1e4 > 0.9 * Continuous && double(R.Cm2) / 1e4 < 1.1 * Continuous);
+			else CHECK(double(R.Cm2) / 1e4 > 0.6 * Capped && double(R.Cm2) / 1e4 <= 1.05 * Capped);
+		}
+		// Geste brusque (2 m d'un coup) : la tête se lève, pas de trait de 2 m.
+		{
+			FollowRun R(ToolId::HandBroom, 250, 200, 1);
+			for (int F = 0; F < 30; ++F) R.Frame(true, 0.0, 0.5 + 0.004 * F, 0.0);
+			for (int F = 0; F < 30; ++F) R.Frame(true, 0.0, 1.4, 0.8);
+			CHECK(R.MaxLenM <= 0.2 * 0.1 + 1e-6);
+			CHECK(R.Refused == 0);
+			// Hors de portée (au-delà de 1,5 m des pieds) : levée.
+			R.Frame(true, 0.0, 3.0, 0.0);
+			CHECK(!R.Head.IsHeadDown());
+			// Relâché : la tête se lève aussi.
+			R.Frame(true, 0.0, 0.5, 0.0);
+			CHECK(R.Head.IsHeadDown());
+			R.Frame(false, 0.0, 0.5, 0.0);
+			CHECK(!R.Head.IsHeadDown());
+		}
+	}
 }
 
 int main()
@@ -495,6 +621,7 @@ int main()
 	TestDust();
 	TestContact();
 	TestChain();
+	TestFollow();
 	if (GFailures)
 	{
 		std::printf("%d échec(s)\n", GFailures);

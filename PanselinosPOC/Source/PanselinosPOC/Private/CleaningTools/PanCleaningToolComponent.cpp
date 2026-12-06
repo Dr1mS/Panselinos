@@ -83,7 +83,13 @@ int64 UPanCleaningToolComponent::GetReserveCapacityG() const { return Core ? Cor
 
 FVector UPanCleaningToolComponent::GetHeadWorldLocation() const
 {
-	if (!Core || !Georeference || !Core->Head().HasRow()) return GetOwner() ? GetOwner()->GetActorLocation() : FVector::ZeroVector;
+	if (Core && Georeference && bFollowAim && !Core->Head().IsHeadDown())
+	{
+		// Mode curseur, brosse levée : l'anneau montre où elle se posera (le point visé, s'il est à portée).
+		if (bAimInReach) return AimWorld;
+		return GetOwner() ? GetOwner()->GetActorLocation() : FVector::ZeroVector;
+	}
+	if (!Core || !Georeference || !(Core->Head().HasRow() || Core->Head().IsHeadDown())) return GetOwner() ? GetOwner()->GetActorLocation() : FVector::ZeroVector;
 	const Vec3d H = Core->Head().HeadPosition();
 	return Georeference->TransformEarthCenteredEarthFixedPositionToUnreal(FVector(H.X, H.Y, H.Z));
 }
@@ -113,7 +119,7 @@ void UPanCleaningToolComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	ToolHeadInput In;
 	In.bAction = bPrimaryHeld;
 	In.bPrecision = bPrecisionHeld;
-	In.bFollowAim = bFollowAim;
+	Core->Mode = bFollowAim ? Pan::CleaningTools::HeadMode::FollowAim : Pan::CleaningTools::HeadMode::Pattern;
 	ToMoonFixed(FeetU, In.Feet);
 	// Intégration POC : la conversion de direction de Cesium passe aussi les cm en m (longueur 0,01).
 	const FVector Dir = Georeference->TransformUnrealDirectionToEarthCenteredEarthFixed(ViewDir).GetSafeNormal();
@@ -121,10 +127,13 @@ void UPanCleaningToolComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 
 	// Point visé : impact du regard sur le sol, s'il est assez proche.
 	FHitResult Hit;
+	bAimInReach = false;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(PanToolAim), false, Pawn);
 	if (GetWorld()->LineTraceSingleByChannel(Hit, EyeU, EyeU + ViewDir * AimTraceCm, ECC_Visibility, Params))
 	{
 		In.bHasAim = ToMoonFixed(Hit.ImpactPoint, In.Aim);
+		AimWorld = Hit.ImpactPoint;
+		bAimInReach = FVector::Dist(Hit.ImpactPoint, FeetU) <= double(Pan::CleaningTools::DefaultHeadParams(Core->Equipped()).FollowReachMm) * 0.1;
 		const FVector N = Georeference->TransformUnrealDirectionToEarthCenteredEarthFixed(Hit.ImpactNormal).GetSafeNormal();
 		In.bHasGroundUp = true;
 		In.GroundUp = Vec3d{ N.X, N.Y, N.Z };

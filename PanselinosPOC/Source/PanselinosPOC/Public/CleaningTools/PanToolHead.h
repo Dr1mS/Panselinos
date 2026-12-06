@@ -18,12 +18,6 @@
 // ailleurs. Un joueur qui ne bouge pas finit donc par repasser sur du propre
 // (0 cm², drapeau AlreadyClean de E0-1) : c'est voulu, il faut avancer.
 //
-// Mode « suit le curseur » (retour d'Adrien du 6 décembre 2026, choisi par la
-// colle avec ToolHeadInput::bFollowAim) : pas de motif automatique. La tête va
-// au point visé (borné à kFollowReachM des pieds), au plus à la vitesse de
-// l'outil ; elle ne frotte que si le point visé bouge (souris, ou marche). Le
-// joueur frotte donc lui-même, là où il vise, à l'arrêt comme en marchant.
-//
 // Temps en ms entiers, avancement en µm entiers (1 mm/s = 1 µm/ms) : la durée
 // de chaque passage est arrondie au-dessus, donc sa vitesse ne dépasse jamais
 // la vitesse de tête de l'outil (contrôle TooFast de E0-1).
@@ -36,6 +30,17 @@
 namespace Pan::CleaningTools
 {
 	using namespace Pan::Contracts;
+
+	/** Conduite de la tête. */
+	enum class HeadMode : uint8_t
+	{
+		/** Rangs automatiques en va-et-vient autour du point visé (comportement d'origine). */
+		Pattern = 0,
+		/** La tête suit le curseur (point visé au sol), à la vitesse de l'outil au plus :
+		 *  le joueur frotte lui-même, y compris en marchant. Demande d'Adrien après
+		 *  l'essai du creusé (6 décembre 2026). */
+		FollowAim = 1,
+	};
 
 	/** Réglages de la tête d'un outil. Ce sont des réglages de ressenti, pas
 	 *  d'équilibrage : ils ne changent pas le débit (largeur × vitesse). */
@@ -55,6 +60,16 @@ namespace Pan::CleaningTools
 		 *  que ToolSpec::HeadSpeedMmPerS (et ToolHost relève d'autant le plafond de
 		 *  vitesse) : le débit largeur × vitesse du GDD reste celui de la surface finie. */
 		uint32_t PassesPerRow = 1;
+		HeadMode Mode = HeadMode::Pattern;
+		/** FollowAim : si le curseur s'éloigne de la tête de plus que cela (geste
+		 *  brusque, marche trop rapide pour l'outil), la tête se lève et se repose
+		 *  au curseur, sans nettoyer entre les deux. */
+		LengthMm LiftLagMm = 300;
+		/** FollowAim : portée pieds -> curseur au-delà de laquelle la tête se lève.
+		 *  Plus longue que MaxReachMm (portée du motif, 0,9 m pour la brosse) : debout,
+		 *  le curseur tombe à 1-3 m ; la coop refuse au-delà de 4 m (HostConfig::ReachM).
+		 *  Proposition du fil POC après l'essai du 6 décembre 2026. */
+		LengthMm FollowReachMm = 3500;
 	};
 
 	/** Réglages par défaut de chaque outil de l'ère 0 (Proposition). */
@@ -71,12 +86,7 @@ namespace Pan::CleaningTools
 		Vec3d Aim;                   // point visé au sol (tracé de la colle), sinon Feet + Facing × AimDistance
 		bool bHasGroundUp = false;
 		Vec3d GroundUp;              // normale du sol au point visé, sinon la verticale de la sphère
-		bool bFollowAim = false;     // la tête suit le point visé (mode « curseur »), sans motif
 	};
-
-	/** Mode « curseur » : distance maximale pieds -> tête (Proposition ; la coop
-	 *  refuse au-delà de 4 m, HostConfig::ReachM). */
-	constexpr double kFollowReachM = 3.5;
 
 	/** Passage produit par la tête, avant d'être numéroté par PlayerTools. */
 	struct HeadStroke
@@ -102,9 +112,11 @@ namespace Pan::CleaningTools
 		 *  si le joueur n'a pas bougé. Spec : outil effectif (après Matrice). */
 		void Tick(const ToolHeadInput& Input, const ToolSpec& Spec, const ToolHeadParams& Params, uint32_t DtMs, std::vector<HeadStroke>& Out);
 
-		bool HasRow() const { return bHasRow || bFollowing; }
+		bool HasRow() const { return bHasRow; }
 		/** Position de la tête (pour l'animation de la colle). */
 		Vec3d HeadPosition() const;
+		/** FollowAim : la tête est posée au sol (action tenue, curseur à portée). */
+		bool IsHeadDown() const { return bHeadDown; }
 		uint32_t RowIndex() const { return Row; }
 		uint32_t RowPassIndex() const { return RowPass; }
 		uint32_t NumReanchors() const { return Reanchors; }
@@ -135,16 +147,13 @@ namespace Pan::CleaningTools
 		int64_t ChunkStartUm = 0;
 		uint32_t ChunkMs = 0;
 		uint32_t Reanchors = 0;
-
-		// Mode « curseur ».
-		bool bFollowing = false;   // dernier Tick en mode curseur (HeadPosition donne FollowPos)
-		bool bFollowHead = false;  // la tête est posée (action tenue)
-		Vec3d FollowPos;           // tête, ou point visé quand l'action est relâchée
+		// FollowAim
+		bool bFollowing = false;   // dernière trame en FollowAim
+		bool bHeadDown = false;
+		Vec3d FollowPos;           // tête, au sol
 		Vec3d FollowFrom;          // début du passage en cours
-		Vec3d FollowDir;           // direction du passage en cours (unitaire), si bFollowHasDir
-		bool bFollowHasDir = false;
 		Vec3d FollowUp;
-		uint32_t FollowMs = 0;     // durée du passage en cours
 		LengthMm FollowWidthMm = 0;
+		int64_t FollowLenUm = 0;
 	};
 }

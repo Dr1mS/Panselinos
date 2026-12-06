@@ -118,7 +118,8 @@ namespace
 			std::printf("brosse, passage %d : %.4f m², %" PRId64 " g, %zu texels entamés\n", Pass, double(T.Cm2) / 1e4, T.DustG, A.PartialTexelCount());
 			if (Pass < 4)
 			{
-				CHECK(T.Cm2 == 0);              // l'aire n'arrive qu'avec le dernier quart
+				// Chaque quart rapporte un quart de l'aire (décision du 6 décembre au soir).
+				CHECK(T.Cm2 * 4 >= W.Cm2 - 4 && T.Cm2 * 4 <= W.Cm2 + 4);
 				CHECK(T.AlreadyClean == 0);     // un passage qui entame n'est pas « déjà propre »
 				CHECK(A.PartialTexelCount() > 0);
 			}
@@ -169,7 +170,9 @@ namespace
 		CleanlinessAuthority Ref;
 		uint32_t SeqR = 0;
 		const CleanResult RR = Ref.ApplyStroke(Prepare(V, 1, ++SeqR, ToolId::BackpackVacuum), OpenLimits());
-		CHECK(R.CleanedCm2 == RR.CleanedCm2);   // toute l'aire finit avec l'aspirateur
+		// Chaque quart rapporte sa part : la brosse a déjà compté la moitié de son aire.
+		CHECK(Sum.Cm2 + R.CleanedCm2 >= RR.CleanedCm2 - 1 && Sum.Cm2 + R.CleanedCm2 <= RR.CleanedCm2 + 1);
+		CHECK(R.CleanedCm2 >= RR.CleanedCm2 - W.Cm2 / 2 - 1 && R.CleanedCm2 <= RR.CleanedCm2 - W.Cm2 / 2 + 1);
 		const int64_t Expected = RR.DustG - W.DustG / 2;
 		std::printf("mélange : brosse ×2 = %" PRId64 " g, aspirateur = %" PRId64 " g (seul : %" PRId64 " g)\n", Sum.DustG, R.DustG, RR.DustG);
 		CHECK(Sum.DustG + R.DustG >= RR.DustG - 1 && Sum.DustG + R.DustG <= RR.DustG + 1);

@@ -98,6 +98,7 @@ namespace Pan::CleaningTools
 		Scratch.clear();
 		ToolHeadParams Params = DefaultHeadParams(EquippedTool);
 		Params.PassesPerRow = Tools.Balance().PassesPerRow(EquippedTool);
+		Params.Mode = Mode;
 		HeadState.Tick(HeadInput, Spec, Params, DtMs, Scratch);
 		for (const HeadStroke& H : Scratch)
 		{
