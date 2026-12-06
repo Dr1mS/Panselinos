@@ -7,6 +7,8 @@
 #include "Economy/PanEconomyAuthority.h"
 #include "CleaningTools/PanCleaningToolComponent.h"
 #include "CleaningTools/PanPlayerTools.h"
+#include "UI/PanVisorHUD.h"
+#include "UI/PanVisorModel.h"
 
 #include "Cesium3DTileset.h"
 #include "CesiumGeoreference.h"
@@ -75,6 +77,8 @@ void UPanNetBenchSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 	FString Role = TEXT("A");
 	FParse::Value(Cmd, TEXT("PanNetRole="), Role);
 	bIsA = Role.Equals(TEXT("A"), ESearchCase::IgnoreCase);
+	RoleName = Role.ToUpper();
+	RoleIndex = FMath::Clamp(int32(RoleName.Len() > 0 ? RoleName[0] - TEXT('A') : 0), 0, 3);
 	FParse::Value(Cmd, TEXT("PanNetScenario="), Scenario);
 	FParse::Value(Cmd, TEXT("PanNetHold="), HoldSeconds);
 	FParse::Value(Cmd, TEXT("PanNetWalkKm="), WalkKm);
@@ -148,7 +152,7 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 			// C : hors de la zone patrimoniale (75 m autour du module), où les outils se coupent.
 			if (Scenario == TEXT("C")) { Lon = SiteLon + LonOffsetDeg(100.0, SiteLat); }
 			// S : partie solo de l'ère 0 (E0-12), depuis le point de départ des joueurs.
-			if (Scenario == TEXT("S") || Scenario == TEXT("F")) { Lat = FPanMoon::StartLat; Lon = FPanMoon::StartLon; }
+			if (Scenario == TEXT("S") || Scenario == TEXT("F") || Scenario == TEXT("P")) { Lat = FPanMoon::StartLat; Lon = FPanMoon::StartLon; }
 		}
 		else
 		{
@@ -157,6 +161,12 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 			// client bute sur l'hôte arrêté au bout de sa bande).
 			else if (Scenario == TEXT("C")) { Lon = SiteLon + LonOffsetDeg(100.0, SiteLat); Lat = SiteLat + FMath::RadiansToDegrees(3.0 / Pan::Contracts::kMoonRadiusM); }
 			else if (Scenario == TEXT("R2") || Scenario == TEXT("R4") || Scenario == TEXT("R6") || Scenario == TEXT("R9")) { Lat = AntiLat; Lon = AntiLon; }
+		}
+		if (Scenario == TEXT("Q"))
+		{
+			// Q : quatre joueurs côte à côte, 3 m au nord l'un de l'autre, hors de la zone patrimoniale.
+			Lon = SiteLon + LonOffsetDeg(100.0, SiteLat);
+			Lat = SiteLat + FMath::RadiansToDegrees(3.0 * RoleIndex / Pan::Contracts::kMoonRadiusM);
 		}
 		PC->TeleportOnFoot(Lat, Lon);
 		UE_LOG(LogPanNet, Display, TEXT("Placement en %.5f, %.5f"), Lat, Lon);
@@ -168,7 +178,7 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 		{
 			UE_LOG(LogPanNet, Display, TEXT("Au sol après %.1f s d'attente"), Me->GetLastGroundWaitSeconds());
 			Append(CsvPath, FString::Printf(TEXT("%lld,%s,evenement,sol_pret,%.2f,,,,,,,,,,,,,,\n"),
-				FDateTime::UtcNow().ToUnixTimestamp() * 1000 + FDateTime::UtcNow().GetMillisecond(), bIsA ? TEXT("A") : TEXT("B"), Me->GetLastGroundWaitSeconds()));
+				FDateTime::UtcNow().ToUnixTimestamp() * 1000 + FDateTime::UtcNow().GetMillisecond(), *RoleName, Me->GetLastGroundWaitSeconds()));
 			Enter(EPhase::Hold);
 		}
 		break;
@@ -193,6 +203,23 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 			PC->bBenchClean = true;
 			Me->SetBenchPitch(-25.f);
 			Enter(EPhase::Walk);
+			break;
+		}
+		if (Scenario == TEXT("P") && PhaseTime > HoldSeconds && Me)
+		{
+			// P : session de la brosse au premier achat (critère 8 du POC), en solo sur la tranche.
+			FeelBaseFwd = Me->GetActorForwardVector();
+			PC->bBenchClean = true;
+			SessionStartedAt = TotalTime;
+			Enter(EPhase::Visit);
+			break;
+		}
+		if (Scenario == TEXT("Q") && PhaseTime > HoldSeconds && Me)
+		{
+			// Q : chacun frotte sur place (même geste que F), puis attend la fin.
+			FeelBaseFwd = Me->GetActorForwardVector();
+			PC->bBenchClean = true;
+			Enter(EPhase::Visit);
 			break;
 		}
 		if (Scenario == TEXT("F") && PhaseTime > HoldSeconds && Me)
@@ -279,6 +306,160 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 		}
 		break;
 	case EPhase::Visit:
+		if (Scenario == TEXT("P"))
+		{
+			// Brosse : frotte au regard (±7°) en avançant de 5 mm/s (chaque point reçoit ~4 passages) ;
+			// réserve pleine -> dépôt (vente), retour sur du sol sale ; dès 15 Crédits Albédo -> Matrice,
+			// achat de la balayette, on l'équipe et on balaie 10 s.
+			UPanCleaningToolComponent* Tools = Me ? Me->GetTools() : nullptr;
+			const UPanEra0Subsystem* Era0 = UPanEra0Subsystem::Get(World);
+			const Pan::Economy::EconomyAuthority* Eco = Era0 ? Era0->GetEconomy() : nullptr;
+			APanVisorHUD* Visor = Cast<APanVisorHUD>(PC->GetHUD());
+			const int64 Credits = Eco ? int64(Eco->GetWallet().Balances.Values[0]) : 0;
+			if (!Tools || !Me) break;
+			auto Report = [&](const TCHAR* What)
+			{
+				const APanCleaningNet* Net = APanCleaningNet::Get(World);
+				UE_LOG(LogPanNet, Display, TEXT("Session (%.0f s) : %s ; outil %d, réserve %lld / %lld g, nettoyé %.3f m², %lld CA"), TotalTime - SessionStartedAt, What,
+					int32(Tools->GetEquippedTool()), Tools->GetReserveG(), Tools->GetReserveCapacityG(), Net ? Net->GetTotalCleanedCm2() / 10000.0 : -1.0, Credits);
+			};
+			if (SessionStep == 0)  // brosser
+			{
+				if (PC->bBenchClean)
+				{
+					FeelClock += DeltaTime;
+					const double Tri = FMath::Fmod(FeelClock, 1.6) / 0.8;
+					const double Yaw = Tri < 1.0 ? -7.0 + 14.0 * Tri : 7.0 - 14.0 * (Tri - 1.0);
+					const FVector Up = -Me->GetGravityDirection();
+					const FVector Fwd = FVector::VectorPlaneProject(FeelBaseFwd, Up).GetSafeNormal().RotateAngleAxis(float(Yaw), Up);
+					Me->PanSetHeading(Fwd);
+					const FRotator Turned = FRotationMatrix::MakeFromXZ(Fwd, Up).Rotator();
+					Me->SetActorRotation(Turned);
+					PC->SetControlRotation(Turned);
+					Me->SetBenchPitch(-55.f);
+					Me->BenchSpeedOverride = 0.5f;
+					FPanInput Input;
+					Input.Move.Y = 1.0;
+					Me->PanApplyInput(Input, DeltaTime);
+				}
+				if (FMath::Fmod(TotalTime - SessionStartedAt, 30.0) < DeltaTime) { Report(TEXT("brosse")); }
+				if (Tools->GetReserveG() >= Tools->GetReserveCapacityG() && Tools->GetReserveCapacityG() > 0)
+				{
+					PC->bBenchClean = false;
+					Me->BenchSpeedOverride = 0.f;
+					Report(TEXT("réserve pleine, au dépôt"));
+					PC->TeleportOnFoot(SiteLat, SiteLon + LonOffsetDeg(147.0, SiteLat));
+					SessionStep = 1;
+					SessionStepAt = TotalTime;
+				}
+			}
+			else if (SessionStep == 1 && TotalTime - SessionStepAt > 8.0 && !Me->IsWaitingForGround())  // vendre
+			{
+				Me->SetBenchPitch(5.f);
+				const bool bOk = Tools->Interact();
+				Report(bOk ? TEXT("dépôt accepté") : TEXT("dépôt HORS DE PORTÉE"));
+				SessionStep = 2;
+				SessionStepAt = TotalTime;
+				++SessionTrips;
+			}
+			else if (SessionStep == 2 && TotalTime - SessionStepAt > 2.0)  // retour ou achat
+			{
+				Report(TEXT("après la vente"));
+				if (Credits >= 15 && Visor)
+				{
+					if (!Visor->GetModel() || !Visor->GetModel()->IsMatrixOpen()) { Visor->ToggleMatrix(); }
+					SessionStep = 3;
+					SessionStepAt = TotalTime;
+				}
+				else
+				{
+					// Sol sale : 3 m plus au nord à chaque aller-retour.
+					PC->TeleportOnFoot(FPanMoon::StartLat + FMath::RadiansToDegrees(3.0 * SessionTrips / Pan::Contracts::kMoonRadiusM), FPanMoon::StartLon);
+					SessionStep = 4;
+					SessionStepAt = TotalTime;
+				}
+			}
+			else if (SessionStep == 4 && TotalTime - SessionStepAt > 6.0 && !Me->IsWaitingForGround())
+			{
+				FeelBaseFwd = Me->GetActorForwardVector();
+				PC->bBenchClean = true;
+				SessionStep = 0;
+			}
+			else if (SessionStep == 3 && TotalTime - SessionStepAt > 1.0)  // acheter dans la Matrice
+			{
+				Visor->BenchBuy();
+				FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Measurements") / TEXT("session_achat.png")), true, false);
+				Report(TEXT("achat demandé"));
+				SessionStep = 5;
+				SessionStepAt = TotalTime;
+			}
+			else if (SessionStep == 5 && TotalTime - SessionStepAt > 2.0)  // équiper et balayer
+			{
+				Visor->BenchEquip(2);
+				if (Visor->GetModel() && Visor->GetModel()->IsMatrixOpen()) { Visor->ToggleMatrix(); }
+				Report(Tools->GetEquippedTool() == 2 ? TEXT("balayette équipée") : TEXT("balayette PAS équipée"));
+				FeelBaseFwd = Me->GetActorForwardVector();
+				FeelClock = 0.0;
+				PC->bBenchClean = true;
+				SessionStep = 6;
+				SessionStepAt = TotalTime;
+			}
+			else if (SessionStep == 6)
+			{
+				FeelClock += DeltaTime;
+				const double Tri = FMath::Fmod(FeelClock, 1.6) / 0.8;
+				const double Yaw = Tri < 1.0 ? -15.0 + 30.0 * Tri : 15.0 - 30.0 * (Tri - 1.0);
+				const FVector Up = -Me->GetGravityDirection();
+				const FVector Fwd = FVector::VectorPlaneProject(FeelBaseFwd, Up).GetSafeNormal().RotateAngleAxis(float(Yaw), Up);
+				Me->PanSetHeading(Fwd);
+				Me->SetActorRotation(FRotationMatrix::MakeFromXZ(Fwd, Up).Rotator());
+				PC->SetControlRotation(FRotationMatrix::MakeFromXZ(Fwd, Up).Rotator());
+				Me->SetBenchPitch(-45.f);
+				if (TotalTime - SessionStepAt > 10.0)
+				{
+					PC->bBenchClean = false;
+					FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Measurements") / TEXT("session_balayette.png")), true, false);
+					Report(TEXT("fin, après 10 s de balayette"));
+					SessionStep = 7;
+					SessionStepAt = TotalTime;
+				}
+			}
+			else if (SessionStep == 7 && TotalTime - SessionStepAt > 1.0)
+			{
+				Finish(TEXT("session terminée sans plantage"));
+			}
+			break;
+		}
+		if (Scenario == TEXT("Q"))
+		{
+			// 8 allers ou retours de ±7° (0,8 s chacun) : chaque point du rang reçoit au moins 4 passages.
+			if (Me && PC->bBenchClean)
+			{
+				FeelClock += DeltaTime;
+				const double Tri = FMath::Fmod(FeelClock, 1.6) / 0.8;
+				const double Yaw = Tri < 1.0 ? -7.0 + 14.0 * Tri : 7.0 - 14.0 * (Tri - 1.0);
+				const FVector Up = -Me->GetGravityDirection();
+				const FVector Fwd = FVector::VectorPlaneProject(FeelBaseFwd, Up).GetSafeNormal().RotateAngleAxis(float(Yaw), Up);
+				Me->PanSetHeading(Fwd);
+				const FRotator Turned = FRotationMatrix::MakeFromXZ(Fwd, Up).Rotator();
+				Me->SetActorRotation(Turned);
+				PC->SetControlRotation(Turned);
+				Me->SetBenchPitch(-55.f);
+				if (FeelClock >= 8 * 0.8)
+				{
+					PC->bBenchClean = false;
+					const APanCleaningNet* Net = APanCleaningNet::Get(World);
+					UE_LOG(LogPanNet, Display, TEXT("Quatre : %s a fini de frotter, total d'équipe vu ici %.4f m²"), *RoleName, Net ? Net->GetTotalCleanedCm2() / 10000.0 : -1.0);
+				}
+			}
+			// Sol : la même grille (100 points autour d'un point fixe) relevée sur chaque machine.
+			if (!bGridDone && PhaseTime > 15.0)
+			{
+				SampleGrid(FPanMoon::LlhToUnreal(Georeference, SiteLat, SiteLon + LonOffsetDeg(100.0, SiteLat), 600.0), TEXT("Q"));
+				bGridDone = true;
+			}
+			break;
+		}
 		if (Scenario == TEXT("F"))
 		{
 			// La brosse suit le point visé : le banc frotte en faisant aller le regard de ±7° (≈ 27 cm au
@@ -421,7 +602,7 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 		{
 			if (PhaseTime > 3.0 && PhaseTime - DeltaTime <= 3.0)
 			{
-				const FString Shot = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Measurements") / FString::Printf(TEXT("nettoyage_%s.png"), bIsA ? TEXT("A") : TEXT("B")));
+				const FString Shot = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Measurements") / FString::Printf(TEXT("nettoyage_%s.png"), *RoleName));
 				FScreenshotRequest::RequestScreenshot(Shot, false, false);
 				if (PC && PC->PlayerCameraManager && Me)
 				{
@@ -433,7 +614,7 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 				if (APanCleaningNet* Net = APanCleaningNet::Get(World))
 				{
 					Append(CsvPath, FString::Printf(TEXT("%lld,%s,evenement,nettoyage,%.2f,hash=%llu,,,,,,,,,,,,,,\n"),
-						FDateTime::UtcNow().ToUnixTimestamp() * 1000, bIsA ? TEXT("A") : TEXT("B"), Net->GetTotalCleanedCm2() / 10000.0, Net->GetStateHash()));
+						FDateTime::UtcNow().ToUnixTimestamp() * 1000, *RoleName, Net->GetTotalCleanedCm2() / 10000.0, Net->GetStateHash()));
 				}
 			}
 			// Vue lointaine (rendu E0-2) : recul à 38 m du bout de la bande, qui n'est plus que dans la fenêtre
@@ -454,7 +635,7 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 			}
 			if (PhaseTime > 11.0 && PhaseTime - DeltaTime <= 11.0)
 			{
-				const FString Shot = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Measurements") / FString::Printf(TEXT("nettoyage_loin_%s.png"), bIsA ? TEXT("A") : TEXT("B")));
+				const FString Shot = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Measurements") / FString::Printf(TEXT("nettoyage_loin_%s.png"), *RoleName));
 				FScreenshotRequest::RequestScreenshot(Shot, false, false);
 			}
 			// En coop, on attend la fin de la durée : l'empreinte finale (Finish) doit contenir les passages des deux joueurs.
@@ -525,7 +706,7 @@ void UPanNetBenchSubsystem::Log(float /*DeltaTime*/)
 		const FVector G = GroundLlhOr(L, bHit);
 		const double FeetH = Llh.Z - C->GetSimpleCollisionHalfHeight() / 100.0;
 		Append(CsvPath, FString::Printf(TEXT("%lld,%s,%s,%d,%d,%.9f,%.9f,%.4f,%.4f,%.4f,%.4f,%s,%s,%d,%.3f,%d,%lld,%lld,%.0f,%s\n"),
-			Ms, bIsA ? TEXT("A") : TEXT("B"), PhaseNames[(int32)Phase], Id, C == Mine ? 1 : 0,
+			Ms, *RoleName, PhaseNames[(int32)Phase], Id, C == Mine ? 1 : 0,
 			Llh.Y, Llh.X, Llh.Z, E.X, E.Y, E.Z,
 			bHit ? *FString::Printf(TEXT("%.4f"), G.Z) : TEXT(""),
 			bHit ? *FString::Printf(TEXT("%.4f"), FeetH - G.Z) : TEXT(""),
@@ -553,7 +734,7 @@ void UPanNetBenchSubsystem::SampleGrid(const FVector& Around, const FString& Tag
 			const double Lon = Lon0 + LonOffsetDeg((I - 4.5) * 20.0, Lat0);
 			bool bHit = false;
 			const FVector G = GroundLlhOr(FPanMoon::LlhToUnreal(Georeference, Lat, Lon, Center.Z), bHit);
-			Append(GridPath, FString::Printf(TEXT("%lld,%s,%s,%d,%d,%.9f,%.9f,%s,%d\n"), Ms, bIsA ? TEXT("A") : TEXT("B"), *Tag, I, J, Lat, Lon,
+			Append(GridPath, FString::Printf(TEXT("%lld,%s,%s,%d,%d,%.9f,%.9f,%s,%d\n"), Ms, *RoleName, *Tag, I, J, Lat, Lon,
 				bHit ? *FString::Printf(TEXT("%.4f"), G.Z) : TEXT(""), bHit ? 1 : 0));
 		}
 	}
@@ -572,10 +753,10 @@ void UPanNetBenchSubsystem::Finish(const FString& Reason)
 	if (const APanCleaningNet* Net = APanCleaningNet::Get(GetWorld()))
 	{
 		Append(CsvPath, FString::Printf(TEXT("%lld,%s,evenement,propre_final,%.4f,hash=%llu,,,,,,,,,,,,,,%s"),
-			FDateTime::UtcNow().ToUnixTimestamp() * 1000, bIsA ? TEXT("A") : TEXT("B"), Net->GetTotalCleanedCm2() / 10000.0, Net->GetStateHash(), LINE_TERMINATOR));
+			FDateTime::UtcNow().ToUnixTimestamp() * 1000, *RoleName, Net->GetTotalCleanedCm2() / 10000.0, Net->GetStateHash(), LINE_TERMINATOR));
 	}
 	Append(CsvPath, FString::Printf(TEXT("%lld,%s,evenement,fin,%.1f,autre_vu_s=%.2f,autre_perdu_s=%.2f,visite=%.2f,depart=%.2f,%s,,,,,,,,,\n"),
-		FDateTime::UtcNow().ToUnixTimestamp() * 1000 + FDateTime::UtcNow().GetMillisecond(), bIsA ? TEXT("A") : TEXT("B"), TotalTime,
+		FDateTime::UtcNow().ToUnixTimestamp() * 1000 + FDateTime::UtcNow().GetMillisecond(), *RoleName, TotalTime,
 		OtherSeenAt, OtherLostAt, VisitStartedAt, LeaveStartedAt, *Reason));
 	UE_LOG(LogPanNet, Display, TEXT("Banc réseau terminé : %s"), *Reason);
 	if (APlayerController* PC = GetWorld()->GetFirstPlayerController())

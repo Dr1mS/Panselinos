@@ -88,6 +88,10 @@ public:
 
 	const Pan::Visor::VisorModel* GetModel() const { return Model.Get(); }
 
+	/** Banc (scénario P) : mêmes commandes que les boutons « Acheter » et « Équiper » de la Matrice. */
+	void BenchBuy() { OnBuy(); }
+	void BenchEquip(uint8 Tool) { OnEquip(Tool); }
+
 private:
 	void EnsureWidget();
 	void RemoveWidget();

@@ -50,6 +50,8 @@ private:
 
 	bool bActive = false;
 	bool bIsA = true;
+	FString RoleName = TEXT("A");   // A = hôte, B, C, D = clients
+	int32 RoleIndex = 0;
 	FString Scenario = TEXT("R1");
 	FString CsvPath;
 	FString GridPath;
@@ -77,6 +79,11 @@ private:
 	double FeelShotAt = -1.0;
 	double FeelEndAt = -1.0;
 	double FeelClock = 0.0;
+	// Scénario P (session de la brosse au premier achat).
+	int32 SessionStep = 0;
+	int32 SessionTrips = 0;
+	double SessionStepAt = 0.0;
+	double SessionStartedAt = 0.0;
 	FVector FeelBaseFwd = FVector::ForwardVector;
 
 	UPROPERTY(Transient) TObjectPtr<ACesiumGeoreference> Georeference;

@@ -506,12 +506,14 @@ uint64 APanCleaningNet::GetStateHash() const
 	std::vector<Pan::Contracts::MaskTileId> Tiles;
 	State->TilesNear(Pan::Contracts::Vec3d{ Pan::Contracts::kMoonRadiusM, 0, 0 }, 1e7, Tiles);
 	std::sort(Tiles.begin(), Tiles.end());
+	// Tuiles retenues : celles qui ont des texels propres ou entamés (brosse en quarts, PR 15) ; le
+	// TileHash couvre les deux.
 	TArray<uint8> Texels;
-	Texels.SetNumUninitialized(int32(Pan::Cleanliness::kTileBytes));
+	Texels.SetNumUninitialized(int32(Pan::Cleanliness::kTileBytes) * 2);
 	uint64 Hash = 1469598103934665603ull;
 	for (const Pan::Contracts::MaskTileId Tile : Tiles)
 	{
-		State->CopyTexels(Tile, 0, 0, Pan::Cleanliness::kTexelsPerSide, Pan::Cleanliness::kTexelsPerSide, Texels.GetData());
+		State->CopyRemovalTexels(Tile, 0, 0, Pan::Cleanliness::kTexelsPerSide, Pan::Cleanliness::kTexelsPerSide, Texels.GetData());
 		bool bAny = false;
 		for (const uint8 V : Texels) { if (V) { bAny = true; break; } }
 		if (!bAny)
