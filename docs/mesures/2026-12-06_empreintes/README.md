@@ -30,6 +30,14 @@ Lancement à deux : l'hôte avec `-PanNetHold=45` (il attend que le client soit 
   (2 cm de large, 10 cm/s), aucune empreinte n'est effacée du magasin, comme attendu.
 - Coût avec la trace seule (10 à 14 empreintes) : négligeable.
 
+## Arrivée en cours de partie (après la PR 17 mise à jour, 9b11faf)
+
+Chaque TileData est suivi, sur le même canal, d'un message FootprintTile (79) : la tuile puis
+`FootprintStore::ExportTile`. Le client fait `ImportTile` après la tuile du masque et `ReleaseTile` sur
+TileRelease ; l'hôte n'envoie une empreinte qu'aux joueurs qui tiennent sa tuile (`C.Held`). Essai : le
+client arrive après la marche de l'hôte ; il reçoit 239 tuiles et a les mêmes 14 empreintes que l'hôte,
+même empreinte des tuiles proches (TileHash combinés : 4e64c8f7aab0ca7e des deux côtés).
+
 ## Sous charge : 3 000 empreintes à moins de 20 m
 
 `-PanEmpreintesCharge=3000` pose 3 000 empreintes au hasard (graine fixe) autour de l'hôte avant la

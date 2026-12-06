@@ -209,6 +209,14 @@ struct APanCleaningNet::FCoop final : public Pan::Coop::IClientListener
 	{
 		if (Net.IsValid()) { Net->OnFootprintReceived(Payload); }
 	}
+	void OnFootprintTile(Pan::Contracts::MaskTileId Tile, const uint8_t* Data, size_t Size) override
+	{
+		if (Net.IsValid()) { Net->OnFootprintTileReceived(Tile, Data, Size); }
+	}
+	void OnTileReleased(Pan::Contracts::MaskTileId Tile) override
+	{
+		if (Net.IsValid()) { Net->OnFootprintTileReleased(Tile); }
+	}
 	void OnLedgerRecord(const Pan::Contracts::TxRecord& Record) override
 	{
 		if (Tools.IsValid()) { Tools->RefreshEconomy(); }
@@ -277,6 +285,11 @@ void APanCleaningNet::TickCoop()
 			{
 				if (WeakFeel.IsValid()) { WeakFeel->OnStrokeConfirmed(S, R); }
 				if (WeakSelf.IsValid()) { WeakSelf->OnStrokeAppliedForFootprints(S); }
+			};
+			// Empreintes déjà au sol : envoyées avec chaque tuile du masque (arrivée, demande, réparation).
+			Cores.ExportFootprintTile = [WeakSelf](Pan::Contracts::MaskTileId Tile, std::vector<uint8_t>& Out)
+			{
+				return WeakSelf.IsValid() && WeakSelf->Footprints && WeakSelf->Footprints->ExportTile(Tile, Out);
 			};
 			Coop->Host = MakeUnique<Pan::Coop::HostSession>(Cores);
 			Coop->RelaySubscribed = &Coop->Host->EventRelay();
@@ -992,6 +1005,21 @@ void APanCleaningNet::OnStrokeAppliedForFootprints(const Pan::Contracts::CleanSt
 	}
 }
 
+void APanCleaningNet::OnFootprintTileReceived(uint64 Tile, const uint8_t* Data, size_t Size)
+{
+	if (!Footprints) { Footprints = MakeShared<Pan::GroundDetail::FootprintStore>(); }
+	if (!Footprints->ImportTile(std::vector<uint8_t>(Data, Data + Size)))
+	{
+		UE_LOG(LogPanClean, Warning, TEXT("Empreintes : instantané de la tuile %llu refusé (%d octets)"), uint64(Tile), int32(Size));
+	}
+	FootprintStats.TilesImported++;
+}
+
+void APanCleaningNet::OnFootprintTileReleased(uint64 Tile)
+{
+	if (Footprints) { Footprints->ReleaseTile(Tile); }
+}
+
 void APanCleaningNet::OnFootprintReceived(const std::vector<uint8_t>& Payload)
 {
 	if (!Footprints) { Footprints = MakeShared<Pan::GroundDetail::FootprintStore>(); }
@@ -1039,7 +1067,7 @@ void APanCleaningNet::TickFootprints(float DeltaSeconds)
 				{
 					std::vector<uint8_t> Payload(Pan::GroundDetail::kFootprintEventBytes);
 					Pan::GroundDetail::EncodeFootprintEvent(Ev, Payload.data());
-					Coop->Host->BroadcastFootprint(Payload);
+					Coop->Host->BroadcastFootprint(Ev.Tile, Payload);
 				}
 			}
 		}
@@ -1094,6 +1122,8 @@ void APanCleaningNet::UpdateFootprintDecals()
 	FootprintStats.TilesWithPrints = 0;
 	FootprintStats.Framed = 0;
 	FootprintStats.NearestM = -1.0;
+	FootprintStats.Hash = 0;
+	for (const Pan::Contracts::MaskTileId Tile : Tiles) { FootprintStats.Hash ^= Footprints->TileHash(Tile) * 0x9E3779B97F4A7C15ull; }
 	const FVector PawnLoc = Pawn->GetActorLocation();
 	for (const Pan::Contracts::MaskTileId Tile : Tiles)
 	{
@@ -1108,10 +1138,9 @@ void APanCleaningNet::UpdateFootprintDecals()
 		for (const Pan::GroundDetail::Footprint& P : *Prints)
 		{
 			Pan::Contracts::Vec3d C;
-			if (!Pan::GroundDetail::FootprintCenter(Frame, P, C)) continue;
+			if (!Pan::GroundDetail::FootprintCenterAtRadius(Frame, P, FeetRadiusM, C)) continue;
 			FootprintStats.Framed++;
-			const FVector Radial = FVector(C.X, C.Y, C.Z).GetSafeNormal();
-			const FVector W = Georeference->TransformEarthCenteredEarthFixedPositionToUnreal(Radial * FeetRadiusM);
+			const FVector W = Georeference->TransformEarthCenteredEarthFixedPositionToUnreal(FVector(C.X, C.Y, C.Z));
 			const double D2 = FVector::DistSquared(W, PawnLoc);
 			const double DM = FMath::Sqrt(D2) / 100.0;
 			if (FootprintStats.NearestM < 0.0 || DM < FootprintStats.NearestM) { FootprintStats.NearestM = DM; }

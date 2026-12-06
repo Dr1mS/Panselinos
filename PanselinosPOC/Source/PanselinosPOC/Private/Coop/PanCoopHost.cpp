@@ -387,6 +387,15 @@ namespace Pan::Coop
 				++Stats.TilesSent;
 				Stats.TileBytesSent += M.Blob.size();
 				C.Ch.Send(MsgType::TileData, M);
+				std::vector<uint8_t> Prints;
+				if (!M.Blob.empty() && Cores.ExportFootprintTile && Cores.ExportFootprintTile(Tile, Prints))
+				{
+					std::vector<uint8_t> Msg(8 + Prints.size());
+					for (int B = 0; B < 8; ++B) Msg[B] = uint8_t(uint64_t(Tile) >> (8 * B));
+					std::copy(Prints.begin(), Prints.end(), Msg.begin() + 8);
+					C.TileTokens -= int64_t(Msg.size());
+					C.Ch.Push(MsgType::FootprintTile, Msg);
+				}
 			}
 		}
 
@@ -788,12 +797,12 @@ namespace Pan::Coop
 	const std::map<CellId, AreaCm2>& HostSession::CellTotals() const { return P->Cells; }
 	uint64_t HostSession::HostOrder() const { return P->Order; }
 
-	void HostSession::BroadcastFootprint(const std::vector<uint8_t>& Payload)
+	void HostSession::BroadcastFootprint(MaskTileId Tile, const std::vector<uint8_t>& Payload)
 	{
 		for (auto& Entry : P->Conns)
 		{
 			auto& C = Entry.second;
-			if (!C.bArrived || C.bClose) continue;
+			if (!C.bArrived || C.bClose || !C.Held.count(Tile)) continue;
 			C.Ch.Push(MsgType::Footprint, Payload);
 		}
 	}

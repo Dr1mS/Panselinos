@@ -63,6 +63,8 @@ struct FPanFootprintStats
 	double NearestM = -1.0;
 	int64 Strokes = 0;   // passages vus par le magasin d'empreintes
 	int64 Erased = 0;    // empreintes effacées par ces passages
+	int64 TilesImported = 0;   // client : instantanés de tuile reçus
+	uint64 Hash = 0;           // TileHash des tuiles proches, combinés (comparer hôte et client)
 	TArray<FVector> Nearest;   // centres des 8 décalques les plus proches (banc E : viser une empreinte)
 };
 
@@ -119,6 +121,10 @@ public:
 	void OnStrokeAppliedForFootprints(const Pan::Contracts::CleanStroke& Stroke);
 	/** Client : empreinte diffusée par l'hôte. */
 	void OnFootprintReceived(const std::vector<uint8_t>& Payload);
+	/** Client : empreintes d'une tuile du masque reçue (arrivée, demande, réparation). */
+	void OnFootprintTileReceived(uint64 Tile, const uint8_t* Data, size_t Size);
+	/** Client : tuile rendue à l'hôte, ses empreintes partent avec. */
+	void OnFootprintTileReleased(uint64 Tile);
 	FPanFootprintStats GetFootprintStats() const;
 	void ResetFootprintTiming();
 	/** Banc E : N empreintes au hasard autour du joueur local (hôte ou solo), pour le coût sous charge. */

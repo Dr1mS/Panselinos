@@ -96,6 +96,8 @@ namespace Pan::Coop
 		Ready = 77,          // ReadyMsg : fin de l'instantané d'arrivée
 		Footprint = 78,      // 20 octets de Pan::GroundDetail::EncodeFootprintEvent (sol proche, PR 17) :
 		                     // même canal ordonné que ReplStroke, donc même ordre que les passages
+		FootprintTile = 79,  // tuile (8 octets, petit-boutiste) puis FootprintStore::ExportTile : juste
+		                     // après le TileData de la même tuile (arrivée, demande, réparation)
 
 		// Transport
 		Fragment = 127,      // morceau d'un message trop gros pour un paquet

@@ -129,6 +129,15 @@ namespace Pan::Coop
 				Listener->OnFootprint(Payload);
 				return true;
 			}
+			case MsgType::FootprintTile:
+			{
+				if (Payload.size() < 8) return false;
+				uint64_t Tile = 0;
+				for (int B = 0; B < 8; ++B) Tile |= uint64_t(Payload[B]) << (8 * B);
+				if (!Held.count(MaskTileId(Tile))) return true;  // tuile rendue ou ignorée entre-temps
+				Listener->OnFootprintTile(MaskTileId(Tile), Payload.data() + 8, Payload.size() - 8);
+				return true;
+			}
 			case MsgType::ReplStroke:
 			{
 				ReplicatedStroke M;
@@ -277,6 +286,7 @@ namespace Pan::Coop
 			if (!Loaded.count(*It))
 			{
 				Release.push_back(*It);
+				P->Listener->OnTileReleased(*It);
 				It = P->Held.erase(It);
 			}
 			else

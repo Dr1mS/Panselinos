@@ -581,8 +581,8 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 			{
 				if (!Net) return;
 				const FPanFootprintStats S = Net->GetFootprintStats();
-				UE_LOG(LogPanNet, Display, TEXT("Empreintes (%s) : %d empreintes, %d décalques, TickFootprints %.3f ms en moyenne, %.3f ms au plus (%lld trames) ; %d tuiles proches, %d avec empreintes, %d placées, la plus proche à %.1f m ; %lld passages, %lld effacées"),
-					What, S.Prints, S.Decals, S.Frames ? S.TotalMs / double(S.Frames) : 0.0, S.MaxMs, S.Frames, S.Tiles, S.TilesWithPrints, S.Framed, S.NearestM, S.Strokes, S.Erased);
+				UE_LOG(LogPanNet, Display, TEXT("Empreintes (%s) : %d empreintes, %d décalques, TickFootprints %.3f ms en moyenne, %.3f ms au plus (%lld trames) ; %d tuiles proches, %d avec empreintes, %d placées, la plus proche à %.1f m ; %lld passages, %lld effacées, %lld tuiles reçues, empreinte %016llx"),
+					What, S.Prints, S.Decals, S.Frames ? S.TotalMs / double(S.Frames) : 0.0, S.MaxMs, S.Frames, S.Tiles, S.TilesWithPrints, S.Framed, S.NearestM, S.Strokes, S.Erased, S.TilesImported, S.Hash);
 			};
 			auto ShotE = [&](const TCHAR* Name)
 			{

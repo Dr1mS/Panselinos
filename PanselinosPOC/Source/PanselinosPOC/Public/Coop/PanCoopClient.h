@@ -63,6 +63,10 @@ namespace Pan::Coop
 		virtual void OnUnloadResult(const UnloadResultMsg& Result) { (void)Result; }
 		/** Empreinte de pas diffusée par l'hôte (sol proche, PR 17), octets bruts à décoder. */
 		virtual void OnFootprint(const std::vector<uint8_t>& Payload) { (void)Payload; }
+		/** Empreintes d'une tuile reçue (FootprintStore::ImportTile), juste après son TileData. */
+		virtual void OnFootprintTile(MaskTileId Tile, const uint8_t* Data, size_t Size) { (void)Tile; (void)Data; (void)Size; }
+		/** Tuile du masque rendue à l'hôte (TileRelease) : ses empreintes aussi (FootprintStore::ReleaseTile). */
+		virtual void OnTileReleased(MaskTileId Tile) { (void)Tile; }
 	};
 
 	struct ClientConfig

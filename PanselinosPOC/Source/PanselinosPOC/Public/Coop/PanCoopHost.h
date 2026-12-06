@@ -90,6 +90,9 @@ namespace Pan::Coop
 		/** Facultatif : chaque passage accepté par l'hôte (le sien ou celui d'un client), après son
 		 *  application au masque. Sert à l'affichage local de l'hôte (creusé du nettoyage, PR 15). */
 		std::function<void(const CleanStroke&, const CleanResult&)> OnStrokeApplied;
+		/** Facultatif (sol proche, PR 17) : instantané des empreintes d'une tuile, envoyé juste après
+		 *  chaque TileData de cette tuile (FootprintStore::ExportTile ; faux = rien à envoyer). */
+		std::function<bool(MaskTileId, std::vector<uint8_t>&)> ExportFootprintTile;
 	};
 
 	struct HostStats
@@ -179,9 +182,10 @@ namespace Pan::Coop
 		std::vector<PlayerRecord> Players() const;
 		uint32_t NumPlayersPresent() const;
 		uint64_t HostOrder() const;
-		/** Empreinte de pas (sol proche, PR 17) : diffusée à tous les joueurs arrivés, sur le canal ordonné
-		 *  des passages (elle s'applique chez eux dans le même ordre que chez l'hôte). */
-		void BroadcastFootprint(const std::vector<uint8_t>& Payload);
+		/** Empreinte de pas (sol proche, PR 17) : envoyée aux joueurs arrivés qui tiennent sa tuile (même
+		 *  règle d'intérêt que ReplStroke : sans les passages de la tuile, elle ne s'effacerait plus chez
+		 *  eux), sur le canal ordonné des passages (même ordre d'application que chez l'hôte). */
+		void BroadcastFootprint(MaskTileId Tile, const std::vector<uint8_t>& Payload);
 		const HostStats& Stats() const;
 
 		// Sauvegarde ----------------------------------------------------------
