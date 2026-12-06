@@ -1,5 +1,8 @@
 #include "PanNetBenchSubsystem.h"
 #include "Contracts/PanContracts.h"
+#include "Slice/PanEra0Subsystem.h"
+#include "Economy/PanEconomyAuthority.h"
+#include "CleaningTools/PanCleaningToolComponent.h"
 
 #include "Cesium3DTileset.h"
 #include "CesiumGeoreference.h"
@@ -140,6 +143,8 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 			if (Scenario == TEXT("R5")) { Lat = AntiLat; Lon = AntiLon; }
 			// C : hors de la zone patrimoniale (75 m autour du module), où les outils se coupent.
 			if (Scenario == TEXT("C")) { Lon = SiteLon + LonOffsetDeg(100.0, SiteLat); }
+			// S : partie solo de l'ère 0 (E0-12), depuis le point de départ des joueurs.
+			if (Scenario == TEXT("S")) { Lat = FPanMoon::StartLat; Lon = FPanMoon::StartLon; }
 		}
 		else
 		{
@@ -178,6 +183,14 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 				}
 			}
 		}
+		if (Scenario == TEXT("S") && PhaseTime > HoldSeconds && Me)
+		{
+			WalkStart = Me->GetActorLocation();
+			PC->bBenchClean = true;
+			Me->SetBenchPitch(-40.f);
+			Enter(EPhase::Walk);
+			break;
+		}
 		if (Scenario == TEXT("C") && PhaseTime > HoldSeconds && Me)
 		{
 			WalkStart = Me->GetActorLocation();
@@ -208,6 +221,13 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 			FPanInput Input;
 			Input.Move.Y = 1.0;
 			Me->PanApplyInput(Input, DeltaTime);
+			if (Scenario == TEXT("S") && (Me->GetActorLocation() - WalkStart).Length() / 100000.0 >= WalkKm)
+			{
+				PC->bBenchClean = false;
+				Me->BenchSpeedOverride = 0.f;
+				Enter(EPhase::Visit);
+				break;
+			}
 			if (Scenario == TEXT("C") && (Me->GetActorLocation() - WalkStart).Length() / 100000.0 >= WalkKm)
 			{
 				// Fin du passage : demi-tour, regard vers le sol nettoyé, capture.
@@ -230,6 +250,35 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 		}
 		break;
 	case EPhase::Visit:
+		if (Scenario == TEXT("S"))
+		{
+			auto Shot = [&](const TCHAR* Name)
+			{
+				FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Measurements") / Name), true, false);
+			};
+			auto Report = [&](const TCHAR* When)
+			{
+				UPanCleaningToolComponent* Tools = Me ? Me->GetTools() : nullptr;
+				const UPanEra0Subsystem* Era0 = UPanEra0Subsystem::Get(World);
+				const Pan::Economy::EconomyAuthority* Eco = Era0 ? Era0->GetEconomy() : nullptr;
+				const Pan::Contracts::WalletView W = Eco ? Eco->GetWallet() : Pan::Contracts::WalletView();
+				const APanCleaningNet* Net = APanCleaningNet::Get(World);
+				UE_LOG(LogPanNet, Display, TEXT("Ère 0 (%s) : outil %d, réserve %lld g, nettoyé %.3f m², portefeuille %lld / %lld / %lld, %llu transactions"),
+					When, Tools ? int32(Tools->GetEquippedTool()) : -1, Tools ? Tools->GetReserveG() : -1, Net ? Net->GetTotalCleanedCm2() / 10000.0 : -1.0,
+					int64(W.Balances.Values[0]), int64(W.Balances.Values[1]), int64(W.Balances.Values[2]), uint64(W.LedgerSize));
+			};
+			if (PhaseTime > 1.0 && PhaseTime - DeltaTime <= 1.0) { Report(TEXT("après le geste")); Shot(TEXT("vs_1_nettoyage.png")); }
+			// Au dépôt (150 m à l'est du module) : 3 m avant le pylône, puis « Interagir » (touche E).
+			if (PhaseTime > 2.0 && PhaseTime - DeltaTime <= 2.0) { PC->TeleportOnFoot(SiteLat, SiteLon + LonOffsetDeg(147.0, SiteLat)); }
+			if (PhaseTime > 9.0 && PhaseTime - DeltaTime <= 9.0 && Me && Me->GetTools())
+			{
+				const bool bOk = Me->GetTools()->Interact();
+				UE_LOG(LogPanNet, Display, TEXT("Interagir au dépôt : %s"), bOk ? TEXT("accepté") : TEXT("hors de portée"));
+			}
+			if (PhaseTime > 11.0 && PhaseTime - DeltaTime <= 11.0) { Report(TEXT("après le dépôt")); Shot(TEXT("vs_2_depot.png")); }
+			if (PhaseTime > 13.0) { Finish(TEXT("partie solo terminée")); }
+			break;
+		}
 		if (Scenario == TEXT("C"))
 		{
 			if (PhaseTime > 3.0 && PhaseTime - DeltaTime <= 3.0)

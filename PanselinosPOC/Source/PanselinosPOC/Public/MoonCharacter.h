@@ -17,6 +17,9 @@ class URadialGravityComponent;
  * - pas d'extrapolation sur les personnages distants : ils suivent les positions reçues, lissées,
  *   sans tomber quand la machine n'a pas le sol sous eux.
  */
+class UPanCleaningToolComponent;
+class UPanSoundComponent;
+
 UCLASS()
 class PANSELINOSPOC_API UPanCharacterMovement : public UCharacterMovementComponent
 {
@@ -89,6 +92,13 @@ public:
 	/** Vitesse imposée par un banc (cm/s, 0 = vitesses normales). */
 	float BenchSpeedOverride = 0.f;
 
+	/** Yeux = caméra (le regard vient du cap et de l'inclinaison, pas de la rotation du contrôleur). */
+	virtual void GetActorEyesViewPoint(FVector& OutLocation, FRotator& OutRotation) const override;
+
+	/** Outils de nettoyage (E0-3) et sons (E0-9) du joueur. */
+	UPanCleaningToolComponent* GetTools() const { return Tools; }
+	UPanSoundComponent* GetSound() const { return Sound; }
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -97,6 +107,12 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Caméra")
 	TObjectPtr<UCameraComponent> Camera;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Outils")
+	TObjectPtr<UPanCleaningToolComponent> Tools;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Son")
+	TObjectPtr<UPanSoundComponent> Sound;
 
 	/** Silhouette vue par les autres joueurs (cachée à son propre pilote). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Apparence")

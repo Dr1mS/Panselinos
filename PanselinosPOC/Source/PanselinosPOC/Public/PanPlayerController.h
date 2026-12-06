@@ -3,6 +3,8 @@
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerController.h"
 #include "Cleaning/PanCleaningNet.h"
+
+class APanDepotActor;
 #include "PanPlayerController.generated.h"
 
 class ACesiumGeoreference;
@@ -77,11 +79,25 @@ private:
 	UFUNCTION(Server, Reliable)
 	void ServerCleanStroke(FPanNetStroke Stroke);
 
+	/** Hôte : « vider ma réserve » au dépôt (E0-3). */
 	UFUNCTION(Server, Reliable)
-	void ServerEmptyReserve();
+	void ServerUnload(APanDepotActor* Depot, int32 Seq);
 
 	UFUNCTION(Client, Reliable)
-	void ClientCleanResult(int64 CleanedTotalCm2, int64 InDustG, int32 Refusal);
+	void ClientReserve(int64 ReserveG, bool bUnloaded);
+
+	UFUNCTION(Client, Reliable)
+	void ClientCleanResult(int64 CleanedTotalCm2, int64 ReserveG, int32 Refusal, int64 StrokeCleanedCm2, int64 StrokeDustG, int32 Flags);
+
+	void CycleTool();
+	void TickSlice();
+	bool bSliceWired = false;
+	bool bVisorWired = false;
+
+	/** P.É.N.É.L.O.P.E. (E0-6) sur la machine du joueur. */
+	UPROPERTY(VisibleAnywhere, Category = "Récit") TObjectPtr<class UPanNarrativeComponent> Narrative;
+	/** Composant d'outils déjà branché (routeurs, bus, économie). */
+	UPROPERTY(Transient) TObjectPtr<class UPanCleaningToolComponent> WiredTools;
 
 public:
 	/** Arrivée d'un joueur : l'hôte lui envoie l'état de propreté de la partie (provisoire, E0-10). */
@@ -95,10 +111,6 @@ private:
 
 	int32 ToolIndex = 2;
 	bool bCleaning = false;
-	bool bHasHead = false;
-	FVector LastHeadEcef = FVector::ZeroVector;
-	double StrokeTimer = 0.0;
-	int32 StrokeSeq = 0;
 	int64 DustG = 0;          // réserve (tenue par l'hôte, recopiée chez le client)
 	int64 MyCleanedCm2 = 0;   // aire nettoyée par ce joueur
 	int32 LastRefusal = 0;

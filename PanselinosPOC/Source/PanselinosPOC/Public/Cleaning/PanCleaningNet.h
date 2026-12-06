@@ -14,6 +14,7 @@
 #include "PanCleaningNet.generated.h"
 
 namespace Pan::Cleanliness { class CleanlinessAuthority; }
+namespace Pan::Contracts { struct CleanStroke; class ICleanAuthority; }
 class UTexture2D;
 
 /** Passage d'outil sur le réseau (CleanStroke + limites + ordre de l'hôte). */
@@ -55,7 +56,12 @@ public:
 	static APanCleaningNet* Get(const UWorld* World);
 
 	/** Hôte : applique un passage reçu d'un joueur. Renvoie l'aire nettoyée (cm²) et la poussière (g). */
-	bool HostApply(FPanNetStroke Stroke, int64& OutCleanedCm2, int64& OutDustG, int32& OutRefusal);
+	bool HostApply(FPanNetStroke Stroke, int64& OutCleanedCm2, int64& OutDustG, int32& OutRefusal, int32* OutFlags = nullptr);
+
+	/** Passage du contrat (E0-0) vers sa forme réseau (sans limites ni ordre). */
+	static FPanNetStroke FromContract(const Pan::Contracts::CleanStroke& Stroke);
+	/** Autorité de propreté de cette machine (lecture : visière, récit). */
+	const Pan::Contracts::ICleanAuthority* GetCleanliness() const;
 
 	virtual void Tick(float DeltaSeconds) override;
 

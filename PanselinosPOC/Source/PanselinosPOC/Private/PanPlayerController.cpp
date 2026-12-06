@@ -1,4 +1,16 @@
 #include "PanPlayerController.h"
+#include "Heritage/PanHeritageCatalog.h"
+#include "Heritage/PanHeritageSiteActor.h"
+#include "Narrative/PanNarrativeDirector.h"
+#include "Narrative/PanNarrativeComponent.h"
+#include "Economy/PanEconomyAuthority.h"
+#include "UI/PanVisorModel.h"
+#include "UI/PanVisorHUD.h"
+#include "Slice/PanEra0Subsystem.h"
+#include "Audio/PanSoundComponent.h"
+#include "Depot/PanDepotActor.h"
+#include "CleaningTools/PanPlayerTools.h"
+#include "CleaningTools/PanCleaningToolComponent.h"
 
 #include "Cesium3DTileset.h"
 #include "CesiumGeoreference.h"
@@ -23,6 +35,59 @@
 APanPlayerController::APanPlayerController()
 {
 	bShowMouseCursor = false;
+	// P.É.N.É.L.O.P.E. (E0-6) : un récit par machine, sur le contrôleur local.
+	Narrative = CreateDefaultSubobject<UPanNarrativeComponent>(TEXT("Narrative"));
+}
+
+void APanPlayerController::TickSlice()
+{
+	// Branchement de la partie de l'ère 0 (E0-12) sur la machine du joueur, une fois le pion et le HUD là.
+	UPanEra0Subsystem* Era0 = UPanEra0Subsystem::Get(GetWorld());
+	APanCleaningNet* Net = APanCleaningNet::Get(GetWorld());
+	if (!Era0 || !IsLocalController())
+	{
+		return;
+	}
+	const uint32 LocalId = PlayerState ? uint32(PlayerState->GetPlayerId()) : 1u;
+	if (!bSliceWired && GetPawn())
+	{
+		bSliceWired = true;
+		Pan::Contracts::GameEventBus& Bus = Era0->GetBus();
+		Narrative->InitNarrative(LocalId, HasAuthority(), &Bus);
+		Bus.Subscribe(Narrative->GetEventSink());
+		Narrative->SetAnchor(TEXT("chantier"), GetPawn()->GetActorLocation());
+		for (TActorIterator<APanDepotActor> It(GetWorld()); It; ++It)
+		{
+			Narrative->SetAnchor(TEXT("depot"), It->GetActorLocation());
+			break;
+		}
+		for (TActorIterator<APanHeritageSiteActor> It(GetWorld()); It; ++It)
+		{
+			std::vector<Pan::Contracts::HeritageSite> Sites;
+			It->GetCatalog().GetSites(Sites);
+			if (Narrative->GetDirector()) { Narrative->GetDirector()->SetSites(Sites); }
+			It->SetEventSink(&Bus);
+			break;
+		}
+	}
+	if (!bVisorWired)
+	{
+		if (APanVisorHUD* Visor = Cast<APanVisorHUD>(GetHUD()))
+		{
+			bVisorWired = true;
+			Era0->GetBus().Subscribe(Visor->GetEventSink());
+			if (Pan::Economy::EconomyAuthority* Economy = Era0->GetEconomy())
+			{
+				Visor->SetEconomyAuthority(Economy);
+			}
+			if (Net) { Visor->SetCleanliness(Net->GetCleanliness()); }
+			Visor->SetLocalPlayerId(LocalId);
+		}
+	}
+	if (Net && Narrative->GetDirector())
+	{
+		Narrative->GetDirector()->SetTeamCleanedCm2(Net->GetTotalCleanedCm2());
+	}
 }
 
 void APanPlayerController::BeginPlay()
@@ -73,6 +138,8 @@ void APanPlayerController::PlayerTick(float DeltaTime)
 			return;
 		}
 	}
+
+	TickSlice();
 
 	// Arrivée en cours de partie : demande l'état de propreté à l'hôte (une fois).
 	if (!bRequestedCleanSnapshot && GetNetMode() == NM_Client && APanCleaningNet::Get(GetWorld()))
@@ -126,111 +193,128 @@ void APanPlayerController::PlayerTick(float DeltaTime)
 		Drivable->PanApplyInput(Input, DeltaTime);
 	}
 
-	if (AnyJustPressed({ EKeys::T })) { ToolIndex = (ToolIndex + 1) % Pan::Contracts::kNumEra0Tools; }
-	if (AnyJustPressed({ EKeys::E })) { ServerEmptyReserve(); }
+	if (AnyJustPressed({ EKeys::T })) { CycleTool(); }
+	if (AnyJustPressed({ EKeys::E }))
+	{
+		// Interagir (E0-3) : vider la réserve au dépôt le plus proche, s'il est à portée.
+		AMoonCharacter* Walker = Cast<AMoonCharacter>(GetPawn());
+		if (UPanCleaningToolComponent* Tools = Walker ? Walker->GetTools() : nullptr) { Tools->Interact(); }
+	}
 	TickCleaning(DeltaTime);
 }
 
 void APanPlayerController::TickCleaning(float DeltaTime)
 {
-	using namespace Pan::Contracts;
+	// Geste de nettoyage (E0-3) : le composant d'outils du personnage découpe le geste en passages ;
+	// chaque passage part à l'hôte (ServerCleanStroke, appel local sur l'hôte), seul à écrire l'état.
 	AMoonCharacter* Walker = Cast<AMoonCharacter>(GetPawn());
-	bCleaning = Walker && (IsInputKeyDown(EKeys::LeftMouseButton) || bBenchClean) && !Walker->IsWaitingForGround();
-	if (!bCleaning || !PlayerCameraManager)
+	UPanCleaningToolComponent* Tools = Walker ? Walker->GetTools() : nullptr;
+	if (!Tools)
 	{
-		bHasHead = false;
+		bCleaning = false;
 		return;
 	}
-	const GddToolReference& Tool = kGddEra0Tools[ToolIndex];
+	if (WiredTools != Tools)
+	{
+		WiredTools = Tools;
+		TWeakObjectPtr<APanPlayerController> Self(this);
+		Tools->StrokeRouter = [Self](const Pan::Contracts::CleanStroke& S)
+		{
+			if (Self.IsValid()) { Self->ServerCleanStroke(APanCleaningNet::FromContract(S)); }
+		};
+		Tools->UnloadRouter = [Self](const Pan::Contracts::CommandId& Id, APanDepotActor* Depot)
+		{
+			if (Self.IsValid()) { Self->ServerUnload(Depot, int32(Id.Seq)); }
+		};
+		if (UPanEra0Subsystem* Era0 = UPanEra0Subsystem::Get(GetWorld()))
+		{
+			Tools->SetEventSink(&Era0->GetBus());
+			Tools->SetEconomy(Era0->GetEconomy());
+			Tools->GameClockMs = [W = TWeakObjectPtr<UWorld>(GetWorld())]() { return W.IsValid() ? int64(W->GetTimeSeconds() * 1000.0) : int64(0); };
+			if (UPanSoundComponent* Sound = Walker->GetSound())
+			{
+				Era0->GetBus().Subscribe(&Sound->GetEventSink());
+			}
+		}
+	}
+	// Pas d'action quand la Matrice de la visière est ouverte : le clic sert à l'interface.
+	bool bMatrixOpen = false;
+	if (const APanVisorHUD* Visor = Cast<APanVisorHUD>(GetHUD()))
+	{
+		bMatrixOpen = Visor->GetModel() && Visor->GetModel()->IsMatrixOpen();
+	}
+	bCleaning = (IsInputKeyDown(EKeys::LeftMouseButton) || bBenchClean) && !Walker->IsWaitingForGround() && !bMatrixOpen;
+	if (bCleaning) { Tools->StartPrimary(); } else { Tools->StopPrimary(); }
+	ToolIndex = FMath::Clamp(int32(Tools->GetEquippedTool()) - 1, 0, 3);
+	DustG = Tools->GetReserveG();
+}
 
-	// Tête d'outil : là où le regard touche le sol, à 3 m au plus.
-	FVector Eye = PlayerCameraManager->GetCameraLocation();
-	FVector Look = PlayerCameraManager->GetCameraRotation().Vector();
-	if (bBenchClean)
+void APanPlayerController::CycleTool()
+{
+	// Touche de débogage (le choix d'outil passe par la visière, E0-7) : outil débloqué suivant.
+	AMoonCharacter* Walker = Cast<AMoonCharacter>(GetPawn());
+	if (UPanCleaningToolComponent* Tools = Walker ? Walker->GetTools() : nullptr)
 	{
-		const FVector WalkerUp = FPanMoon::UpAt(Georeference, Walker->GetActorLocation());
-		Eye = Walker->GetActorLocation() + Walker->GetActorForwardVector() * 150.0 + WalkerUp * 100.0;
-		Look = -WalkerUp;
+		for (int32 Step = 1; Step <= 4; ++Step)
+		{
+			if (Tools->EquipTool(uint8((Tools->GetEquippedTool() - 1 + Step) % 4 + 1)))
+			{
+				break;
+			}
+		}
 	}
-	FHitResult Hit;
-	FCollisionQueryParams Query(SCENE_QUERY_STAT(PanToolHead), false, Walker);
-	if (!GetWorld()->LineTraceSingleByChannel(Hit, Eye, Eye + Look * 300.0, ECC_Visibility, Query))
-	{
-		bHasHead = false;
-		return;
-	}
-	const FVector Head = Hit.ImpactPoint;
-	const FVector Up = FPanMoon::UpAt(Georeference, Head);
-	DrawDebugCircle(GetWorld(), Head + Up * 2.0, Tool.WidthMm / 20.0, 32, FColor(255, 210, 120), false, -1.f, 0, 1.5f,
-		FVector::CrossProduct(Up, FPanMoon::EastAt(Georeference, Head)), FPanMoon::EastAt(Georeference, Head), false);
-
-	const FVector HeadEcef = Georeference->TransformUnrealPositionToEarthCenteredEarthFixed(Head);
-	if (!bHasHead)
-	{
-		bHasHead = true;
-		LastHeadEcef = HeadEcef;
-		StrokeTimer = 0.0;
-		return;
-	}
-	StrokeTimer += DeltaTime;
-	if (StrokeTimer < 0.1)
-	{
-		return;
-	}
-	// Vitesse de tête plafonnée par l'outil : la tête suit le regard avec du retard si on va trop vite.
-	const double MaxLenM = Tool.HeadSpeedMmPerS / 1000.0 * StrokeTimer;
-	FVector To = HeadEcef;
-	if (FVector::Dist(LastHeadEcef, To) > MaxLenM)
-	{
-		To = LastHeadEcef + (To - LastHeadEcef).GetSafeNormal() * MaxLenM;
-	}
-	FPanNetStroke S;
-	S.From = LastHeadEcef;
-	S.To = To;
-	S.Up = Georeference->TransformUnrealDirectionToEarthCenteredEarthFixed(Up).GetSafeNormal(); // la conversion passe aussi les cm en m
-	S.WidthMm = Tool.WidthMm;
-	S.Tool = int32(Tool.Tool);
-	S.Seq = ++StrokeSeq;
-	S.TimeMs = int64(GetWorld()->GetTimeSeconds() * 1000.0);
-	S.DurationMs = FMath::Max(1, int32(StrokeTimer * 1000.0));
-	ServerCleanStroke(S);
-	LastHeadEcef = To;
-	StrokeTimer = 0.0;
 }
 
 void APanPlayerController::ServerCleanStroke_Implementation(FPanNetStroke Stroke)
 {
-	using namespace Pan::Contracts;
 	APanCleaningNet* Net = APanCleaningNet::Get(GetWorld());
 	if (!Net)
 	{
 		return;
 	}
-	// Limites fixées par l'hôte : outil (valeurs GDD de kGddEra0Tools, provisoire) et place dans la réserve.
-	const GddToolReference* Tool = nullptr;
-	for (const GddToolReference& T : kGddEra0Tools) { if (int32(T.Tool) == Stroke.Tool) { Tool = &T; } }
-	if (!Tool)
-	{
-		ClientCleanResult(MyCleanedCm2, DustG, int32(CleanRefusal::UnknownTool));
-		return;
-	}
 	Stroke.Player = PlayerState ? PlayerState->GetPlayerId() : 0;
-	Stroke.LimitWidthMm = Tool->WidthMm;
-	Stroke.LimitHeadSpeedMmPerS = Tool->HeadSpeedMmPerS;
-	Stroke.LimitDustG = FMath::Max<int64>(0, Pan::Provisional::kProvisionalReserveG - DustG);
 	int64 Cleaned = 0, Dust = 0;
-	int32 Refusal = 0;
-	Net->HostApply(Stroke, Cleaned, Dust, Refusal);
-	if (Refusal != 0)
+	int32 Refusal = 0, Flags = 0;
+	Net->HostApply(Stroke, Cleaned, Dust, Refusal, &Flags);
+	if (Refusal != 0 && Refusal != int32(Pan::Contracts::CleanRefusal::ForbiddenZone))
 	{
-		UE_LOG(LogTemp, Warning, TEXT("Passage refusé : joueur %d, séquence %d, raison %d, longueur %.3f m en %d ms, largeur %d mm, altitude %.1f m, |haut| %.3f, cos %.3f"),
-			Stroke.Player, Stroke.Seq, Refusal, FVector::Dist(Stroke.From, Stroke.To), Stroke.DurationMs, Stroke.WidthMm,
-			Stroke.From.Length() - Pan::Contracts::kMoonRadiusM, Stroke.Up.Length(),
-			FVector::DotProduct(Stroke.Up.GetSafeNormal(), Stroke.From.GetSafeNormal()));
+		UE_LOG(LogTemp, Verbose, TEXT("Passage refusé : joueur %d, séquence %d, raison %d"), Stroke.Player, Stroke.Seq, Refusal);
 	}
 	MyCleanedCm2 += Cleaned;
-	DustG += Dust;
-	ClientCleanResult(MyCleanedCm2, DustG, Refusal);
+	int64 ReserveG = -1;
+	if (const UPanEra0Subsystem* Era0 = UPanEra0Subsystem::Get(GetWorld()))
+	{
+		if (Pan::CleaningTools::ToolHost* Host = Era0->GetToolHost())
+		{
+			ReserveG = Host->ReserveOf(Pan::Contracts::PlayerId(Stroke.Player)).AmountG();
+		}
+	}
+	ClientCleanResult(MyCleanedCm2, ReserveG, Refusal, Cleaned, Dust, Flags);
+}
+
+void APanPlayerController::ServerUnload_Implementation(APanDepotActor* Depot, int32 Seq)
+{
+	UPanEra0Subsystem* Era0 = UPanEra0Subsystem::Get(GetWorld());
+	Pan::CleaningTools::ToolHost* Host = Era0 ? Era0->GetToolHost() : nullptr;
+	if (!Depot || !Host || !GetPawn())
+	{
+		return;
+	}
+	const Pan::Contracts::PlayerId Who = Pan::Contracts::PlayerId(PlayerState ? PlayerState->GetPlayerId() : 0);
+	Pan::CleaningTools::Reserve& Reserve = Host->ReserveOf(Who);
+	const Pan::Depot::UnloadResult R = Depot->HostUnload(Pan::Contracts::CommandId{ Who, uint32(Seq) }, Era0->NowMs(),
+		GetPawn()->GetActorLocation(), Reserve, &Era0->GetBus());
+	ClientReserve(Reserve.AmountG(), R.IsAccepted());
+}
+
+void APanPlayerController::ClientReserve_Implementation(int64 ReserveG, bool bUnloaded)
+{
+	AMoonCharacter* Walker = Cast<AMoonCharacter>(GetPawn());
+	if (UPanCleaningToolComponent* Tools = Walker ? Walker->GetTools() : nullptr)
+	{
+		Tools->ReceiveReserveFromHost(ReserveG);
+	}
+	DustG = ReserveG;
 }
 
 void APanPlayerController::ServerRequestCleanSnapshot_Implementation()
@@ -257,18 +341,25 @@ void APanPlayerController::ClientCleanSnapshotDone_Implementation(int64 Snapshot
 	}
 }
 
-void APanPlayerController::ServerEmptyReserve_Implementation()
-{
-	// Provisoire : la réserve se vide d'un geste (le dépôt et la vente viendront de E0-3 / E0-4).
-	DustG = 0;
-	ClientCleanResult(MyCleanedCm2, DustG, 0);
-}
-
-void APanPlayerController::ClientCleanResult_Implementation(int64 CleanedTotalCm2, int64 InDustG, int32 Refusal)
+void APanPlayerController::ClientCleanResult_Implementation(int64 CleanedTotalCm2, int64 ReserveG, int32 Refusal, int64 StrokeCleanedCm2, int64 StrokeDustG, int32 Flags)
 {
 	MyCleanedCm2 = CleanedTotalCm2;
-	DustG = InDustG;
 	LastRefusal = Refusal;
+	AMoonCharacter* Walker = Cast<AMoonCharacter>(GetPawn());
+	if (UPanCleaningToolComponent* Tools = Walker ? Walker->GetTools() : nullptr)
+	{
+		Pan::Contracts::CleanResult R;
+		R.Refusal = Pan::Contracts::CleanRefusal(Refusal);
+		R.CleanedCm2 = StrokeCleanedCm2;
+		R.DustG = StrokeDustG;
+		R.Flags = uint32_t(Flags);
+		Tools->ReceiveStrokeResult(R);
+		if (ReserveG >= 0)
+		{
+			Tools->ReceiveReserveFromHost(ReserveG);
+		}
+		DustG = Tools->GetReserveG();
+	}
 }
 
 bool APanPlayerController::ComputeSpawn(EPanMode NewMode, const FVector& Near, const FVector& Heading, FVector& OutLocation, FRotator& OutRotation) const
@@ -424,7 +515,7 @@ void APanPlayerController::ResetToSite()
 	{
 		return;
 	}
-	const FVector At = FPanMoon::LlhToUnreal(Georeference, FPanMoon::Apollo11Lat, FPanMoon::Apollo11Lon, 1500.0);
+	const FVector At = FPanMoon::LlhToUnreal(Georeference, FPanMoon::StartLat, FPanMoon::StartLon, 1500.0);
 	const FVector Heading = -FPanMoon::EastAt(Georeference, At); // soleil dans le dos
 	PendingHeading = Heading;
 	ServerSpawnAndPossess(EPanMode::Flyer, At, FRotationMatrix::MakeFromXZ(Heading, FPanMoon::UpAt(Georeference, At)).Rotator());

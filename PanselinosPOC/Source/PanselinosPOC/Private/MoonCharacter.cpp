@@ -8,6 +8,8 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Net/UnrealNetwork.h"
+#include "Audio/PanSoundComponent.h"
+#include "CleaningTools/PanCleaningToolComponent.h"
 #include "PanMoon.h"
 #include "RadialGravityComponent.h"
 #include "UObject/ConstructorHelpers.h"
@@ -56,6 +58,9 @@ AMoonCharacter::AMoonCharacter(const FObjectInitializer& ObjectInitializer)
 	Camera->SetRelativeLocation(FVector(0.0, 0.0, 70.0)); // yeux à ~1,6 m du sol
 	Camera->bUsePawnControlRotation = false;
 	Camera->SetFieldOfView(80.f);
+
+	Tools = CreateDefaultSubobject<UPanCleaningToolComponent>(TEXT("Outils"));
+	Sound = CreateDefaultSubobject<UPanSoundComponent>(TEXT("Son"));
 
 	// Silhouette simple (cylindre de 1,8 m) : visible des autres joueurs seulement.
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderMesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
@@ -256,4 +261,10 @@ void AMoonCharacter::PanApplyInput(const FPanInput& Input, float DeltaTime)
 	{
 		StopJumping();
 	}
+}
+
+void AMoonCharacter::GetActorEyesViewPoint(FVector& OutLocation, FRotator& OutRotation) const
+{
+	OutLocation = Camera->GetComponentLocation();
+	OutRotation = Camera->GetComponentRotation();
 }

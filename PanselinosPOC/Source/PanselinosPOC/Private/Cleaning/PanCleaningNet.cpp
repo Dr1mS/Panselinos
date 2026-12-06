@@ -2,6 +2,8 @@
 #include "Cleaning/PanCleaningNet.h"
 
 #include "Cleanliness/PanCleanliness.h"
+#include "CleaningTools/PanPlayerTools.h"
+#include "Slice/PanEra0Subsystem.h"
 #include "Heritage/PanHeritageCatalog.h"
 #include "CesiumGeoreference.h"
 #include "Engine/Texture2D.h"
@@ -27,6 +29,37 @@ namespace
 {
 	Pan::Contracts::Vec3d ToVec(const FVector& V) { return { V.X, V.Y, V.Z }; }
 	FVector FromVec(const Pan::Contracts::Vec3d& V) { return FVector(V.X, V.Y, V.Z); }
+
+	Pan::Contracts::CleanStroke ToContract(const FPanNetStroke& S)
+	{
+		using namespace Pan::Contracts;
+		CleanStroke Stroke;
+		Stroke.Id.Player = PlayerId(S.Player);
+		Stroke.Id.Seq = uint32_t(S.Seq);
+		Stroke.Tool = ToolId(S.Tool);
+		Stroke.From = ToVec(S.From);
+		Stroke.To = ToVec(S.To);
+		Stroke.Up = ToVec(S.Up);
+		Stroke.WidthMm = S.WidthMm;
+		Stroke.TimeMs = S.TimeMs;
+		Stroke.DurationMs = uint32_t(FMath::Max(0, S.DurationMs));
+		return Stroke;
+	}
+}
+
+FPanNetStroke APanCleaningNet::FromContract(const Pan::Contracts::CleanStroke& S)
+{
+	FPanNetStroke Out;
+	Out.From = FromVec(S.From);
+	Out.To = FromVec(S.To);
+	Out.Up = FromVec(S.Up);
+	Out.WidthMm = S.WidthMm;
+	Out.Tool = int32(S.Tool);
+	Out.Player = int32(S.Id.Player);
+	Out.Seq = int32(S.Id.Seq);
+	Out.TimeMs = S.TimeMs;
+	Out.DurationMs = int32(S.DurationMs);
+	return Out;
 }
 
 APanCleaningNet::APanCleaningNet()
@@ -78,22 +111,53 @@ void APanCleaningNet::BeginPlay()
 	}
 }
 
-bool APanCleaningNet::HostApply(FPanNetStroke Stroke, int64& OutCleanedCm2, int64& OutDustG, int32& OutRefusal)
+bool APanCleaningNet::HostApply(FPanNetStroke Stroke, int64& OutCleanedCm2, int64& OutDustG, int32& OutRefusal, int32* OutFlags)
 {
+	using namespace Pan::Contracts;
 	check(HasAuthority());
+	OutCleanedCm2 = OutDustG = 0;
+	if (OutFlags) { *OutFlags = 0; }
 	if (!State)
 	{
-		OutCleanedCm2 = OutDustG = 0;
-		OutRefusal = int32(Pan::Contracts::CleanRefusal::NotLoaded);
+		OutRefusal = int32(CleanRefusal::NotLoaded);
 		return false;
 	}
-	Stroke.HostOrder = NextHostOrder;
-	Apply(Stroke, OutCleanedCm2, OutDustG, OutRefusal);
-	if (OutRefusal != 0)
+	// Hôte des outils (E0-3) : outil débloqué, limites du joueur, réserve qui fait foi. Il appelle
+	// l'autorité de propreté ; APanCleaningNet reste le seul écrivain de l'état (puis diffusion).
+	Pan::CleaningTools::ToolHost* Host = nullptr;
+	if (const UPanEra0Subsystem* Era0 = UPanEra0Subsystem::Get(GetWorld()))
 	{
-		return false;
+		Host = Era0->GetToolHost();
 	}
-	++NextHostOrder;
+	if (Host)
+	{
+		const CleanStroke In = ToContract(Stroke);
+		ReplicatedStroke Rep;
+		const CleanResult R = Host->ProcessStroke(In, *State, &Rep);
+		OutRefusal = int32(R.Refusal);
+		OutCleanedCm2 = R.CleanedCm2;
+		OutDustG = R.DustG;
+		if (OutFlags) { *OutFlags = int32(R.Flags); }
+		if (!R.IsAccepted())
+		{
+			return false;
+		}
+		Stroke.LimitDustG = Rep.Limits.MaxDustG;
+		Stroke.LimitWidthMm = Rep.Limits.MaxWidthMm;
+		Stroke.LimitHeadSpeedMmPerS = Rep.Limits.MaxHeadSpeedMmPerS;
+		TotalCleanedCm2 += R.CleanedCm2;
+		if (R.CleanedCm2 > 0) { ++Revision; }
+	}
+	else
+	{
+		// Sans hôte des outils (banc, carte sans partie) : limites portées par le passage.
+		Apply(Stroke, OutCleanedCm2, OutDustG, OutRefusal);
+		if (OutRefusal != 0)
+		{
+			return false;
+		}
+	}
+	Stroke.HostOrder = NextHostOrder++;
 	MulticastStroke(Stroke);
 	return true;
 }
@@ -130,16 +194,7 @@ void APanCleaningNet::MulticastStroke_Implementation(const FPanNetStroke& Stroke
 void APanCleaningNet::Apply(const FPanNetStroke& S, int64& OutCleanedCm2, int64& OutDustG, int32& OutRefusal)
 {
 	using namespace Pan::Contracts;
-	CleanStroke Stroke;
-	Stroke.Id.Player = PlayerId(S.Player);
-	Stroke.Id.Seq = uint32_t(S.Seq);
-	Stroke.Tool = ToolId(S.Tool);
-	Stroke.From = ToVec(S.From);
-	Stroke.To = ToVec(S.To);
-	Stroke.Up = ToVec(S.Up);
-	Stroke.WidthMm = S.WidthMm;
-	Stroke.TimeMs = S.TimeMs;
-	Stroke.DurationMs = uint32_t(FMath::Max(0, S.DurationMs));
+	const CleanStroke Stroke = ToContract(S);
 	StrokeLimits Limits;
 	Limits.MaxDustG = S.LimitDustG;
 	Limits.MaxWidthMm = S.LimitWidthMm;
@@ -596,4 +651,9 @@ void APanCleaningNet::UpdateDisplay(bool bForce)
 	DisplayAccum = 0.0;
 	UpdateWindow(Near, FeetEcef, Dt);
 	UpdateWindow(Far, FeetEcef, Dt);
+}
+
+const Pan::Contracts::ICleanAuthority* APanCleaningNet::GetCleanliness() const
+{
+	return State.Get();
 }

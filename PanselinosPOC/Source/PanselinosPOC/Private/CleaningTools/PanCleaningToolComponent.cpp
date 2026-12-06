@@ -103,16 +103,19 @@ void UPanCleaningToolComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	// Pieds : sol sous le personnage ; regard : rotation de contrôle.
 	FVector FeetU, GroundN;
 	if (!FPanMoon::TraceGround(GetWorld(), Georeference, Pawn->GetActorLocation(), FeetU, GroundN, Pawn)) return;
-	const FVector ViewDir = Pawn->GetControlRotation().Vector();
 	FVector EyeU;
 	FRotator EyeRot;
 	Pawn->GetActorEyesViewPoint(EyeU, EyeRot);
+	// Intégration POC : le regard du personnage lunaire est celui de la caméra (cap + inclinaison), pas
+	// la rotation du contrôleur.
+	const FVector ViewDir = EyeRot.Vector();
 
 	ToolHeadInput In;
 	In.bAction = bPrimaryHeld;
 	In.bPrecision = bPrecisionHeld;
 	ToMoonFixed(FeetU, In.Feet);
-	const FVector Dir = Georeference->TransformUnrealDirectionToEarthCenteredEarthFixed(ViewDir);
+	// Intégration POC : la conversion de direction de Cesium passe aussi les cm en m (longueur 0,01).
+	const FVector Dir = Georeference->TransformUnrealDirectionToEarthCenteredEarthFixed(ViewDir).GetSafeNormal();
 	In.Facing = Vec3d{ Dir.X, Dir.Y, Dir.Z };
 
 	// Point visé : impact du regard sur le sol, s'il est assez proche.
@@ -121,7 +124,7 @@ void UPanCleaningToolComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	if (GetWorld()->LineTraceSingleByChannel(Hit, EyeU, EyeU + ViewDir * AimTraceCm, ECC_Visibility, Params))
 	{
 		In.bHasAim = ToMoonFixed(Hit.ImpactPoint, In.Aim);
-		const FVector N = Georeference->TransformUnrealDirectionToEarthCenteredEarthFixed(Hit.ImpactNormal);
+		const FVector N = Georeference->TransformUnrealDirectionToEarthCenteredEarthFixed(Hit.ImpactNormal).GetSafeNormal();
 		In.bHasGroundUp = true;
 		In.GroundUp = Vec3d{ N.X, N.Y, N.Z };
 	}

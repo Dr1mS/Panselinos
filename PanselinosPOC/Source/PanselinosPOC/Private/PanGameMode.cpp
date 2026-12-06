@@ -23,6 +23,7 @@
 #include "Contracts/PanContracts.h"
 #include "Cleaning/PanProvisionalCleaning.h"
 #include "Sky/PanSky.h"
+#include "UI/PanVisorHUD.h"
 
 // Le build packagé (UAT) voit la macro Windows DrawText (DrawTextW) : elle masquerait AHUD::DrawText.
 #ifdef DrawText
@@ -32,7 +33,8 @@
 APanGameMode::APanGameMode()
 {
 	PlayerControllerClass = APanPlayerController::StaticClass();
-	HUDClass = APanHUD::StaticClass();
+	// Visière de l'ère 0 (E0-7) ; le HUD de mesure du POC reste sous F4.
+	HUDClass = APanVisorHUD::StaticClass();
 	DefaultPawnClass = AMoonFlyer::StaticClass();
 }
 
@@ -51,7 +53,7 @@ APawn* APanGameMode::SpawnDefaultPawnAtTransform_Implementation(AController* New
 	{
 		return Super::SpawnDefaultPawnAtTransform_Implementation(NewPlayer, SpawnTransform);
 	}
-	const FVector At = FPanMoon::LlhToUnreal(Geo, FPanMoon::Apollo11Lat, FPanMoon::Apollo11Lon, 1500.0);
+	const FVector At = FPanMoon::LlhToUnreal(Geo, FPanMoon::StartLat, FPanMoon::StartLon, 1500.0);
 	// Regard vers l'ouest : le soleil (à l'est) est dans le dos, le sol est éclairé.
 	const FVector Heading = -FPanMoon::EastAt(Geo, At);
 	FActorSpawnParameters Params;
@@ -136,5 +138,5 @@ void APanHUD::DrawHUD()
 			PanPC->GetMyCleanedCm2() / 10000.0, Net ? Net->GetTotalCleanedCm2() / 10000.0 : 0.0), Text);
 	}
 	Y = Canvas->ClipY - 40.f;
-	Line(TEXT("1 à pied   2 rover   3 vol   ZQSD/WASD bouger   souris regarder   clic gauche nettoyer   T outil   E vider   Espace sauter   Maj accélérer   R retour à Apollo 11   Échap quitter"), Dim);
+	Line(TEXT("1 à pied   2 rover   3 vol   ZQSD/WASD bouger   souris regarder   clic gauche nettoyer   E vider au dépôt   Tab visière   T outil   Espace sauter   Maj accélérer   R retour à Apollo 11   Échap quitter"), Dim);
 }
