@@ -500,6 +500,9 @@ namespace
 		int64_t Cm2 = 0;
 		int Strokes = 0, Refused = 0;
 		double MaxLenM = 0.0;
+		double MaxAreaRatio = 0.0;  // largeur × longueur / (largeur de l'outil × plafond × durée)
+		LengthMm MinWidthMm = 1 << 30;
+		int64_t TotalMs = 0;
 
 		static CleanlinessConfig Cfg()
 		{
@@ -548,6 +551,9 @@ namespace
 				if (!R.IsAccepted()) ++Refused;
 				Cm2 += R.CleanedCm2;
 				MaxLenM = std::max(MaxLenM, PanTest::Dist(H.From, H.To));
+				MaxAreaRatio = std::max(MaxAreaRatio, double(H.WidthMm) * PanTest::Dist(H.From, H.To) * 1000.0
+					/ (double(Lim.MaxWidthMm) * double(Lim.MaxHeadSpeedMmPerS) * double(H.DurationMs) * 1e-3));
+				MinWidthMm = std::min(MinWidthMm, H.WidthMm);
 			}
 		}
 	};
@@ -561,7 +567,8 @@ namespace
 			CHECK(R.Strokes == 0 && R.Head.IsHeadDown());
 		}
 		// Frotter sur place à la brosse : le curseur fait des allers-retours de 20 cm,
-		// 1 par seconde ; la tête suit à 40 cm/s au plus ; la bande se creuse puis compte.
+		// 1 par seconde (63 cm/s au plus vite, au-dessus des 40 cm/s de la brosse :
+		// le trait s'amincit au milieu de chaque aller). La tête colle au curseur.
 		{
 			FollowRun R(ToolId::Toothbrush, 20, 100, 4);
 			for (int F = 0; F < 62 * 6; ++F)
@@ -569,15 +576,16 @@ namespace
 				const double Ph = double(F) * 0.016;
 				R.Frame(true, 0.0, 0.4 + 0.1 * std::sin(Ph * 2.0 * 3.14159265358979), 0.0);
 			}
-			std::printf("suivi du curseur, brosse frottée 6 s sur 20 cm : %d passages, %d refusés, %.4f m², passage le plus long %.1f cm\n", R.Strokes, R.Refused, double(R.Cm2) / 1e4, R.MaxLenM * 100.0);
+			std::printf("suivi du curseur, brosse frottée 6 s sur 20 cm : %d passages, %d refusés, %.4f m², trait de %d à 20 mm, débit au plus %.2f × l'outil\n",
+				R.Strokes, R.Refused, double(R.Cm2) / 1e4, int(R.MinWidthMm), R.MaxAreaRatio);
 			CHECK(R.Refused == 0 && R.Strokes > 30);
-			CHECK(R.Cm2 > 30);                    // la bande de 20 cm × 2 cm a reçu ses 4 quarts
-			CHECK(R.MaxLenM <= 0.4 * 0.1 + 1e-6); // jamais plus vite que 40 cm/s sur 100 ms
+			CHECK(R.Cm2 > 30);
+			CHECK(R.MinWidthMm < 20 && R.MinWidthMm >= 2);
+			CHECK(R.MaxAreaRatio <= 1.001);
 		}
-		// En marchant à la balayette (20 cm/s au plus) : le curseur avance avec le joueur.
-		// Plus lent que l'outil : traînée continue. Plus vite : la tête se lève et se
-		// repose au curseur dès qu'elle a 30 cm de retard (traînée en pointillés), le
-		// débit reste celui de l'outil.
+		// En marchant à la balayette (20 cm/s) : le curseur avance avec le joueur.
+		// Plus lent que l'outil : traînée continue de pleine largeur. Plus vite :
+		// traînée continue plus fine, même aire par seconde (débit du GDD).
 		for (const double Walk : { 0.15, 0.6 })
 		{
 			FollowRun R(ToolId::HandBroom, 250, 200, 1);
@@ -589,17 +597,46 @@ namespace
 			const double Continuous = 0.25 * Walk * 10.0;  // largeur × distance, m²
 			const double Capped = 0.25 * 0.2 * 10.0;       // largeur × vitesse de l'outil
 			const double Expected = std::min(Continuous, Capped);
-			std::printf("suivi du curseur, balayette en marchant 10 s à %.0f cm/s : %.3f m² (plafond %.3f), %d refusés\n", Walk * 100.0, double(R.Cm2) / 1e4, Expected, R.Refused);
+			std::printf("suivi du curseur, balayette en marchant 10 s à %.0f cm/s : %.3f m² (plafond %.3f), trait de %d mm, %d refusés\n",
+				Walk * 100.0, double(R.Cm2) / 1e4, Expected, int(R.MinWidthMm), R.Refused);
 			CHECK(R.Refused == 0);
-			if (Walk < 0.2) CHECK(double(R.Cm2) / 1e4 > 0.9 * Continuous && double(R.Cm2) / 1e4 < 1.1 * Continuous);
-			else CHECK(double(R.Cm2) / 1e4 > 0.6 * Capped && double(R.Cm2) / 1e4 <= 1.05 * Capped);
+			CHECK(double(R.Cm2) / 1e4 > 0.9 * Expected && double(R.Cm2) / 1e4 <= 1.05 * Expected);
+			if (Walk > 0.2) CHECK(R.MinWidthMm < 250 / 2);
+			CHECK(R.MaxAreaRatio <= 1.001);
 		}
-		// Geste brusque (2 m d'un coup) : la tête se lève, pas de trait de 2 m.
+		// Caméra balayée en tous sens à la brosse : arc de 70 cm de rayon autour des
+		// pieds (portée de la brosse : 90 cm), aller-retour sur 90° en 1 s (3,5 m/s au plus
+		// vite), puis 4 fois par seconde (14 m/s : au-delà de 10 fois l'outil, trait pointillé).
+		// Rien n'est refusé, le débit ne dépasse jamais celui de l'outil, le trait
+		// suit la courbe (passages courts dans les virages).
+		for (const double Turns : { 1.0, 4.0 })
+		{
+			FollowRun R(ToolId::Toothbrush, 20, 100, 4);
+			double PathM = 0.0;
+			double PX = 0.7, PY = 0.0;
+			for (int F = 0; F < 62 * 4; ++F)  // 4 s
+			{
+				const double Ph = double(F) * 0.016;
+				const double A = 0.25 * 3.14159265358979 * (1.0 - std::cos(Ph * 2.0 * 3.14159265358979 * Turns));
+				const double X = 0.7 * std::cos(A), Y = 0.7 * std::sin(A);
+				PathM += std::sqrt((X - PX) * (X - PX) + (Y - PY) * (Y - PY));
+				PX = X; PY = Y;
+				R.Frame(true, 0.0, X, Y);
+			}
+			const double CapM2 = 0.02 * 0.4 * 4.0 / 4.0;  // 2 cm × 40 cm/s × 4 s, en quarts de couche
+			std::printf("suivi du curseur, caméra balayée %.0f fois par seconde (%.1f m parcourus) : %d passages, %d refusés, %.4f m² (plafond %.4f), trait de %d mm, débit au plus %.2f × l'outil\n",
+				Turns, PathM, R.Strokes, R.Refused, double(R.Cm2) / 1e4, CapM2, int(R.MinWidthMm), R.MaxAreaRatio);
+			CHECK(R.Refused == 0);
+			CHECK(R.MaxAreaRatio <= 1.001);
+			CHECK(double(R.Cm2) / 1e4 <= 1.02 * CapM2 && double(R.Cm2) / 1e4 > 0.3 * CapM2);
+			CHECK(R.MinWidthMm >= 2);
+		}
+		// Saut du curseur (plus de 1,5 m d'un coup) : la tête se lève, pas de trait.
 		{
 			FollowRun R(ToolId::HandBroom, 250, 200, 1);
-			for (int F = 0; F < 30; ++F) R.Frame(true, 0.0, 0.5 + 0.004 * F, 0.0);
-			for (int F = 0; F < 30; ++F) R.Frame(true, 0.0, 1.4, 0.8);
-			CHECK(R.MaxLenM <= 0.2 * 0.1 + 1e-6);
+			for (int F = 0; F < 30; ++F) R.Frame(true, 0.0, -0.9 + 0.004 * F, 0.0);
+			for (int F = 0; F < 30; ++F) R.Frame(true, 0.0, 1.2, 0.6);
+			CHECK(R.MaxLenM < 0.5);
 			CHECK(R.Refused == 0);
 			// Hors de portée (au-delà de FollowReachMm, 3,5 m des pieds) : levée.
 			R.Frame(true, 0.0, 4.0, 0.0);

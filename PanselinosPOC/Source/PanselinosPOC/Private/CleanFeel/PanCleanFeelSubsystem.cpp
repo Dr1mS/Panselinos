@@ -1,8 +1,6 @@
 // Pansélinos - Ressenti du nettoyage : colle Unreal. Voir Public/CleanFeel/PanCleanFeelSubsystem.h.
 // Non compilé dans le cloud (pas d'Unreal) : le fil POC le compile et l'essaie.
 #include "CleanFeel/PanCleanFeelSubsystem.h"
-#include "Misc/CommandLine.h"
-#include "Misc/Parse.h"
 
 #include "CleanFeel/PanCleanFeel.h"
 #include "Cleanliness/PanCleanliness.h"
@@ -42,16 +40,15 @@ namespace
 	constexpr double kDustDensityGPerCm2 = 0.01; // 100 g/m² (Data/Balance/ere0.json), pour estimer la poussière d'un passage prédit
 
 	// Profondeur du creusé, purement visuelle (le débit, les m² et la poussière n'en dépendent pas).
-	// Décision du 6 décembre : 1 cm ; essai demandé à 3 cm. Au lancement : -ProfondeurNettoyage=3,
-	// en jeu : console « pan.Nettoyage.ProfondeurCm 3 ».
+	// Décision d'Adrien du 6 décembre au soir, après l'essai : 3 cm (avant : 1 cm). Au lancement :
+	// -ProfondeurNettoyage=1, en jeu : console « pan.Nettoyage.ProfondeurCm 1 ».
 	TAutoConsoleVariable<float> CVarDepthCm(
 		TEXT("pan.Nettoyage.ProfondeurCm"), 3.f,
-		TEXT("Profondeur visible du sol nettoyé, en cm (0 à 10 ; 3 = choix d'Adrien après l'essai du 6 décembre, 1 = décision du matin)."),
+		TEXT("Profondeur visible du sol nettoyé, en cm (0 à 10 ; 3 = choix d'Adrien du 6 décembre)."),
 		ECVF_Default);
 }
 
 UPanCleanFeelSubsystem::UPanCleanFeelSubsystem() = default;
-UPanCleanFeelSubsystem::UPanCleanFeelSubsystem(FVTableHelper& Helper) : Super(Helper) {}
 UPanCleanFeelSubsystem::~UPanCleanFeelSubsystem() = default;
 
 UPanCleanFeelSubsystem* UPanCleanFeelSubsystem::Get(const UWorld* World)
@@ -248,21 +245,6 @@ void UPanCleanFeelSubsystem::UpdateWindow(const FVector& FeetEcef, bool bForce)
 	W.SizeM = kWindowSizeM;
 	W.Texels = kWindowTexels;
 	Window->Fill(Mask, Traces.get(), W, WinData);
-	if (FParse::Param(FCommandLine::Get(), TEXT("PanFeelDump")))
-	{
-		// Diagnostic : texels non nuls de la fenêtre et histogramme de la profondeur (G).
-		int32 NonZero = 0, Hist[5] = { 0, 0, 0, 0, 0 };
-		for (size_t K = 0; K + 3 < WinData.size(); K += 4)
-		{
-			if (WinData[K] | WinData[K + 1] | WinData[K + 2] | WinData[K + 3])
-			{
-				++NonZero;
-				++Hist[FMath::Clamp((int32(WinData[K + 1]) + 32) / 64, 0, 4)];
-			}
-		}
-		UE_LOG(LogPanCleanFeel, Display, TEXT("Fenêtre du creusé : %d texels non nuls, profondeur G ~0:%d 1/4:%d 2/4:%d 3/4:%d 4/4:%d, boîte %d..%d x %d..%d"),
-			NonZero, Hist[0], Hist[1], Hist[2], Hist[3], Hist[4], Window->BoxI0, Window->BoxI1, Window->BoxJ0, Window->BoxJ1);
-	}
 
 	// Envoi : seulement la boîte des texels non nuls (et l'ancienne, effacée).
 	const int32 I0 = bRecentered ? 0 : FMath::Min(LastBox[0], Window->BoxI0);
@@ -277,13 +259,6 @@ void UPanCleanFeelSubsystem::UpdateWindow(const FVector& FeetEcef, bool bForce)
 		for (int32 J = J0; J < J1; ++J)
 		{
 			FMemory::Memcpy(Copy + size_t(J - J0) * W4, WinData.data() + (size_t(J) * kWindowTexels + size_t(I0)) * 4, W4);
-		}
-		// T_CleanFeel est importée en BGRA8 (format des textures 8 bits d'Unreal) : l'octet 0 en mémoire
-		// est le bleu. La fenêtre est en RGBA ; sans cet échange, le shader lirait l'outil à la place du bord.
-		if (FeelTexture->GetPixelFormat() == PF_B8G8R8A8)
-		{
-			const size_t Bytes = size_t(W4) * size_t(J1 - J0);
-			for (size_t K = 0; K + 3 < Bytes; K += 4) { Swap(Copy[K], Copy[K + 2]); }
 		}
 		FUpdateTextureRegion2D* Region = new FUpdateTextureRegion2D(I0, J0, 0, 0, I1 - I0, J1 - J0);
 		FeelTexture->UpdateTextureRegions(0, 1, Region, uint32(W4), 4, Copy,
@@ -301,11 +276,6 @@ void UPanCleanFeelSubsystem::UpdateWindow(const FVector& FeetEcef, bool bForce)
 	UKismetMaterialLibrary::SetVectorParameterValue(this, MoonParameters, TEXT("CleanFeelEast"), FLinearColor(EastU.X, EastU.Y, EastU.Z, 0.f));
 	UKismetMaterialLibrary::SetVectorParameterValue(this, MoonParameters, TEXT("CleanFeelNorth"), FLinearColor(NorthU.X, NorthU.Y, NorthU.Z, 0.f));
 	UKismetMaterialLibrary::SetScalarParameterValue(this, MoonParameters, TEXT("CleanFeelSizeCm"), float(kWindowSizeM * 100.0));
-	if (FParse::Param(FCommandLine::Get(), TEXT("PanFeelNoRelief")))
-	{
-		// Comparaison : le creusé sans relief (seulement le bord irrégulier et l'assombrissement).
-		UKismetMaterialLibrary::SetScalarParameterValue(this, MoonParameters, TEXT("CleanFeelRelief"), 0.f);
-	}
 	// Origine du bruit et des sillons : réseau de 2 048 m (multiple exact en flottant).
 	const FVector Snap(FMath::RoundToDouble(OriginU.X / kOriginStepCm) * kOriginStepCm, FMath::RoundToDouble(OriginU.Y / kOriginStepCm) * kOriginStepCm, FMath::RoundToDouble(OriginU.Z / kOriginStepCm) * kOriginStepCm);
 	if (!Snap.Equals(OriginUnreal))

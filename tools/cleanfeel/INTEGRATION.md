@@ -29,7 +29,7 @@ In.bHasGroundUp = true;
 In.GroundUp = ToVec(Georeference->TransformUnrealDirectionToEarthCenteredEarthFixed(CursorHit.ImpactNormal));
 ```
 
-Sans `bHasAim`, la tête vise `Feet + Facing × 80 cm`. Plus de rangs automatiques : immobile, la tête ne nettoie rien ; on frotte en bougeant la souris, ou en marchant. Hors de portée (2 m) ou en retard de plus de 30 cm, la tête se lève. Les empreintes d'E0-3 et de la coop ne changent pas (le mode par défaut reste `Pattern`).
+Sans `bHasAim`, la tête vise `Feet + Facing × 80 cm`. Plus de rangs automatiques : immobile, la tête ne nettoie rien ; on frotte en bougeant la souris, ou en marchant. La tête est collée au curseur : un geste plus rapide que l'outil donne un trait plus fin (même débit), rien n'est refusé. Hors de portée, ou sur un saut du curseur de plus de 1,5 m en une trame, la tête se lève. Plus d'« ancrage ». Les empreintes d'E0-3 et de la coop ne changent pas (le mode par défaut reste `Pattern`).
 
 ## 2 ter. Sol nettoyé blanc-gris au loin (fichier du fil POC)
 
@@ -38,9 +38,9 @@ Le creusé recolore déjà le sol nettoyé en blanc-gris dans sa fenêtre de 64 
 - `Shaders/Regolith/Regolith.ush`, ligne `* (1.0 - saturate(P.CleanDarken) * Clean);` -> `* (1.0 - clamp(P.CleanDarken, -1.0, 1.0) * Clean);`
 - `tools/regolith_integrate.py` : `scalar("Regolith_CleanDarken", -0.8)` (albédo × 1,8 au loin, proche du fond blanc-gris de près). Puis relancer `regolith_integrate.py`.
 
-## 2 quater. Profondeur réglable (essai à 3 cm)
+## 2 quater. Profondeur : 3 cm par défaut (choix d'Adrien), réglable
 
-Rien à faire de plus : `UPanCleanFeelSubsystem` envoie `pan.Nettoyage.ProfondeurCm` à `MPC_Lune.CleanFeelDepthCm` dès qu'elle change. Lancer avec `-ProfondeurNettoyage=3` (ou `-ExecCmds="pan.Nettoyage.ProfondeurCm 3"`), ou taper `pan.Nettoyage.ProfondeurCm 3` dans la console. Inutile d'ajouter un réglage dans le POC.
+Rien à faire de plus : `UPanCleanFeelSubsystem` envoie `pan.Nettoyage.ProfondeurCm` à `MPC_Lune.CleanFeelDepthCm` dès qu'elle change. Défaut 3 cm (`pan.Nettoyage.ProfondeurCm` et `CleanFeelDepthCm` de `cleanfeel_integrate.py`). Pour comparer : `-ProfondeurNettoyage=1` au lancement, ou `pan.Nettoyage.ProfondeurCm 1` dans la console. Inutile d'ajouter un réglage dans le POC.
 
 ## 3. Les trois appels du sous-système
 
@@ -76,4 +76,4 @@ Réglages : `MPC_Lune.CleanFeelDepthCm` (1), `CleanFeelRelief` (0 coupe le relie
 
 ## 5. Essai
 
-Lancer avec `-RenderOffscreen` (préférence d'Adrien), viser le sol avec le curseur et frotter à la brosse au même endroit (puis en marchant) : la bande doit descendre d'un cran à chaque aller ou retour, et chaque passage ajouter un quart de son aire aux m² ; regarder la paroi au soleil rasant (ombre de ~5 cm à 11°) ; vérifier les grains et le coût GPU (`stat gpu`, le nœud de relief sort tout de suite hors du nettoyé).
+Lancer avec `-RenderOffscreen` (préférence d'Adrien), viser le sol avec le curseur et frotter à la brosse au même endroit (puis en marchant) : la bande doit descendre d'un cran à chaque aller ou retour, et chaque passage ajouter un quart de son aire aux m² ; balayer la caméra vite, clic tenu (traits plus fins, aucun refus) ; regarder la paroi au soleil rasant (ombre de ~15 cm à 11°) ; vérifier les grains et le coût GPU (`stat gpu`, le nœud de relief sort tout de suite hors du nettoyé).

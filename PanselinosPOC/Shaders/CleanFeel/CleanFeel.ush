@@ -28,7 +28,7 @@
 
 struct FCleanFeelParams
 {
-	float DepthCm;         // profondeur visible de la couche entière (décision du 6 décembre : 1 cm ; réglable, essai 3 cm)
+	float DepthCm;         // profondeur visible de la couche entière (choix d'Adrien après l'essai : 3 cm ; réglable)
 	float WindowSizeCm;    // côté de la fenêtre (6 400 cm)
 	float WindowTexels;    // texels par côté (1 600)
 	float EdgeWidth;       // demi-largeur du passage sale -> propre, en part de texel (raideur de la paroi)
@@ -49,7 +49,7 @@ struct FCleanFeelParams
 FCleanFeelParams CleanFeelDefaultParams()
 {
 	FCleanFeelParams P;
-	P.DepthCm = 1.0;
+	P.DepthCm = 3.0;
 	P.WindowSizeCm = 6400.0;
 	P.WindowTexels = 1600.0;
 	P.EdgeWidth = 0.07;

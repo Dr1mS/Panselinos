@@ -72,20 +72,42 @@ namespace Pan::CleaningTools
 
 	void ToolHead::EmitFollowChunk(uint32_t EndOffsetMs, std::vector<HeadStroke>& Out)
 	{
-		if (ChunkMs > 0 && FollowLenUm > 0)
+		const Vec3d Chord = Sub(FollowPos, FollowFrom);
+		const double ChordM = PanGround::DetMath::Sqrt(Dot(Chord, Chord));
+		const int64_t ChordUm = static_cast<int64_t>(ChordM * 1e6);
+		if (ChunkMs > 0 && ChordUm > 0 && FollowWidthMm > 0 && FollowSpeedUmPerMs > 0)
 		{
+			// Débit du GDD : largeur × longueur <= largeur de l'outil × vitesse × durée.
+			const int64_t AllowedUm = FollowSpeedUmPerMs * int64_t(ChunkMs);  // longueur permise à pleine largeur
 			HeadStroke S;
 			S.From = FollowFrom;
 			S.To = FollowPos;
 			S.Up = FollowUp;
 			S.WidthMm = FollowWidthMm;
+			S.LengthUm = ChordUm;
+			if (ChordUm > AllowedUm)
+			{
+				// Geste plus rapide que l'outil : trait plus fin, même aire par seconde.
+				const int64_t Narrow = int64_t(FollowWidthMm) * AllowedUm / ChordUm;
+				const LengthMm MinW = FollowMinWidthMm > 0 && FollowMinWidthMm < FollowWidthMm ? FollowMinWidthMm : FollowWidthMm;
+				if (Narrow >= int64_t(MinW))
+				{
+					S.WidthMm = static_cast<LengthMm>(Narrow);
+				}
+				else
+				{
+					// Plus fin que le minimum : trait minimal, raccourci (pointillé).
+					const int64_t KeepUm = int64_t(FollowWidthMm) * AllowedUm / int64_t(MinW);
+					S.WidthMm = MinW;
+					S.To = Add(FollowFrom, Scale(Chord, static_cast<double>(KeepUm) / static_cast<double>(ChordUm)));
+					S.LengthUm = KeepUm;
+				}
+			}
 			S.DurationMs = ChunkMs;
 			S.EndOffsetMs = EndOffsetMs;
-			S.LengthUm = FollowLenUm;
-			Out.push_back(S);
+			if (S.LengthUm > 0) Out.push_back(S);
 		}
 		FollowFrom = FollowPos;
-		FollowLenUm = 0;
 		ChunkMs = 0;
 	}
 
@@ -131,50 +153,57 @@ namespace Pan::CleaningTools
 			Lift(0);
 			return;
 		}
-		if (!bHeadDown || Spec.WidthMm != FollowWidthMm)
+		// Même plafond que le motif : HeadSpeed × PassesPerRow (ToolHost::LimitsFor).
+		const int64_t SpeedUmPerMs = int64_t(Spec.HeadSpeedMmPerS) * int64_t(Params.PassesPerRow > 0 ? Params.PassesPerRow : 1);
+		if (!bHeadDown || Spec.WidthMm != FollowWidthMm || SpeedUmPerMs != FollowSpeedUmPerMs)
 		{
 			EmitFollowChunk(0, Out);
 			FollowPos = Target;
 			FollowFrom = Target;
 			FollowUp = UpNow;
 			FollowWidthMm = Spec.WidthMm;
+			FollowSpeedUmPerMs = SpeedUmPerMs;
 			bHeadDown = true;
 		}
-		// Geste trop brusque : la tête se repose au curseur sans tracer la ligne.
-		const double LagM = static_cast<double>(Params.LiftLagMm) * 1e-3;
-		const Vec3d Gap = Sub(Target, FollowPos);
-		if (Dot(Gap, Gap) > LagM * LagM)
+		FollowMinWidthMm = Params.MinWidthMm;
+
+		const Vec3d Step = Sub(Target, FollowPos);
+		const double StepM2 = Dot(Step, Step);
+		const double JumpM = static_cast<double>(Params.JumpLiftMm) * 1e-3;
+		if (StepM2 > JumpM * JumpM)
 		{
+			// Saut du curseur : la tête se repose au curseur sans tracer la ligne.
 			EmitFollowChunk(0, Out);
 			FollowPos = Target;
 			FollowFrom = Target;
+			FollowUp = UpNow;
+			return;
 		}
-		FollowUp = UpNow;
-
-		// Même plafond que le motif : HeadSpeed × PassesPerRow (ToolHost::LimitsFor).
-		const int64_t SpeedUmPerMs = int64_t(Spec.HeadSpeedMmPerS) * int64_t(Params.PassesPerRow > 0 ? Params.PassesPerRow : 1);
-		uint32_t Elapsed = 0;
-		while (Elapsed < DtMs)
+		// Le passage en cours part avant cette trame s'il durerait trop, ou si le
+		// geste tourne : un passage est un segment droit, le trait suit la courbe.
+		if (ChunkMs > 0)
 		{
-			const uint32_t Remaining = DtMs - Elapsed;
-			const uint32_t ChunkLeft = Params.MaxStrokeMs > ChunkMs ? Params.MaxStrokeMs - ChunkMs : 1u;
-			const uint32_t Step = Remaining < ChunkLeft ? Remaining : ChunkLeft;
-			const Vec3d ToTarget = Sub(Target, FollowPos);
-			const double DistUm = PanGround::DetMath::Sqrt(Dot(ToTarget, ToTarget)) * 1e6;
-			// En entiers de µm : la tête n'avance jamais plus vite que le plafond.
-			const int64_t MaxUm = int64_t(Step) * SpeedUmPerMs;
-			const int64_t MoveUm = DistUm < static_cast<double>(MaxUm) ? static_cast<int64_t>(DistUm) : MaxUm;
-			if (MoveUm > 0 && DistUm > 0.0)
+			bool bCut = ChunkMs + DtMs > Params.MaxStrokeMs;
+			const Vec3d Chord = Sub(FollowPos, FollowFrom);
+			const double ChordM2 = Dot(Chord, Chord);
+			if (!bCut && ChordM2 > 1e-6 && StepM2 > 2.5e-7)
 			{
-				FollowPos = Add(FollowPos, Scale(ToTarget, static_cast<double>(MoveUm) / DistUm));
-				FollowLenUm += MoveUm;
+				const double CosBend = PanGround::DetMath::Cos(static_cast<double>(Params.BendDeg) * 3.14159265358979323846 / 180.0);
+				const double C = Dot(Chord, Step);
+				bCut = C <= 0.0 || C * C < CosBend * CosBend * ChordM2 * StepM2;
 			}
-			ChunkMs += Step;
-			Elapsed += Step;
-			if (ChunkMs >= Params.MaxStrokeMs) EmitFollowChunk(Elapsed, Out);
+			if (bCut) EmitFollowChunk(0, Out);
 		}
-		// Tête arrivée et immobile : rien à envoyer, la durée repart de zéro.
-		if (FollowLenUm == 0) ChunkMs = 0;
+		FollowPos = Target;
+		FollowUp = UpNow;
+		ChunkMs += DtMs;
+		if (FollowPos.X == FollowFrom.X && FollowPos.Y == FollowFrom.Y && FollowPos.Z == FollowFrom.Z)
+		{
+			// Curseur immobile : rien à envoyer, la durée repart de zéro.
+			ChunkMs = 0;
+			return;
+		}
+		if (ChunkMs >= Params.MaxStrokeMs) EmitFollowChunk(DtMs, Out);
 	}
 
 	void ToolHead::EmitChunk(uint32_t EndOffsetMs, std::vector<HeadStroke>& Out)

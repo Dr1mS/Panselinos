@@ -48,7 +48,7 @@ def mpc_scalars(scalar):
     """Paramètres scalaires (scalar = la fonction de make_mpc)."""
     return [
         scalar("CleanFeelSizeCm", 6400.0),
-        scalar("CleanFeelDepthCm", 3.0),       # 3 cm, choix d'Adrien après l'essai du 6 décembre 2026 (pan.Nettoyage.ProfondeurCm le change)
+        scalar("CleanFeelDepthCm", 3.0),       # choix d'Adrien du 6 décembre 2026 au soir : 3 cm (pan.Nettoyage.ProfondeurCm le change)
         scalar("CleanFeelPixelAngle", 0.0008),  # ~ FOV 75° sur 1 600 px de large (sillons estompés sous le pixel)
         scalar("CleanFeelRelief", 1.0),         # 0 coupe le relief (comparaison, réglages graphiques bas)
     ]
@@ -113,11 +113,7 @@ def make_grain_material():
 
 PRE_CODE = """FCleanFeelParams P = CleanFeelDefaultParams();
 P.DepthCm = DepthCm;
-// Le fond ne devient « blanc-gris » (Regolith_CleanAlbedo) qu'avec la profondeur : un quart à chaque
-// passage de brosse, entièrement quand le centimètre est enlevé (retour d'Adrien du 6 décembre 2026).
-// Dans la fenêtre du creusé, son bord seul (la fenêtre proche d'E0-2, plus floue, laissait un liseré
-// plus clair autour du sillon) ; au-delà, la fenêtre lointaine d'E0-2.
-if (CleanFeelInside(UV)) return CleanFeelMask(Tex, UV, Pos, P) * saturate(CleanFeelFetch(Tex, UV, P).y);
+if (CleanFeelInside(UV)) return max(CleanFeelMask(Tex, UV, Pos, P), Fallback);
 return Fallback;"""
 
 POST_CODE = """FCleanFeelParams P = CleanFeelDefaultParams();
