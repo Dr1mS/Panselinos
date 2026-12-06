@@ -91,3 +91,7 @@ Le GDD fixe les outils, leurs débits, la boucle micro et courte et les trois mo
 1. **8 ou 9 touches** : avec les 4 commandes du document de gameplay, le déplacement et le saut, le clavier-souris compte 9 touches. Par défaut ici : l'action secondaire n'arrive qu'en ère 1 (8 touches en ère 0). Autre option : compter 9 et lier le mode précision dès l'ère 0 (une ligne de `PanInputScheme.h` et de `DefaultInput.ini`).
 2. **Poussière fractionnaire** (ci-dessus, E0-1) : report du reste par E0-1, ou passage de `DustG` en milligrammes dans une v2 des contrats.
 3. **Compteur du canal « transactions »** partagé entre dépôt (E0-3) et achats (E0-4) : le contrat dit « une séquence par canal » sans dire qui la tient côté joueur.
+
+## Passages répétés (fil « Rendre le nettoyage satisfaisant », 6 décembre 2026)
+
+`ToolHeadParams::PassesPerRow` : la tête refait le même rang dans l'autre sens tant qu'il reste des passages et que le joueur vise au même endroit (sinon comportement d'origine). `ToolBalance` lit `layer_quarters_per_pass` (1..4, facultatif) et en déduit `PassesPerRow` = 4 / quarts. Pour garder le débit du GDD avec la brosse en quarts, sa vitesse de tête passe à 400 mm/s (proposition, à décider avec E0-5). Détails : `tools/cleanfeel/README.md`.

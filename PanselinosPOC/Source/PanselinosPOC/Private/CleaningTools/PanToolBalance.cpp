@@ -94,6 +94,16 @@ namespace Pan::CleaningTools
 			const Json::Value* Unlocked = T.Find("unlocked_at_start");
 			if (!Unlocked || !Unlocked->IsBool()) { OutError = Where + " : « unlocked_at_start » manque"; return false; }
 
+			if (const Json::Value* Quarters = T.Find("layer_quarters_per_pass"))
+			{
+				if (!Quarters->IsInteger() || Quarters->Integer < 1 || Quarters->Integer > 4)
+				{
+					OutError = Where + " : « layer_quarters_per_pass » doit valoir 1, 2, 3 ou 4";
+					return false;
+				}
+				Result.QuartersPerPass[Index] = static_cast<int>(Quarters->Integer);
+			}
+
 			Result.BaseSpecs[Index] = ToolSpec{ kEra0Tools[Index], static_cast<LengthMm>(Width), static_cast<SpeedMmPerS>(Speed), Reserve };
 			Result.UnlockedAtStart[Index] = Unlocked->Bool;
 		}

@@ -225,7 +225,7 @@ namespace Pan::Cleanliness::Detail
 		}
 	}
 
-	uint64_t ContentHash(const TileContent& Content)
+	static uint64_t SamplesHash(const TileContent& Content)
 	{
 		using Pan::Contracts::HashU64;
 		using Pan::Contracts::kFnvOffset;
@@ -243,6 +243,19 @@ namespace Pan::Cleanliness::Detail
 			return H;
 		}
 		return HashU64(HashU64(kFnvOffset, 1), Content.Uniform);
+	}
+
+	uint64_t ContentHash(const TileContent& Content)
+	{
+		uint64_t H = SamplesHash(Content);
+		if (Content.Partial.empty()) return H;  // version 1 : même empreinte qu'avant la couche entamée
+		H = Pan::Contracts::HashU64(H, 0x5041525449414Cull);  // « PARTIAL »
+		for (const auto& Entry : Content.Partial)
+		{
+			H = Pan::Contracts::HashU64(H, Entry.first);
+			H = Pan::Contracts::HashU64(H, Entry.second);
+		}
+		return H;
 	}
 
 	void Compact(TileContent& Content)
@@ -296,6 +309,7 @@ namespace Pan::Cleanliness::Detail
 
 	bool HasCleanSample(const TileContent& Content)
 	{
+		if (!Content.Partial.empty()) return true;
 		if (Content.IsPacked()) return true;  // non uniforme : au moins un octet non nul
 		if (Content.IsUniform()) return Content.Uniform != 0;
 		for (const uint8_t V : Content.Samples)
@@ -307,7 +321,8 @@ namespace Pan::Cleanliness::Detail
 
 	size_t ContentBytes(const TileContent& Content)
 	{
-		return Content.Samples.capacity() + Content.Packed.capacity();
+		// Nœud d'arbre : ~48 octets par texel entamé (ordre de grandeur, pour les budgets).
+		return Content.Samples.capacity() + Content.Packed.capacity() + Content.Partial.size() * 48;
 	}
 
 	void EncodeTile(MaskTileId Tile, uint32_t Revision, const TileContent& Content, std::vector<uint8_t>& Out)
@@ -315,7 +330,7 @@ namespace Pan::Cleanliness::Detail
 		const size_t Start = Out.size();
 		ByteWriter W(Out);
 		for (const char C : kTileMagic) W.U8(static_cast<uint8_t>(C));
-		W.U8(static_cast<uint8_t>(kCleanlinessVersion));
+		W.U8(Content.Partial.empty() ? static_cast<uint8_t>(kCleanlinessVersion) : kTileVersionPartial);
 		W.U8(static_cast<uint8_t>(kSamplesPerTexel));
 		W.U16(static_cast<uint16_t>(kTexelsPerSide));
 		W.U64(Tile);
@@ -333,6 +348,18 @@ namespace Pan::Cleanliness::Detail
 			W.VarU(kTileBytes);
 			W.U8(Content.Uniform);
 		}
+		if (!Content.Partial.empty())
+		{
+			// Couche entamée : nombre d'entrées, puis (écart d'indice, 2 bits par sous-échantillon).
+			W.VarU(Content.Partial.size());
+			uint32_t Prev = 0;
+			for (const auto& Entry : Content.Partial)
+			{
+				W.VarU(Entry.first - Prev);
+				W.U16(Entry.second);
+				Prev = Entry.first;
+			}
+		}
 		// Empreinte des octets bruts, chaînée sur tout l'instantané (en-tête compris).
 		W.U64(Pan::Contracts::HashBytes(Out.data() + Start, Out.size() - Start, ContentHash(Content)));
 	}
@@ -344,7 +371,8 @@ namespace Pan::Cleanliness::Detail
 		{
 			if (In.U8() != static_cast<uint8_t>(C)) return false;
 		}
-		if (In.U8() != kCleanlinessVersion) return false;
+		const uint8_t Version = In.U8();
+		if (Version != kCleanlinessVersion && Version != kTileVersionPartial) return false;
 		if (In.U8() != kSamplesPerTexel) return false;
 		if (In.U16() != kTexelsPerSide) return false;
 		const MaskTileId Tile = In.U64();
@@ -366,10 +394,26 @@ namespace Pan::Cleanliness::Detail
 			Filled += static_cast<size_t>(Run);
 		}
 		const size_t RunsEnd = In.Pos();
+		TileContent Content;
+		if (Version == kTileVersionPartial)
+		{
+			const uint64_t Count = In.VarU();
+			if (!In.Ok() || Count == 0 || Count > kTileBytes) return false;
+			uint64_t Index = 0;
+			for (uint64_t I = 0; I < Count; ++I)
+			{
+				const uint64_t Delta = In.VarU();
+				const uint16_t V = In.U16();
+				if (!In.Ok() || (I > 0 && Delta == 0) || V == 0) return false;
+				Index += Delta;
+				if (Index >= kTileBytes) return false;
+				Content.Partial.emplace_hint(Content.Partial.end(), static_cast<uint32_t>(Index), V);
+			}
+		}
+		const size_t BodyEnd = In.Pos();
 		const uint64_t Hash = In.U64();
 		if (!In.Ok()) return false;
 
-		TileContent Content;
 		if (NumRuns == 1)
 		{
 			Content.Uniform = First;
@@ -378,7 +422,7 @@ namespace Pan::Cleanliness::Detail
 		{
 			Content.Packed.assign(In.Base() + RunsStart, In.Base() + RunsEnd);
 		}
-		if (Hash != Pan::Contracts::HashBytes(In.Base() + Start, RunsEnd - Start, ContentHash(Content))) return false;
+		if (Hash != Pan::Contracts::HashBytes(In.Base() + Start, BodyEnd - Start, ContentHash(Content))) return false;
 		OutTile = Tile;
 		OutRevision = Revision;
 		OutContent = std::move(Content);

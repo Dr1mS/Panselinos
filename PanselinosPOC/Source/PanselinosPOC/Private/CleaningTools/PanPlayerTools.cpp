@@ -96,7 +96,9 @@ namespace Pan::CleaningTools
 
 		const ToolSpec Spec = Tools.Effective(EquippedTool);
 		Scratch.clear();
-		HeadState.Tick(HeadInput, Spec, DefaultHeadParams(EquippedTool), DtMs, Scratch);
+		ToolHeadParams Params = DefaultHeadParams(EquippedTool);
+		Params.PassesPerRow = Tools.Balance().PassesPerRow(EquippedTool);
+		HeadState.Tick(HeadInput, Spec, Params, DtMs, Scratch);
 		for (const HeadStroke& H : Scratch)
 		{
 			CleanStroke S;

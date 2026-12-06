@@ -29,6 +29,19 @@ namespace Pan::CleaningTools
 		bool UnlockedAtStart[kNumEra0Tools] = { false, false, false, false };
 		int64_t DustDensityGPerM2 = 0;         // poussière par m² nettoyé (E0-1 l'applique)
 		Amount RawDustPricePerKg = 0;          // Crédits Albédo par kg de poussière brute
+		/** Quarts de la couche de poussière retirés par passage (1 à 4, champ
+		 *  facultatif « layer_quarters_per_pass », 4 s'il manque). Décision du
+		 *  6 décembre 2026 : la brosse à dents demande plusieurs passages, qui
+		 *  comptent en jeu ; à donner aussi à E0-1 (CleanlinessConfig). */
+		int QuartersPerPass[kNumEra0Tools] = { 4, 4, 4, 4 };
+
+		/** Allers ou retours de la tête sur un même rang pour finir la couche. */
+		uint32_t PassesPerRow(ToolId Tool) const
+		{
+			const int I = ToolIndex(Tool);
+			const int Q = I < 0 ? 4 : (QuartersPerPass[I] < 1 ? 1 : (QuartersPerPass[I] > 4 ? 4 : QuartersPerPass[I]));
+			return static_cast<uint32_t>((4 + Q - 1) / Q);
+		}
 
 		const ToolSpec& Base(ToolId Tool) const { return BaseSpecs[ToolIndex(Tool) < 0 ? 0 : ToolIndex(Tool)]; }
 		bool IsKnown(ToolId Tool) const { return ToolIndex(Tool) >= 0 && BaseSpecs[ToolIndex(Tool)].Tool == Tool; }
