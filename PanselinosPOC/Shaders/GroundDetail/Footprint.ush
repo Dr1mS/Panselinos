@@ -1,0 +1,76 @@
+// Pansélinos : empreintes de bottes (lot « sol proche », chantier 2).
+// Décalque procédural : semelle à crampons en chevrons, creux de 3 mm à 3 cm (rapport
+// préliminaire d'Apollo 11, p. 48), sol remué plus sombre (p. 37, 48, 51).
+//
+// Une empreinte = une instance de décalque (ou une entrée d'un tampon de la tuile, voir
+// INTEGRATION.md) dont la colle Unreal donne la position, le cap, la profondeur et les
+// drapeaux lus dans Pan::GroundDetail::FootprintStore. Le matériau du décalque appelle
+// FootprintShade avec la position dans le repère de la semelle.
+//
+// Repère de la semelle (mètres) : x = vers la pointe du pied, y = vers la gauche du pied,
+// origine au centre. Semelle 33 × 13 cm (PROPOSITION, FootprintParams).
+
+#ifndef PANSELINOS_FOOTPRINT_USH
+#define PANSELINOS_FOOTPRINT_USH
+
+// Distance signée à la semelle (m), négative dedans : deux disques (talon, avant du pied)
+// reliés, plus large à l'avant. bLeft : miroir en y.
+float FootprintSoleSdf(float2 P, bool bLeft, float LengthM, float WidthM)
+{
+	P.y = bLeft ? -P.y : P.y;
+	const float HalfL = 0.5 * LengthM;
+	const float RHeel = 0.40 * WidthM;
+	const float RToe = 0.50 * WidthM;
+	const float2 A = float2(-HalfL + RHeel, 0.0);
+	const float2 B = float2(HalfL - RToe, 0.006);
+	const float2 Ab = B - A;
+	const float T = saturate(dot(P - A, Ab) / dot(Ab, Ab));
+	const float R = lerp(RHeel, RToe, T);
+	return length(P - (A + Ab * T)) - R;
+}
+
+// Crampons en chevrons des bottes d'Apollo : 0 (sillon) ou 1 (barrette), pas de 1,6 cm.
+float FootprintTread(float2 P)
+{
+	const float Pitch = 0.016;
+	const float V = (P.x + 0.6 * abs(P.y)) / Pitch;
+	const float F = V - floor(V);
+	return smoothstep(0.30, 0.38, F) * (1.0 - smoothstep(0.62, 0.70, F));
+}
+
+// Sorties :
+//   Opacity    : couverture du décalque (bord doux de 1 cm, effacé là où le sol est nettoyé)
+//   HeightM    : hauteur relative au sol (négative : creux), pour le relief (POM ou normale)
+//   AlbedoMul  : multiplicateur d'albédo (sol remué plus sombre, ~ -12 %)
+// Entrées :
+//   P          : position dans le repère de la semelle (m)
+//   DepthM     : FootprintDepthM (0,006 à 0,03)
+//   Flags      : bit 0 gauche, bit 1 patrimoine, bit 2 « sur propre »
+//   CleanMask  : masque de propreté à cet endroit (0 sale, 1 propre) : la partie nettoyée
+//                d'une empreinte entamée disparaît (sauf patrimoine)
+//   Trample    : valeur de la carte « sol piétiné » (0..1), assombrit un peu tout le pas
+void FootprintShade(float2 P, float DepthM, uint Flags, float CleanMask, out float Opacity, out float HeightM,
+	out float AlbedoMul)
+{
+	const bool bLeft = (Flags & 1u) != 0u;
+	const bool bHeritage = (Flags & 2u) != 0u;
+	const bool bOnClean = (Flags & 4u) != 0u;
+	const float D = FootprintSoleSdf(P, bLeft, 0.33, 0.13);
+	const float Inside = 1.0 - smoothstep(-0.004, 0.006, D);
+	// Bourrelet de sol repoussé autour de la semelle (2 cm), un quart de la profondeur.
+	const float Rim = (1.0 - smoothstep(0.0, 0.02, D)) * smoothstep(-0.004, 0.004, D);
+	const float Tread = FootprintTread(P);
+	// Fond : plus profond au talon et à l'avant du pied, barrettes en relief de 3 mm.
+	const float Along = saturate(abs(P.x) / 0.165);
+	const float Floor = -DepthM * (0.85 + 0.15 * Along) + Tread * min(0.003, 0.35 * DepthM);
+	HeightM = Inside * Floor + Rim * 0.25 * DepthM;
+	// Assombrissement : sol remué (PROPOSITION -12 %), aucun sur le propre (relief seul).
+	const float Dark = bOnClean ? 0.0 : 0.12;
+	AlbedoMul = 1.0 - Dark * Inside;
+	const float Keep = bHeritage ? 1.0 : (bOnClean ? 1.0 : 1.0 - saturate(CleanMask));
+	Opacity = saturate(Inside + Rim) * Keep;
+	// Sur le propre : relief faible (un tiers), pour ne pas « resalir ».
+	HeightM *= bOnClean ? 0.33 : 1.0;
+}
+
+#endif // PANSELINOS_FOOTPRINT_USH

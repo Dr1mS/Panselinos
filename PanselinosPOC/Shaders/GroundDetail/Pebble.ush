@@ -1,0 +1,36 @@
+// Pansélinos : cailloux semés (lot « sol proche », chantier 1).
+// Fonctions du matériau des cailloux (HISM / ISM, maillages SM_Caillou_00..11).
+//
+// Données par instance (PerInstanceCustomData, écrites par la colle, voir INTEGRATION.md) :
+//   0 : Albedo (multiplicateur, 1,0 à 1,35)
+//   1 : Flags (bit 0 : disparaît dans le propre, graviers de moins de 3 cm)
+//
+// Décision du 6 décembre 2026 : le fond nettoyé est uniforme « blanc-gris » ; les graviers
+// de moins de 3 cm y disparaissent, les cailloux plus gros restent posés sur le fond clair.
+
+#ifndef PANSELINOS_PEBBLE_USH
+#define PANSELINOS_PEBBLE_USH
+
+// Facteur d'échelle de l'instance (World Position Offset) : 0 dans le propre pour les
+// graviers marqués, 1 sinon. Fondu sur 1/8 de masque pour éviter un clignotement au bord.
+// CleanMask : masque de propreté lu au PIED du caillou (position de l'instance, pas du pixel).
+float PebbleCleanScale(float Flags, float CleanMask)
+{
+	const bool bHide = (((uint)(Flags + 0.5)) & 1u) != 0u;
+	return bHide ? 1.0 - smoothstep(0.75, 0.875, CleanMask) : 1.0;
+}
+
+// World Position Offset qui écrase le caillou vers son pivot (pivot au point le plus bas).
+float3 PebbleCleanWpo(float3 LocalToPivot, float Scale)
+{
+	return -LocalToPivot * (1.0 - Scale);
+}
+
+// Albédo d'un caillou : roche un peu plus claire que la poussière, plus sombre sur la face
+// enterrée (bas du caillou, poussière collée). HeightFrac : 0 au pied, 1 au sommet.
+float PebbleAlbedo(float BaseAlbedo, float InstanceAlbedo, float HeightFrac)
+{
+	return BaseAlbedo * InstanceAlbedo * lerp(0.85, 1.0, saturate(HeightFrac * 3.0));
+}
+
+#endif // PANSELINOS_PEBBLE_USH

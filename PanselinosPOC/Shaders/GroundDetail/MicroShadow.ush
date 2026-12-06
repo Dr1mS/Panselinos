@@ -1,0 +1,63 @@
+// Pansélinos : ombre portée du micro-relief (lot « sol proche », chantier 3).
+// Jumeau GPU de Pan::GroundDetail::HorizonLitFraction (PanMicroShadow.cpp).
+//
+// À inclure depuis un nœud Custom (Include File Paths : /Project/GroundDetail/MicroShadow.ush)
+// ou depuis Regolith.ush. Branchement : tools/grounddetail/INTEGRATION.md.
+//
+// Entrées :
+//   Horizon0, Horizon1 : regolith_grain_horizon0/1.png (RGBA 8 bits linéaires, sans sRGB),
+//                        sin(élévation de l'horizon) pour 8 directions ; direction d = d × 45°
+//                        de +u (colonnes) vers +v (lignes vers le bas).
+//   Uv, UvDdx, UvDdy   : MÊMES coordonnées que la lecture de la texture grain (variante et
+//                        échelle comprises) : l'ombre colle au relief qu'elle prolonge.
+//   SunUv              : direction du Soleil projetée dans le repère (u, v) de cette lecture
+//                        (non normalisée) ; voir MicroShadowSunUv.
+//   SunSinElev         : sinus de l'élévation du Soleil au-dessus du sol (dot(L, normale du sol
+//                        à grande échelle)).
+//   PenumbraSin        : demi-largeur de la pénombre en sinus (0,005 = disque solaire ;
+//                        0,02 conseillé contre le crénelage, PROPOSITION).
+// Sortie : part éclairée, 0 (ombre) à 1. À multiplier sur la part DIRECTE seulement
+// (BaseColor soumise aux ombres de la DirectionalLight), jamais sur l'émissif de débouchage.
+//
+// Coût : deux lectures RGBA8 de plus dans la couche grain (0 à ~12 m), ~10 instructions.
+
+#ifndef PANSELINOS_MICROSHADOW_USH
+#define PANSELINOS_MICROSHADOW_USH
+
+float MicroShadowPick(float4 H0, float4 H1, int D)
+{
+	D = D & 7;
+	const float4 H = (D < 4) ? H0 : H1;
+	const int C = D & 3;
+	return (C == 0) ? H.x : ((C == 1) ? H.y : ((C == 2) ? H.z : H.w));
+}
+
+float MicroShadowLit(Texture2D Horizon0, SamplerState Sampler0, Texture2D Horizon1, SamplerState Sampler1,
+	float2 Uv, float2 UvDdx, float2 UvDdy, float2 SunUv, float SunSinElev, float PenumbraSin)
+{
+	// Soleil sous l'horizon géométrique : rien à faire, la lumière directe est déjà nulle.
+	if (SunSinElev <= 0.0) return 0.0;
+	// Soleil au zénith (SunUv nul) : aucune ombre de micro-relief.
+	const float Len2 = dot(SunUv, SunUv);
+	if (Len2 < 1e-8) return 1.0;
+	const float4 H0 = Texture2DSampleGrad(Horizon0, Sampler0, Uv, UvDdx, UvDdy);
+	const float4 H1 = Texture2DSampleGrad(Horizon1, Sampler1, Uv, UvDdx, UvDdy);
+	// Azimut en huitièmes de tour, de +u vers +v.
+	float A = atan2(SunUv.y, SunUv.x) * (4.0 / 3.14159265);
+	A = A - 8.0 * floor(A / 8.0);
+	const float D0 = floor(A);
+	const float T = A - D0;
+	const float Hs = lerp(MicroShadowPick(H0, H1, (int)D0), MicroShadowPick(H0, H1, (int)D0 + 1), T);
+	const float P = max(PenumbraSin, 1e-4);
+	return smoothstep(Hs - P, Hs + P, SunSinElev);
+}
+
+// Direction du Soleil dans le repère (u, v) d'une lecture biplanaire de Regolith.ush :
+// AxisU, AxisV = RegolithPlaneAxes(Axis, bSwap) ; M = matrice de la variante d'anti-tuilage
+// (float2x2(1, 0, 0, 1) sans variante). La texture est lue en mul(M, Uv) : la direction suit.
+float2 MicroShadowSunUv(float3 SunDirection, float3 AxisU, float3 AxisV, float2x2 M)
+{
+	return mul(M, float2(dot(SunDirection, AxisU), dot(SunDirection, AxisV)));
+}
+
+#endif // PANSELINOS_MICROSHADOW_USH
