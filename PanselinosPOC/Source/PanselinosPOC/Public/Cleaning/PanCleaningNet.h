@@ -114,10 +114,15 @@ private:
 		double SinceUpdateS = 1e9;
 		TArray<uint8> Data;
 		UTexture2D* Texture = nullptr;   // tenue par NearTexture / FarTexture (UPROPERTY)
+		/** Révision de chaque tuile déjà dessinée : entre deux redessins complets, seules les tuiles
+		 *  modifiées sont reprises (le nettoyage ne fait que croître). Redessin complet au recentrage
+		 *  et toutes les 5 s (remise à zéro du menu de test, instantané reçu). */
+		TMap<uint64, uint32> DrawnRev;
+		double SinceFullS = 0.0;
 	};
 	struct FTileCache;
 	void UpdateWindow(FMaskWindow& W, const FVector& PawnEcef, double DeltaSeconds);
-	void RefreshTileCache(const std::vector<uint64_t>& Tiles);
+	void RefreshTileCache(const std::vector<uint64_t>& Tiles, bool bPrune);
 
 	FMaskWindow Near, Far;
 	TMap<uint64, TSharedPtr<FTileCache>> TileCache;

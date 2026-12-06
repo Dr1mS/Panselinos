@@ -110,7 +110,8 @@ private:
 	std::vector<uint8_t> WinData;
 	int32 LastBox[4] = { 0, 0, 1600, 1600 };  // boîte envoyée au GPU à l'envoi précédent
 	FVector OriginUnreal = FVector(1e30);
-	float SentDepthCm = -1.f;  // pan.Nettoyage.ProfondeurCm envoyée à MPC_Lune.CleanFeelDepthCm
+	float SentDepthCm = -1.f;
+	double LatencyFirstStrokeS = -1.0;  // -PanLatency : premier passage pas encore envoyé au GPU  // pan.Nettoyage.ProfondeurCm envoyée à MPC_Lune.CleanFeelDepthCm
 
 	// Son : ce qu'ont trouvé les passages prédits depuis la trame précédente.
 	uint32 SweptTexels = 0, DirtyTexels = 0;

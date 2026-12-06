@@ -132,6 +132,7 @@ void UPanCleanFeelSubsystem::SetDustVisibility(float Value)
 void UPanCleanFeelSubsystem::OnLocalStroke(const CleanStroke& Stroke)
 {
 	if (!Traces) return;
+	if (LatencyFirstStrokeS < 0.0) LatencyFirstStrokeS = FPlatformTime::Seconds();
 	const Pan::CleanFeel::StampResult R = Traces->StampPredicted(Stroke, ClockMs, Mask);
 	SweptTexels += R.Texels;
 	DirtyTexels += R.DirtyTexels;
@@ -247,7 +248,20 @@ void UPanCleanFeelSubsystem::UpdateWindow(const FVector& FeetEcef, bool bForce)
 	W.North = ToVec(WinNorth);
 	W.SizeM = kWindowSizeM;
 	W.Texels = kWindowTexels;
+	const double FillT0 = FPlatformTime::Seconds();
 	Window->Fill(Mask, Traces.get(), W, WinData);
+	if (FParse::Param(FCommandLine::Get(), TEXT("PanLatency")))
+	{
+		static double Sum = 0, Max = 0, Since = FillT0;
+		static int32 N = 0;
+		const double Ms = (FPlatformTime::Seconds() - FillT0) * 1000.0;
+		Sum += Ms; Max = FMath::Max(Max, Ms); ++N;
+		if (FillT0 - Since >= 5.0)
+		{
+			UE_LOG(LogPanCleanFeel, Display, TEXT("Latence (creusé) : remplissage de la fenêtre %.2f ms en moyenne, %.1f ms au plus (%d)"), N ? Sum / N : 0.0, Max, N);
+			Sum = Max = 0; N = 0; Since = FillT0;
+		}
+	}
 	if (FParse::Param(FCommandLine::Get(), TEXT("PanFeelDump")))
 	{
 		// Diagnostic : texels non nuls de la fenêtre et histogramme de la profondeur (G).
@@ -285,6 +299,23 @@ void UPanCleanFeelSubsystem::UpdateWindow(const FVector& FeetEcef, bool bForce)
 			const size_t Bytes = size_t(W4) * size_t(J1 - J0);
 			for (size_t K = 0; K + 3 < Bytes; K += 4) { Swap(Copy[K], Copy[K + 2]); }
 		}
+		if (LatencyFirstStrokeS > 0.0 && FParse::Param(FCommandLine::Get(), TEXT("PanLatency")))
+		{
+			// Mesure (-PanLatency) : du passage reçu (prédit) à l'envoi de la fenêtre au GPU.
+			static double Sum = 0, Max = 0, Since = FPlatformTime::Seconds();
+			static int32 N = 0, Uploads = 0;
+			const double Wait = (FPlatformTime::Seconds() - LatencyFirstStrokeS) * 1000.0;
+			Sum += Wait; Max = FMath::Max(Max, Wait); ++N;
+			++Uploads;
+			const double Now = FPlatformTime::Seconds();
+			if (Now - Since >= 5.0)
+			{
+				UE_LOG(LogPanCleanFeel, Display, TEXT("Latence (creusé) : passage -> fenêtre envoyée %.1f ms en moyenne, %.0f ms au plus ; %.1f envois/s ; boîte %d x %d texels"),
+					N ? Sum / N : 0.0, Max, Uploads / (Now - Since), I1 - I0, J1 - J0);
+				Sum = Max = 0; N = Uploads = 0; Since = Now;
+			}
+		}
+		LatencyFirstStrokeS = -1.0;
 		FUpdateTextureRegion2D* Region = new FUpdateTextureRegion2D(I0, J0, 0, 0, I1 - I0, J1 - J0);
 		FeelTexture->UpdateTextureRegions(0, 1, Region, uint32(W4), 4, Copy,
 			[](uint8* Data, const FUpdateTextureRegion2D* Regions) { FMemory::Free(Data); delete Regions; });

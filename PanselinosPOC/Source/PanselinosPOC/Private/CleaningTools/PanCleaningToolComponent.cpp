@@ -1,6 +1,8 @@
 // Pansélinos - Outils, réserve et dépôt (lot E0-3)
 // Colle Unreal du composant d'outil (voir PanCleaningToolComponent.h).
 #include "CleaningTools/PanCleaningToolComponent.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 
 #include "CesiumGeoreference.h"
 #include "Depot/PanDepotActor.h"
@@ -141,6 +143,22 @@ void UPanCleaningToolComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 
 	Pending.clear();
 	Core->Tick(In, DtMs, NowMs(), EventSink, Pending);
+	if (FParse::Param(FCommandLine::Get(), TEXT("PanLatency")))
+	{
+		// Mesure (-PanLatency) : un point du sol balayé attend la fin de son passage avant de partir ;
+		// en moyenne la moitié de la durée du passage, au plus toute la durée. Plus la trame.
+		static double SumDur = 0, MaxDur = 0, SumDt = 0, MaxDt = 0, Since = 0;
+		static int32 Strokes = 0, Frames = 0;
+		for (const CleanStroke& S : Pending) { SumDur += S.DurationMs; MaxDur = FMath::Max(MaxDur, double(S.DurationMs)); ++Strokes; }
+		SumDt += DeltaTime * 1000.0; MaxDt = FMath::Max(MaxDt, double(DeltaTime) * 1000.0); ++Frames;
+		Since += DeltaTime;
+		if (Since >= 5.0)
+		{
+			UE_LOG(LogTemp, Display, TEXT("Latence (outil) : %d passages en %.1f s (%.1f/s), durée moyenne %.1f ms, max %.0f ms ; trame moyenne %.1f ms, max %.1f ms"),
+				Strokes, Since, Strokes / Since, Strokes ? SumDur / Strokes : 0.0, MaxDur, Frames ? SumDt / Frames : 0.0, MaxDt);
+			SumDur = MaxDur = SumDt = MaxDt = Since = 0; Strokes = Frames = 0;
+		}
+	}
 	for (const CleanStroke& S : Pending)
 	{
 		if (StrokeRouter)

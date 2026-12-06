@@ -589,7 +589,7 @@ struct APanCleaningNet::FTileCache
 	int32 X0 = 0, Y0 = 0, X1 = -1, Y1 = -1; // boîte des texels non nuls (inclus)
 };
 
-void APanCleaningNet::RefreshTileCache(const std::vector<uint64_t>& Tiles)
+void APanCleaningNet::RefreshTileCache(const std::vector<uint64_t>& Tiles, bool bPrune)
 {
 	using namespace Pan::Contracts;
 	TSet<uint64> Wanted;
@@ -644,7 +644,9 @@ void APanCleaningNet::RefreshTileCache(const std::vector<uint64_t>& Tiles)
 		}
 		C.bAny = C.X1 >= 0;
 	}
-	for (auto It = TileCache.CreateIterator(); It; ++It)
+	// Purge : seulement depuis la fenêtre lointaine, dont les tuiles contiennent celles de la proche. Purger
+	// depuis la proche faisait recopier ~160 tuiles (36 ms) à chaque mise à jour de la lointaine.
+	for (auto It = TileCache.CreateIterator(); bPrune && It; ++It)
 	{
 		if (!Wanted.Contains(It.Key()))
 		{
@@ -658,6 +660,7 @@ void APanCleaningNet::UpdateWindow(FMaskWindow& W, const FVector& PawnEcef, doub
 	using namespace Pan::Contracts;
 	using Pan::Cleanliness::CleanlinessAuthority;
 	W.SinceUpdateS += DeltaSeconds;
+	W.SinceFullS += DeltaSeconds;
 	if (!W.Texture || W.SinceUpdateS < W.MinIntervalS)
 	{
 		return;
@@ -679,6 +682,7 @@ void APanCleaningNet::UpdateWindow(FMaskWindow& W, const FVector& PawnEcef, doub
 		W.Data.SetNumZeroed(W.Texels * W.Texels);
 	}
 
+	const double ProfT0 = FPlatformTime::Seconds();
 	std::vector<MaskTileId> Tiles;
 	State->TilesNear(ToVec(W.Center), W.SizeM * 0.75, Tiles);
 	std::sort(Tiles.begin(), Tiles.end());
@@ -694,9 +698,19 @@ void APanCleaningNet::UpdateWindow(FMaskWindow& W, const FVector& PawnEcef, doub
 	}
 	W.Stamp = Stamp;
 	W.SinceUpdateS = 0.0;
-	RefreshTileCache(Tiles);
+	const double ProfT1 = FPlatformTime::Seconds();
+	RefreshTileCache(Tiles, &W == &Far);
+	const double ProfT2 = FPlatformTime::Seconds();
 
-	FMemory::Memzero(W.Data.GetData(), W.Data.Num());
+	// Incrémental : sans recentrage, seules les tuiles modifiées depuis le dernier dessin (les saccades de
+	// 36-47 ms mesurées le 6 décembre venaient du redessin de toute la fenêtre lointaine).
+	const bool bFull = bRecentered || W.SinceFullS > 5.0;
+	if (bFull)
+	{
+		FMemory::Memzero(W.Data.GetData(), W.Data.Num());
+		W.DrawnRev.Reset();
+		W.SinceFullS = 0.0;
+	}
 	const double R = W.SizeM / W.Texels; // m par texel de fenêtre
 	const int32 S = FMath::Max(1, W.Samples);
 	const double InvSamples2 = 1.0 / double(S * S);
@@ -709,6 +723,11 @@ void APanCleaningNet::UpdateWindow(FMaskWindow& W, const FVector& PawnEcef, doub
 			continue;
 		}
 		const FTileCache& C = **Found;
+		if (const uint32* Drawn = W.DrawnRev.Find(Tile); Drawn && *Drawn == C.TileRevision)
+		{
+			continue;
+		}
+		W.DrawnRev.Add(Tile, C.TileRevision);
 		const int32 TS = int32(C.Frame.TexelsPerSide);
 
 		// Fenêtre (i, j en texels, depuis le coin) -> tuile (x, y en texels) : affine, calée sur la
@@ -786,6 +805,7 @@ void APanCleaningNet::UpdateWindow(FMaskWindow& W, const FVector& PawnEcef, doub
 		}
 	}
 
+	const double ProfT3 = FPlatformTime::Seconds();
 	static int32 LastLogged[2] = { -1, -1 };
 	int32& Last = LastLogged[&W == &Far ? 1 : 0];
 	if (FMath::Abs(CleanTexels - Last) > 1000 || (Last != 0 && CleanTexels == 0))
@@ -824,6 +844,13 @@ void APanCleaningNet::UpdateWindow(FMaskWindow& W, const FVector& PawnEcef, doub
 	FMemory::Memcpy(Copy, W.Data.GetData(), W.Data.Num());
 	W.Texture->UpdateTextureRegions(0, 1, Region, N, 1, Copy,
 		[](uint8* Data, const FUpdateTextureRegion2D* Regions) { FMemory::Free(Data); delete Regions; });
+	const double ProfT4 = FPlatformTime::Seconds();
+	if ((ProfT4 - ProfT0) > 0.005 && FParse::Param(FCommandLine::Get(), TEXT("PanLatency")))
+	{
+		UE_LOG(LogPanClean, Display, TEXT("Latence (masque E0-2) : fenêtre %s lente %.1f ms : %d tuiles, empreinte %.1f ms, cache %.1f ms, dessin %.1f ms (%s), envoi %.1f ms"),
+			W.Prefix, (ProfT4 - ProfT0) * 1000.0, int32(Tiles.size()), (ProfT1 - ProfT0) * 1000.0, (ProfT2 - ProfT1) * 1000.0, (ProfT3 - ProfT2) * 1000.0,
+			bFull ? TEXT("complet") : TEXT("incrémental"), (ProfT4 - ProfT3) * 1000.0);
+	}
 
 	// Repère de la fenêtre pour le matériau, en coordonnées Unreal (cm). L'origine est coupée en une partie
 	// grossière (multiple de 4 096 cm, exacte en flottant) et un reste, pour garder la précision loin de
@@ -861,8 +888,26 @@ void APanCleaningNet::UpdateDisplay(bool bForce)
 	const FVector FeetEcef = Georeference->TransformUnrealPositionToEarthCenteredEarthFixed(Feet);
 	const double Dt = bForce ? 1e9 : DisplayAccum;
 	DisplayAccum = 0.0;
+	const double T0 = FPlatformTime::Seconds();
 	UpdateWindow(Near, FeetEcef, Dt);
+	const double T1 = FPlatformTime::Seconds();
 	UpdateWindow(Far, FeetEcef, Dt);
+	const double T2 = FPlatformTime::Seconds();
+	if (FParse::Param(FCommandLine::Get(), TEXT("PanLatency")))
+	{
+		// Mesure (-PanLatency) : coût des fenêtres E0-2 sur le fil de jeu.
+		static double SumN = 0, MaxN = 0, SumF = 0, MaxF = 0, Since = T0;
+		static int32 Calls = 0;
+		SumN += (T1 - T0) * 1000.0; MaxN = FMath::Max(MaxN, (T1 - T0) * 1000.0);
+		SumF += (T2 - T1) * 1000.0; MaxF = FMath::Max(MaxF, (T2 - T1) * 1000.0);
+		++Calls;
+		if (T2 - Since >= 5.0)
+		{
+			UE_LOG(LogPanClean, Display, TEXT("Latence (masque E0-2) : fenêtre proche %.2f ms en moyenne, %.1f ms au plus ; lointaine %.2f ms, %.1f ms au plus (%d appels)"),
+				Calls ? SumN / Calls : 0.0, MaxN, Calls ? SumF / Calls : 0.0, MaxF, Calls);
+			SumN = MaxN = SumF = MaxF = 0; Calls = 0; Since = T2;
+		}
+	}
 }
 
 const Pan::Contracts::ICleanAuthority* APanCleaningNet::GetCleanliness() const
