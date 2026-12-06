@@ -338,7 +338,8 @@ namespace
 		Check(Back.Session->Player() == Id, "même identifiant au retour");
 		Check(Back.Session->StrokeSeqOffset() + 1 == SeqBefore, "séquences reprises après les anciennes");
 		Back.Do.bClean = true;
-		W.RunUntil(W.Now + 2000);
+		// 4 s : la brosse finit un rang en 4 passages (3 s) avant que les m² comptent (PR #15).
+		W.RunUntil(W.Now + 4000);
 		Back.Do.bClean = false;
 		Pump(W);
 		std::printf("retour d'un joueur : %llu refus, %llu envoyés, %lld cm2, prêt %d, outil %d\n", static_cast<unsigned long long>(Back.StrokeRefusals),

@@ -253,10 +253,13 @@ namespace CoopWorld
 		Latency Confirm;                        // résultat de son propre passage revenu de l'hôte
 		bool bMeasure = false;
 
-		static Pan::Cleanliness::CleanlinessConfig MaskConfig(bool bAuthority)
+		static Pan::Cleanliness::CleanlinessConfig MaskConfig(bool bAuthority, const Pan::CleaningTools::ToolBalance& Tools)
 		{
 			Pan::Cleanliness::CleanlinessConfig C;
 			C.bAuthority = bAuthority;
+			// Couche entamée (brosse à dents : 1 quart par passage, décision du 6 décembre 2026),
+			// la même sur toutes les machines.
+			for (int T = 0; T < Pan::CleaningTools::kNumEra0Tools; ++T) C.QuartersPerPass[T + 1] = static_cast<uint8_t>(Tools.QuartersPerPass[T]);
 			return C;
 		}
 
@@ -268,7 +271,7 @@ namespace CoopWorld
 		}
 
 		World(const Balance& InB, const NetParams& InNet, uint64_t Seed, const HostConfig& Config = HostConfig())
-			: B(InB), Net(InNet), R(Seed), HostMask(MaskConfig(true)), HostTools(InB.Tools), Economy(InB.Catalog, EcoOptions(true))
+			: B(InB), Net(InNet), R(Seed), HostMask(MaskConfig(true, InB.Tools)), HostTools(InB.Tools), Economy(InB.Catalog, EcoOptions(true))
 		{
 			HostMask.SetDustDensity(B.Tools.DustDensityGPerM2);
 			HostTools.SyncEconomy(&Economy);
@@ -425,7 +428,7 @@ namespace CoopWorld
 	};
 
 	inline Client::Client(World* InW, uint64_t InKey, const Balance& B)
-		: W(InW), Key(InKey), Mask(World::MaskConfig(false)), Mirror(B.Catalog, World::EcoOptions(false)), Bal(&B)
+		: W(InW), Key(InKey), Mask(World::MaskConfig(false, B.Tools)), Mirror(B.Catalog, World::EcoOptions(false)), Bal(&B)
 	{
 		Mask.SetDustDensity(B.Tools.DustDensityGPerM2);
 		Log.C = this;

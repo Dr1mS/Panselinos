@@ -399,7 +399,7 @@ namespace
 	}
 
 	/** La brosse en quarts dans la vraie chaîne : tête qui frotte 4 fois chaque
-	 *  rang à 400 mm/s, masque qui retire un quart par passage. Le débit reste
+	 *  rang (4 fois plus vite que la vitesse du GDD), masque qui retire un quart par passage. Le débit reste
 	 *  celui du GDD (2 cm × 10 cm/s = 0,002 m²/s) et la poussière par m² ne change pas. */
 	struct ChainResult
 	{
@@ -425,7 +425,7 @@ namespace
 		Spec.ReserveCapacityG = 40;
 		StrokeLimits Lim = OpenLimits();
 		Lim.MaxWidthMm = Spec.WidthMm;
-		Lim.MaxHeadSpeedMmPerS = Speed;
+		Lim.MaxHeadSpeedMmPerS = Speed * SpeedMmPerS(PassesPerRow);  // comme ToolHost::LimitsFor
 
 		Pan::CleaningTools::ToolHeadInput In;
 		In.bAction = true;
@@ -471,9 +471,9 @@ namespace
 	void TestChain()
 	{
 		const ChainResult Gdd = RunChain(1, 4, 100, 60);    // d'origine : brosse entière à 10 cm/s
-		const ChainResult Quart = RunChain(4, 1, 400, 60);  // proposé : 4 passages par rang à 40 cm/s
-		const ChainResult Slow = RunChain(4, 1, 100, 60);   // autre lecture : 4 passages à 10 cm/s
-		const ChainResult Mid = RunChain(4, 1, 400, 50);    // arrêt en cours de rang : couche entamée
+		const ChainResult Quart = RunChain(4, 1, 100, 60);  // décidé : 4 passages par rang, la tête va 4 fois plus vite (40 cm/s)
+		const ChainResult Slow = RunChain(4, 1, 25, 60);    // autre lecture : tête à 10 cm/s, 4 fois moins de débit
+		const ChainResult Mid = RunChain(4, 1, 100, 50);    // arrêt en cours de rang : couche entamée
 		std::printf("brosse 60 s : d'origine %.4f m² (%" PRId64 " g) ; 4 passages à 40 cm/s %.4f m² (%" PRId64 " g) ; 4 passages à 10 cm/s %.4f m² ; arrêt à 50 s : %zu texels entamés\n",
 			Gdd.M2, Gdd.DustG, Quart.M2, Quart.DustG, Slow.M2, Mid.Partial);
 		CHECK(Mid.Partial > 0);

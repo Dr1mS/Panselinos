@@ -7,19 +7,14 @@ Pour le fil POC. Rien n'est compilé dans Unreal depuis le cloud.
 Dans `APanCleaningNet::BeginPlay`, avant de créer l'autorité :
 
 ```cpp
-Cfg.QuartersPerPass[int(Pan::Contracts::ToolId::Toothbrush)] = uint8(Balance.QuartersPerPass[0]); // 1 en ère 0
+for (int T = 0; T < Pan::Contracts::kNumEra0Tools; ++T) Cfg.QuartersPerPass[T + 1] = uint8(Balance.QuartersPerPass[T]); // ToolBalance lu de ere0.json : brosse = 1
 ```
 
 Tant que ce n'est pas fait, tout reste comme avant (couche entière en un passage). **Toutes les machines** doivent avoir la même valeur (elle entre dans l'état partagé). Revérifier les empreintes d'E0-1 sous MSVC (`tools/cleanliness/check_msvc.ps1`) : `masque=0614e9f316d6e76c` (inchangée) et la nouvelle `passages=fd38d6f79ce3d171`.
 
-## 2. Tête d'outil (E0-3) : 4 passages par rang
+## 2. Tête d'outil (E0-3) : 4 passages par rang (décidé par Adrien : garder le débit du GDD)
 
-`PlayerTools` règle déjà `Params.PassesPerRow = Balance().PassesPerRow(Tool)` (4 pour la brosse si `layer_quarters_per_pass` vaut 1). À décider avec Adrien et le lot E0-5 (voir la PR) :
-
-- **recommandé** : `Data/Balance/ere0.json`, brosse `"head_speed_mm_s": 400, "layer_quarters_per_pass": 1` -> même débit que le GDD (0,002 m²/s) ;
-- sinon `head_speed_mm_s` reste à 100 et la brosse est 4 fois plus lente.
-
-`Data/Balance/` appartient à E0-5, et `PanEconomyCatalog::CheckFields` (E0-4) refuse les champs inconnus : y ajouter `layer_quarters_per_pass` ; le vérificateur de `tools/progsim` attend 100 mm/s pour la brosse.
+Fait dans cette PR : `Data/Balance/ere0.json` donne `"layer_quarters_per_pass": 1` à la brosse ; `head_speed_mm_s` reste 100 (le débit du GDD, largeur × vitesse, partout : visière, simulateur, Matrice). `PlayerTools` règle `PassesPerRow` = 4 et la tête va 4 fois plus vite (40 cm/s) ; `ToolHost::LimitsFor` relève d'autant le plafond de vitesse envoyé au masque. Le schéma (`docs/contrats/schemas/balance_ere0.schema.json`) et `PanEconomyCatalog` (E0-4) acceptent le nouveau champ. L'empreinte de la coop (E0-10) change : `coop=67338c53a0345623` (g++, clang C++20, clang fast-math), à revérifier sous MSVC (`tools/coop/check_msvc.ps1`).
 
 ## 3. Les trois appels du sous-système
 

@@ -45,7 +45,9 @@ namespace Pan::CleaningTools
 		 *  retours sur le même rang avant de passer au suivant, pour un outil qui
 		 *  ne retire qu'une partie de la couche par passage (brosse à dents : 4,
 		 *  si E0-1 a QuartersPerPass = 1). La colle le règle d'après Data/Balance/ ;
-		 *  1 = comportement d'origine. */
+		 *  1 = comportement d'origine. La tête va alors PassesPerRow fois plus vite
+		 *  que ToolSpec::HeadSpeedMmPerS (et ToolHost relève d'autant le plafond de
+		 *  vitesse) : le débit largeur × vitesse du GDD reste celui de la surface finie. */
 		uint32_t PassesPerRow = 1;
 	};
 
