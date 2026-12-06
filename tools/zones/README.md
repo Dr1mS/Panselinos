@@ -62,14 +62,21 @@ Liens simulés : 75 ms par trajet client ↔ hôte (+0 à 20 ms de gigue, 1 % de
 | **S2** 4 + 4 loin de la frontière | 0 tuile différente, aire exacte, miroirs égaux, 0 passage relayé ; lien entre hôtes 0,81 Kio/s (positions) ; Vérité ↔ hôte 2 : 0,03 Kio/s |
 | **S3** 8 joueurs à cheval sur la frontière | 259 tuiles, **0 différence** avec le masque de référence chez le propriétaire, copies 249/249 identiques, tuiles des clients 1371/1371 ; aire référence = hôtes = Vérité ; **3,72 Kio/s** reçus par joueur (max 3,75) ; lien entre hôtes 2,56 / 2,51 Kio/s ; confirmation p50 192 ms, p99 384 ms ; 0 refus |
 | **S4** traversées à 20 m/s (200) | 150 bascules, 0 dans la bande ; bascule (Redirect → prêt) p50 **320 ms**, max 416 ms ; 293 872 passages, tous acceptés (1 968 mis en attente pendant les bascules), **0 perdu, 0 en double** ; 879 tuiles, 0 différence ; aire exacte |
-| **S4 long** 1 000 traversées | voir le paragraphe « Essai long » |
+| **S4 long** 1 000 traversées | 750 bascules, 1 469 872 passages tous acceptés, 0 perdu, 0 en double, 0 tuile différente (détail plus bas) |
 | **S5** 1 000 achats (750 envoyés deux fois, des deux hôtes) | **0 double achat**, 1 500 réponses, miroirs égaux à la Vérité |
 
 Empreinte du scénario S3 : **`zones=7e1a1e70934cc1b0`**, identique en g++ 13 C++17, clang 18 C++20 et clang 18 fast-math. La CI la compare à `tools/zones/empreintes_reference.json`. En CI, S4 fait 24 traversées (~75 s) ; `sim_zones --traversees N` pour plus.
 
 ### Essai long
 
-En cours au moment de la PR (1 000 traversées à 20 m/s, ~1 h de calcul) : les chiffres seront ajoutés ici.
+`sim_zones --traversees 1000` (4 375 s de jeu à 20 m/s, ~45 min de calcul) :
+- 750 bascules de joueurs distants, 0 dans la bande ; bascule p50 **320 ms**, p99 480 ms, max 608 ms ;
+- **1 469 872 passages** envoyés (10 039 mis en attente pendant une bascule), **tous acceptés** : 0 refusé, 0 hors de portée, 0 doublon, 0 sans réponse ;
+- confirmation de ses passages p50 192 ms, p99 384 ms, max 864 ms ;
+- 879 tuiles touchées, **0 différente** chez leur propriétaire ; copies d'hôte 735/735 et tuiles des joueurs 1926/1926 à jour ; aire identique (référence = somme des hôtes = Vérité, 2,4772 m²) ;
+- empreinte S3 inchangée, S1–S3 et S5 identiques à l'essai court.
+
+Les joueurs repassent sur le même trajet : l'essai éprouve la bascule et l'ordre des passages, pas la croissance du nombre de tuiles.
 
 ## Correction dans E0-1 (à reporter partout)
 
