@@ -14,6 +14,11 @@
 #include "Slice/PanEra0Subsystem.h"
 #include "Heritage/PanHeritageCatalog.h"
 #include "CleanFeel/PanCleanFeelSubsystem.h"
+#include "GroundDetail/PanFootprints.h"
+#include "Components/DecalComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "MoonCharacter.h"
+#include "GameFramework/PlayerState.h"
 #include "CleaningTools/PanToolBalance.h"
 #include "CesiumGeoreference.h"
 #include "Engine/Texture2D.h"
@@ -25,6 +30,7 @@
 #include "Materials/MaterialParameterCollection.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Misc/ScopeExit.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "PanMoon.h"
@@ -156,6 +162,8 @@ struct APanCleaningNet::FCoop final : public Pan::Coop::IClientListener
 	TWeakObjectPtr<UPanCleaningToolComponent> Tools;
 	// Ressenti du nettoyage (PR 15).
 	TWeakObjectPtr<UPanCleanFeelSubsystem> Feel;
+	// Empreintes (PR 17).
+	TWeakObjectPtr<APanCleaningNet> Net;
 
 	void OnWelcome(Pan::Contracts::PlayerId Player) override
 	{
@@ -195,6 +203,11 @@ struct APanCleaningNet::FCoop final : public Pan::Coop::IClientListener
 	void OnStrokeReplayed(const Pan::Contracts::ReplicatedStroke& Repl, const Pan::Contracts::CleanResult& Local) override
 	{
 		if (Feel.IsValid()) { Feel->OnStrokeConfirmed(Repl.Stroke, Local); }
+		if (Net.IsValid()) { Net->OnStrokeAppliedForFootprints(Repl.Stroke); }
+	}
+	void OnFootprint(const std::vector<uint8_t>& Payload) override
+	{
+		if (Net.IsValid()) { Net->OnFootprintReceived(Payload); }
 	}
 	void OnLedgerRecord(const Pan::Contracts::TxRecord& Record) override
 	{
@@ -237,6 +250,7 @@ void APanCleaningNet::TickCoop()
 	if (!Coop)
 	{
 		Coop = MakeShared<FCoop>();
+		Coop->Net = this;
 	}
 	const int64 Now = CoopNowMs();
 
@@ -258,9 +272,11 @@ void APanCleaningNet::TickCoop()
 			}
 			Cores.Events = &Era0->GetBus();
 			TWeakObjectPtr<UPanCleanFeelSubsystem> WeakFeel(UPanCleanFeelSubsystem::Get(World));
-			Cores.OnStrokeApplied = [WeakFeel](const Pan::Contracts::CleanStroke& S, const Pan::Contracts::CleanResult& R)
+			TWeakObjectPtr<APanCleaningNet> WeakSelf(this);
+			Cores.OnStrokeApplied = [WeakFeel, WeakSelf](const Pan::Contracts::CleanStroke& S, const Pan::Contracts::CleanResult& R)
 			{
 				if (WeakFeel.IsValid()) { WeakFeel->OnStrokeConfirmed(S, R); }
+				if (WeakSelf.IsValid()) { WeakSelf->OnStrokeAppliedForFootprints(S); }
 			};
 			Coop->Host = MakeUnique<Pan::Coop::HostSession>(Cores);
 			Coop->RelaySubscribed = &Coop->Host->EventRelay();
@@ -568,6 +584,7 @@ void APanCleaningNet::Tick(float DeltaSeconds)
 		UpdateResidency();
 	}
 	TickCoop();
+	TickFootprints(DeltaSeconds);
 	DisplayAccum += DeltaSeconds;
 	UpdateDisplay(false);
 }
@@ -913,4 +930,194 @@ void APanCleaningNet::UpdateDisplay(bool bForce)
 const Pan::Contracts::ICleanAuthority* APanCleaningNet::GetCleanliness() const
 {
 	return State.Get();
+}
+
+// ---------------------------------------------------------------------------------------------
+// Empreintes de pas (sol proche, PR 17, tools/grounddetail/INTEGRATION.md « Chantier 2 »).
+// ---------------------------------------------------------------------------------------------
+
+FPanFootprintStats APanCleaningNet::GetFootprintStats() const
+{
+	FPanFootprintStats S = FootprintStats;
+	S.Prints = Footprints ? int32(Footprints->TotalPrints()) : 0;
+	return S;
+}
+
+void APanCleaningNet::ResetFootprintTiming()
+{
+	FootprintStats.Frames = 0;
+	FootprintStats.TotalMs = 0.0;
+	FootprintStats.MaxMs = 0.0;
+}
+
+void APanCleaningNet::OnStrokeAppliedForFootprints(const Pan::Contracts::CleanStroke& Stroke)
+{
+	if (Footprints && State)
+	{
+		FootprintStats.Strokes++;
+		FootprintStats.Erased += Footprints->ApplyStroke(*State, Stroke);
+	}
+}
+
+void APanCleaningNet::OnFootprintReceived(const std::vector<uint8_t>& Payload)
+{
+	if (!Footprints) { Footprints = MakeShared<Pan::GroundDetail::FootprintStore>(); }
+	Pan::GroundDetail::FootprintEvent Ev;
+	if (Pan::GroundDetail::DecodeFootprintEvent(Payload.data(), Payload.size(), Ev)) { Footprints->Apply(Ev); }
+}
+
+void APanCleaningNet::TickFootprints(float DeltaSeconds)
+{
+	if (!State || !Georeference || FParse::Param(FCommandLine::Get(), TEXT("PanSansEmpreintes"))) return;
+	const double T0 = FPlatformTime::Seconds();
+	ON_SCOPE_EXIT
+	{
+		const double Ms = (FPlatformTime::Seconds() - T0) * 1000.0;
+		FootprintStats.Frames++;
+		FootprintStats.TotalMs += Ms;
+		FootprintStats.MaxMs = FMath::Max(FootprintStats.MaxMs, Ms);
+	};
+	if (!Footprints) { Footprints = MakeShared<Pan::GroundDetail::FootprintStore>(); }
+	UWorld* World = GetWorld();
+	// Hôte (et solo) : les pas de tous les personnages, simulés ici.
+	if (HasAuthority())
+	{
+		std::vector<Pan::GroundDetail::StepOut> Steps;
+		for (TActorIterator<AMoonCharacter> It(World); It; ++It)
+		{
+			AMoonCharacter* C = *It;
+			TSharedPtr<Pan::GroundDetail::StepTracker>& T = StepTrackers.FindOrAdd(C);
+			if (!T) { T = MakeShared<Pan::GroundDetail::StepTracker>(); }
+			const FVector Up = FPanMoon::UpAt(Georeference, C->GetActorLocation());
+			const FVector Feet = C->GetActorLocation() - Up * C->GetSimpleCollisionHalfHeight();
+			const FVector FeetEcef = Georeference->TransformUnrealPositionToEarthCenteredEarthFixed(Feet);
+			const FVector UpEcef = Georeference->TransformUnrealDirectionToEarthCenteredEarthFixed(Up).GetSafeNormal();
+			const bool bGrounded = C->GetCharacterMovement() && !C->GetCharacterMovement()->IsFalling();
+			const Pan::Contracts::PlayerId Player = C->GetPlayerState() ? Pan::Contracts::PlayerId(C->GetPlayerState()->GetPlayerId()) : 1u;
+			Steps.clear();
+			T->Update(Pan::Contracts::Vec3d{ FeetEcef.X, FeetEcef.Y, FeetEcef.Z }, Pan::Contracts::Vec3d{ UpEcef.X, UpEcef.Y, UpEcef.Z },
+				bGrounded, DeltaSeconds, 1969u, Player, Steps);
+			for (const Pan::GroundDetail::StepOut& S : Steps)
+			{
+				Pan::GroundDetail::FootprintEvent Ev;
+				if (!Footprints->MakeFootprint(State.Get(), S.Where, S.Forward, S.DepthM, S.bLeft, ++FootprintOrder, Ev)) continue;
+				Footprints->Apply(Ev);
+				if (Coop && Coop->Host)
+				{
+					std::vector<uint8_t> Payload(Pan::GroundDetail::kFootprintEventBytes);
+					Pan::GroundDetail::EncodeFootprintEvent(Ev, Payload.data());
+					Coop->Host->BroadcastFootprint(Payload);
+				}
+			}
+		}
+	}
+	FootprintDecalTimer += DeltaSeconds;
+	if (FootprintDecalTimer >= 0.1)
+	{
+		FootprintDecalTimer = 0.0;
+		UpdateFootprintDecals();
+	}
+}
+
+void APanCleaningNet::UpdateFootprintDecals()
+{
+	UWorld* World = GetWorld();
+	const APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+	const APawn* Pawn = PC ? PC->GetPawn() : nullptr;
+	if (!Pawn || !Footprints) return;
+	if (!FootprintMaterial)
+	{
+		if (bFootprintMaterialMissing) return;
+		FootprintMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/GroundDetail/M_Empreinte.M_Empreinte"));
+		if (!FootprintMaterial)
+		{
+			bFootprintMaterialMissing = true;   // ne pas retenter un chargement à chaque dixième de seconde
+			UE_LOG(LogPanClean, Warning, TEXT("Empreintes : /Game/GroundDetail/M_Empreinte introuvable (tools/grounddetail/footprint_material.py), pas de décalques"));
+			return;
+		}
+	}
+	const FVector PawnEcef = Georeference->TransformUnrealPositionToEarthCenteredEarthFixed(Pawn->GetActorLocation());
+	// Les tuiles du masque sont posées sur la sphère de référence (E0-1) : une empreinte y a sa place
+	// en plan, pas sa hauteur. On la remonte au rayon des pieds du joueur, puis au sol par une trace courte.
+	const double FeetRadiusM = PawnEcef.Length() - Pawn->GetSimpleCollisionHalfHeight() / 100.0;
+	std::vector<Pan::Contracts::MaskTileId> Tiles;
+	State->TilesNear(Pan::Contracts::Vec3d{ PawnEcef.X, PawnEcef.Y, PawnEcef.Z }, 40.0, Tiles);
+	bool bChanged = false;
+	for (const Pan::Contracts::MaskTileId Tile : Tiles)
+	{
+		const uint32 Rev = Footprints->TileRevision(Tile);
+		uint32& Seen = FootprintTileRev.FindOrAdd(Tile);
+		if (Seen != Rev) { Seen = Rev; bChanged = true; }
+	}
+	if (!bChanged && FVector::Dist(FootprintLastPawn, Pawn->GetActorLocation()) < 300.0) return;
+	FootprintLastPawn = Pawn->GetActorLocation();
+
+	// Empreintes à moins de 25 m, les plus proches d'abord, 400 décalques au plus.
+	struct FShown { FVector Where; FVector Fwd; FVector Up; double Depth; uint8 Flags; double Dist2; };
+	TArray<FShown> Shown;
+	FootprintStats.Tiles = int32(Tiles.size());
+	FootprintStats.TilesWithPrints = 0;
+	FootprintStats.Framed = 0;
+	FootprintStats.NearestM = -1.0;
+	for (const Pan::Contracts::MaskTileId Tile : Tiles)
+	{
+		const std::vector<Pan::GroundDetail::Footprint>* Prints = Footprints->TilePrints(Tile);
+		if (Prints && !Prints->empty()) { FootprintStats.TilesWithPrints++; }
+		Pan::Contracts::MaskTileFrame Frame;
+		if (!Prints || !State->GetTileFrame(Tile, Frame)) continue;
+		for (const Pan::GroundDetail::Footprint& P : *Prints)
+		{
+			Pan::Contracts::Vec3d C;
+			if (!Pan::GroundDetail::FootprintCenter(Frame, P, C)) continue;
+			FootprintStats.Framed++;
+			const FVector Radial = FVector(C.X, C.Y, C.Z).GetSafeNormal();
+			FVector W = Georeference->TransformEarthCenteredEarthFixedPositionToUnreal(Radial * FeetRadiusM);
+			const double D2 = FVector::DistSquared(W, Pawn->GetActorLocation());
+			const double DM = FMath::Sqrt(D2) / 100.0;
+			if (FootprintStats.NearestM < 0.0 || DM < FootprintStats.NearestM) { FootprintStats.NearestM = DM; }
+			if (D2 > 2500.0 * 2500.0) continue;
+			{
+				const FVector Vertical = Georeference->TransformEarthCenteredEarthFixedDirectionToUnreal(Radial).GetSafeNormal();
+				FHitResult Hit;
+				if (World->LineTraceSingleByObjectType(Hit, W + Vertical * 300.0, W - Vertical * 300.0,
+					FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionQueryParams(SCENE_QUERY_STAT(PanFootprintGround), false)))
+				{
+					W = Hit.ImpactPoint;
+				}
+			}
+			const double Yaw = Pan::GroundDetail::FootprintYawRad(P);
+			const FVector E = Georeference->TransformEarthCenteredEarthFixedDirectionToUnreal(FVector(Frame.East.X, Frame.East.Y, Frame.East.Z)).GetSafeNormal();
+			const FVector N = Georeference->TransformEarthCenteredEarthFixedDirectionToUnreal(FVector(Frame.North.X, Frame.North.Y, Frame.North.Z)).GetSafeNormal();
+			const FVector U = Georeference->TransformEarthCenteredEarthFixedDirectionToUnreal(FVector(Frame.Up.X, Frame.Up.Y, Frame.Up.Z)).GetSafeNormal();
+			Shown.Add({ W, (E * FMath::Cos(Yaw) + N * FMath::Sin(Yaw)).GetSafeNormal(), U, Pan::GroundDetail::FootprintDepthM(P), P.Flags, D2 });
+		}
+	}
+	Shown.Sort([](const FShown& A, const FShown& B) { return A.Dist2 < B.Dist2; });
+	const int32 Count = FMath::Min(Shown.Num(), 400);
+	FootprintStats.Decals = Count;
+	FootprintStats.Nearest.Reset();
+	for (int32 K = 0; K < FMath::Min(Count, 8); ++K) { FootprintStats.Nearest.Add(Shown[K].Where); }
+	while (FootprintDecals.Num() < Count)
+	{
+		UDecalComponent* D = NewObject<UDecalComponent>(this);
+		D->SetDecalMaterial(FootprintMaterial);
+		D->DecalSize = FVector(10.0, 9.0, 19.0);   // demi-tailles (cm) : profondeur de projection, largeur, longueur
+		D->SetUsingAbsoluteLocation(true);
+		D->SetUsingAbsoluteRotation(true);
+		D->RegisterComponent();
+		FootprintDecals.Add(D);
+	}
+	for (int32 K = 0; K < FootprintDecals.Num(); ++K)
+	{
+		UDecalComponent* D = FootprintDecals[K];
+		if (K >= Count) { D->SetVisibility(false); continue; }
+		const FShown& S = Shown[K];
+		// Le décalque projette le long de son X local (vers le bas). Ses UV (DeferredDecal.usf) suivent
+		// Z local en x et Y local en y : Z vers la pointe du pied, Y vers sa droite (UV.y croît à droite).
+		const FRotator R = FRotationMatrix::MakeFromXZ(-S.Up, S.Fwd).Rotator();
+		D->SetWorldLocationAndRotation(S.Where, R);
+		// Profondeur (0 à 3 cm) et drapeaux passent par la couleur du décalque (DecalColor du matériau).
+		D->SetDecalColor(FLinearColor(float(S.Depth / 0.03), float(S.Flags) / 255.f, 0.f, 1.f));
+		D->SetVisibility(true);
+	}
 }

@@ -61,6 +61,8 @@ namespace Pan::Coop
 		/** Issue d'une commande de ce joueur (acceptée, refusée ou rejouée). */
 		virtual void OnTxResult(const TxRecord& Record) { (void)Record; }
 		virtual void OnUnloadResult(const UnloadResultMsg& Result) { (void)Result; }
+		/** Empreinte de pas diffusée par l'hôte (sol proche, PR 17), octets bruts à décoder. */
+		virtual void OnFootprint(const std::vector<uint8_t>& Payload) { (void)Payload; }
 	};
 
 	struct ClientConfig

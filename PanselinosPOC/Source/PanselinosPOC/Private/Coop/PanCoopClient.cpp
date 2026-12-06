@@ -124,6 +124,11 @@ namespace Pan::Coop
 				Listener->OnReady();
 				return true;
 			}
+			case MsgType::Footprint:
+			{
+				Listener->OnFootprint(Payload);
+				return true;
+			}
 			case MsgType::ReplStroke:
 			{
 				ReplicatedStroke M;

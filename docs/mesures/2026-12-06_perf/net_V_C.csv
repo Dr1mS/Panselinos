@@ -1,0 +1,2 @@
+utc_ms,role,phase,joueur,est_moi,lat,lon,h_m,x_m,y_m,z_m,sol_local_h_m,au_dessus_sol_m,mode,vitesse_ms,attente_sol,octets_recus_s,octets_envoyes_s,ping_ms,sol_objet
+1796582881450,C,evenement,fin,170.0,autre_vu_s=-1.00,autre_perdu_s=-1.00,visite=-1.00,depart=-1.00,durée écoulée,,,,,,,,,

@@ -89,6 +89,7 @@ private:
 	double SessionStepAt = 0.0;
 	double SessionStartedAt = 0.0;
 	FVector FeelBaseFwd = FVector::ForwardVector;
+	FVector FootTarget = FVector::ZeroVector;   // banc E : empreinte visée par la brosse
 
 	UPROPERTY(Transient) TObjectPtr<ACesiumGeoreference> Georeference;
 	UPROPERTY(Transient) TObjectPtr<ACesium3DTileset> Tileset;

@@ -14,6 +14,9 @@
 #include "PanCleaningNet.generated.h"
 
 namespace Pan::Cleanliness { class CleanlinessAuthority; }
+namespace Pan::GroundDetail { class FootprintStore; class StepTracker; }
+class UDecalComponent;
+class UMaterialInterface;
 namespace Pan::Contracts { struct CleanStroke; class ICleanAuthority; struct TxRequest; }
 class UTexture2D;
 
@@ -44,6 +47,25 @@ struct FPanNetStroke
  * (/Game/Regolith/T_CleanMask, MPC_Lune.CleanMask*) et fenêtre lointaine de 320 × 320 m à 20 cm
  * (T_CleanMaskFar, MPC_Lune.CleanFar*), que lit le matériau régolithe.
  */
+/** Coût des empreintes de pas (banc E, -PanLatency) : temps de TickFootprints par trame. */
+struct FPanFootprintStats
+{
+	int32 Prints = 0;
+	int32 Decals = 0;
+	int64 Frames = 0;
+	double TotalMs = 0.0;
+	double MaxMs = 0.0;
+	// Dernière mise à jour des décalques : tuiles proches, tuiles qui portent des empreintes, empreintes
+	// placées dans le monde, distance de la plus proche (m).
+	int32 Tiles = 0;
+	int32 TilesWithPrints = 0;
+	int32 Framed = 0;
+	double NearestM = -1.0;
+	int64 Strokes = 0;   // passages vus par le magasin d'empreintes
+	int64 Erased = 0;    // empreintes effacées par ces passages
+	TArray<FVector> Nearest;   // centres des 8 décalques les plus proches (banc E : viser une empreinte)
+};
+
 UCLASS(NotPlaceable)
 class PANSELINOSPOC_API APanCleaningNet : public AActor
 {
@@ -86,6 +108,30 @@ protected:
 private:
 	struct FCoop;
 	TSharedPtr<FCoop> Coop;
+
+	// Empreintes de pas (sol proche, PR 17) : l'hôte suit les pas de tous les personnages, fabrique les
+	// empreintes et les diffuse ; chaque machine les garde (FootprintStore, mêmes règles que le masque)
+	// et les affiche en décalques jusqu'à 25 m.
+	void TickFootprints(float DeltaSeconds);
+	void UpdateFootprintDecals();
+public:
+	/** Toutes les machines : après qu'un passage a été appliqué au masque (efface les empreintes). */
+	void OnStrokeAppliedForFootprints(const Pan::Contracts::CleanStroke& Stroke);
+	/** Client : empreinte diffusée par l'hôte. */
+	void OnFootprintReceived(const std::vector<uint8_t>& Payload);
+	FPanFootprintStats GetFootprintStats() const;
+	void ResetFootprintTiming();
+private:
+	FPanFootprintStats FootprintStats;
+	FVector FootprintLastPawn = FVector(1e30);
+	bool bFootprintMaterialMissing = false;
+	TSharedPtr<Pan::GroundDetail::FootprintStore> Footprints;
+	TMap<TWeakObjectPtr<AActor>, TSharedPtr<Pan::GroundDetail::StepTracker>> StepTrackers;
+	uint32 FootprintOrder = 0;
+	double FootprintDecalTimer = 0.0;
+	TMap<uint64, uint32> FootprintTileRev;
+	UPROPERTY(Transient) TArray<TObjectPtr<UDecalComponent>> FootprintDecals;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> FootprintMaterial;
 	void TickCoop();
 	int64 CoopNowMs() const;
 	FVector FeetEcef(const APawn* Pawn) const;

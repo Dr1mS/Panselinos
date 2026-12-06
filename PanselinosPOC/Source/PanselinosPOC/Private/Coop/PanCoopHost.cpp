@@ -787,6 +787,16 @@ namespace Pan::Coop
 
 	const std::map<CellId, AreaCm2>& HostSession::CellTotals() const { return P->Cells; }
 	uint64_t HostSession::HostOrder() const { return P->Order; }
+
+	void HostSession::BroadcastFootprint(const std::vector<uint8_t>& Payload)
+	{
+		for (auto& Entry : P->Conns)
+		{
+			auto& C = Entry.second;
+			if (!C.bArrived || C.bClose) continue;
+			C.Ch.Push(MsgType::Footprint, Payload);
+		}
+	}
 	const HostStats& HostSession::Stats() const { return P->Stats; }
 
 	uint32_t HostSession::NumPlayersPresent() const

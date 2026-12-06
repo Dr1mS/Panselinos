@@ -165,6 +165,12 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 			else if (Scenario == TEXT("C")) { Lon = SiteLon + LonOffsetDeg(100.0, SiteLat); Lat = SiteLat + FMath::RadiansToDegrees(3.0 / Pan::Contracts::kMoonRadiusM); }
 			else if (Scenario == TEXT("R2") || Scenario == TEXT("R4") || Scenario == TEXT("R6") || Scenario == TEXT("R9")) { Lat = AntiLat; Lon = AntiLon; }
 		}
+		if (Scenario == TEXT("E"))
+		{
+			// E : empreintes de pas ; A marche depuis le départ, les autres regardent 4 m plus au nord.
+			Lat = FPanMoon::StartLat + FMath::RadiansToDegrees(4.0 * RoleIndex / Pan::Contracts::kMoonRadiusM);
+			Lon = FPanMoon::StartLon;
+		}
 		if (Scenario == TEXT("Q") || Scenario == TEXT("V"))
 		{
 			// Q : quatre joueurs côte à côte, 3 m au nord l'un de l'autre, hors de la zone patrimoniale.
@@ -225,7 +231,7 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 			Enter(EPhase::Visit);
 			break;
 		}
-		if (Scenario == TEXT("F") && PhaseTime > HoldSeconds && Me)
+		if ((Scenario == TEXT("F") || Scenario == TEXT("E")) && PhaseTime > HoldSeconds && Me)
 		{
 			// F : debout, regard vers le sol devant soi, la brosse frotte le même rang (passages répétés).
 			// Le soleil vient de côté (60° du dos) : l'ombre du personnage ne couvre pas le rang, et les
@@ -534,6 +540,106 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 			{
 				SampleGrid(FPanMoon::LlhToUnreal(Georeference, SiteLat, SiteLon + LonOffsetDeg(100.0, SiteLat), 600.0), TEXT("Q"));
 				bGridDone = true;
+			}
+			break;
+		}
+		if (Scenario == TEXT("E"))
+		{
+			// Empreintes de pas (PR 17) : A marche 7 s à 1,2 m/s sans brosser, se retourne, capture la
+			// trace, la brosse 4 s, capture encore. Les autres journalisent ce qu'ils ont reçu.
+			APanCleaningNet* Net = APanCleaningNet::Get(World);
+			auto LogPrints = [&](const TCHAR* What)
+			{
+				if (!Net) return;
+				const FPanFootprintStats S = Net->GetFootprintStats();
+				UE_LOG(LogPanNet, Display, TEXT("Empreintes (%s) : %d empreintes, %d décalques, TickFootprints %.3f ms en moyenne, %.3f ms au plus (%lld trames) ; %d tuiles proches, %d avec empreintes, %d placées, la plus proche à %.1f m ; %lld passages, %lld effacées"),
+					What, S.Prints, S.Decals, S.Frames ? S.TotalMs / double(S.Frames) : 0.0, S.MaxMs, S.Frames, S.Tiles, S.TilesWithPrints, S.Framed, S.NearestM, S.Strokes, S.Erased);
+			};
+			auto ShotE = [&](const TCHAR* Name)
+			{
+				FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Measurements") / Name), false, false);
+				UE_LOG(LogPanNet, Display, TEXT("Empreintes : capture %s"), Name);
+			};
+			if (!Me) break;
+			if (!bIsA)
+			{
+				PC->bBenchClean = false;
+				FeelClock += DeltaTime;
+				if (FeelClock >= 2.0) { FeelClock = 0.0; LogPrints(TEXT("client")); }
+				break;
+			}
+			const FVector Up = -Me->GetGravityDirection();
+			const FVector Base = FVector::VectorPlaneProject(FeelBaseFwd, Up).GetSafeNormal();
+			auto Face = [&](const FVector& Fwd, float Pitch)
+			{
+				Me->PanSetHeading(Fwd);
+				const FRotator R = FRotationMatrix::MakeFromXZ(Fwd, Up).Rotator();
+				Me->SetActorRotation(R);
+				PC->SetControlRotation(R);
+				Me->SetBenchPitch(Pitch);
+			};
+			const double T = PhaseTime;
+			auto Crossed = [&](double At) { return T >= At && T - DeltaTime < At; };
+			// -PanEmpreintesBrosse=s : durée du brossage sur l'empreinte (20 s : 4 passages partout sur la semelle).
+			double BrushS = 20.0;
+			FParse::Value(FCommandLine::Get(), TEXT("PanEmpreintesBrosse="), BrushS);
+			const double BrushEnd = 9.0 + BrushS;
+			if (T >= 9.0 && T < BrushEnd && FMath::Fmod(T - 9.0, 4.0) < DeltaTime && T - 9.0 > 1.0) { LogPrints(TEXT("pendant le brossage")); }
+			if (T < 7.0)
+			{
+				if (Crossed(DeltaTime * 0.5) && Net) { Net->ResetFootprintTiming(); }
+				PC->bBenchClean = false;
+				Face(Base, -20.f);
+				Me->BenchSpeedOverride = 120.0;
+				FPanInput Input;
+				Input.Move.Y = 1.0;
+				Me->PanApplyInput(Input, DeltaTime);
+			}
+			else if (T < 9.0)
+			{
+				Me->BenchSpeedOverride = 0.f;
+				Face(-Base, -40.f);
+				if (Crossed(7.0)) { LogPrints(TEXT("après 7 s de marche")); }
+				if (Crossed(8.5)) { ShotE(TEXT("empreintes.png")); }
+			}
+			else if (T < BrushEnd)
+			{
+				// Brosse sur une empreinte : la plus proche devant soi à plus de 1,6 m, visée au centre,
+				// le regard balayant ±4° en lacet et ±2° en tangage (la semelle fait 33 × 13 cm).
+				if (Crossed(9.0) && Net)
+				{
+					const FVector Cam = PC->PlayerCameraManager ? PC->PlayerCameraManager->GetCameraLocation() : Me->GetActorLocation();
+					for (const FVector& W : Net->GetFootprintStats().Nearest)
+					{
+						const FVector Flat = FVector::VectorPlaneProject(W - Me->GetActorLocation(), Up);
+						if (FVector::DotProduct(Flat.GetSafeNormal(), -Base) > 0.8 && Flat.Length() > 160.0)
+						{
+							FootTarget = W;
+							break;
+						}
+					}
+					const FVector Flat = FVector::VectorPlaneProject(FootTarget - Cam, Up);
+					UE_LOG(LogPanNet, Display, TEXT("Empreintes : brosse sur l'empreinte à %.2f m (regard à %.1f°)"), Flat.Length() / 100.0,
+						-FMath::RadiansToDegrees(FMath::Atan2(FVector::DotProduct(Cam - FootTarget, Up), Flat.Length())));
+				}
+				PC->bBenchClean = true;
+				FeelClock += DeltaTime;
+				const FVector Cam = PC->PlayerCameraManager ? PC->PlayerCameraManager->GetCameraLocation() : Me->GetActorLocation();
+				const FVector Flat = FVector::VectorPlaneProject(FootTarget - Cam, Up);
+				const double Pitch0 = -FMath::RadiansToDegrees(FMath::Atan2(FVector::DotProduct(Cam - FootTarget, Up), Flat.Length()));
+				const double TriY = FMath::Fmod(FeelClock, 1.6) / 0.8;
+				const double Yaw = TriY < 1.0 ? -4.0 + 8.0 * TriY : 4.0 - 8.0 * (TriY - 1.0);
+				const double TriP = FMath::Fmod(FeelClock, 2.3) / 1.15;
+				const double Pitch = Pitch0 + (TriP < 1.0 ? -2.0 + 4.0 * TriP : 2.0 - 4.0 * (TriP - 1.0));
+				Face(Flat.GetSafeNormal().RotateAngleAxis(float(Yaw), Up), float(Pitch));
+			}
+			else
+			{
+				PC->bBenchClean = false;
+				Face(-Base, -40.f);
+				if (Crossed(BrushEnd)) { LogPrints(TEXT("après le brossage")); }
+				if (Crossed(BrushEnd + 1.0)) { ShotE(TEXT("empreintes_brossees.png")); }
+				if (T >= BrushEnd + 2.0) { LogPrints(TEXT("fin")); Finish(TEXT("empreintes terminées")); }
 			}
 			break;
 		}

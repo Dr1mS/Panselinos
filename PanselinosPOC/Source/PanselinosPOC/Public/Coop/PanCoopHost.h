@@ -179,6 +179,9 @@ namespace Pan::Coop
 		std::vector<PlayerRecord> Players() const;
 		uint32_t NumPlayersPresent() const;
 		uint64_t HostOrder() const;
+		/** Empreinte de pas (sol proche, PR 17) : diffusée à tous les joueurs arrivés, sur le canal ordonné
+		 *  des passages (elle s'applique chez eux dans le même ordre que chez l'hôte). */
+		void BroadcastFootprint(const std::vector<uint8_t>& Payload);
 		const HostStats& Stats() const;
 
 		// Sauvegarde ----------------------------------------------------------

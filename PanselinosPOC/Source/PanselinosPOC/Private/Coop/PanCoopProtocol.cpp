@@ -27,6 +27,7 @@ namespace Pan::Coop
 		case MsgType::EconomySnapshot: return "instantane_economie";
 		case MsgType::CellTable: return "cellules";
 		case MsgType::ReplStroke: return "passage_diffuse";
+		case MsgType::Footprint: return "empreinte";
 		case MsgType::StrokeResult: return "resultat_passage";
 		case MsgType::LedgerRecord: return "registre";
 		case MsgType::TxResult: return "resultat_transaction";

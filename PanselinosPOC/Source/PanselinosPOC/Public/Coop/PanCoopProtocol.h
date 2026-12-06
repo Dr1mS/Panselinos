@@ -94,6 +94,8 @@ namespace Pan::Coop
 		Event = 75,          // GameEvent d'hôte
 		Reserve = 76,        // ReserveMsg : réserve du joueur (fait foi)
 		Ready = 77,          // ReadyMsg : fin de l'instantané d'arrivée
+		Footprint = 78,      // 20 octets de Pan::GroundDetail::EncodeFootprintEvent (sol proche, PR 17) :
+		                     // même canal ordonné que ReplStroke, donc même ordre que les passages
 
 		// Transport
 		Fragment = 127,      // morceau d'un message trop gros pour un paquet

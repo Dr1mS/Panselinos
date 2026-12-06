@@ -1,0 +1,16 @@
+[2026.12.06-19.05.59:064][  0]LogPanNet: Display: Banc réseau : rôle A, scénario E, C:/Dev/Panselinos/PanselinosPOC/Saved/Measurements/net_E_A.csv
+[2026.12.06-19.05.59:488][  1]LogPanClean: Display: Coop : session d'hôte ouverte (1 dépôt(s)).
+[2026.12.06-19.05.59:502][  1]LogPanClean: Display: Fenêtre CleanMask : 38 tuiles, 0 texels propres
+[2026.12.06-19.05.59:543][  1]LogPanClean: Display: Fenêtre CleanFar : 202 tuiles, 0 texels propres
+[2026.12.06-19.06.01:832][142]LogPanNet: Display: Placement en 0.67416, 23.47776
+[2026.12.06-19.06.02:861][736]LogPanNet: Display: Au sol après 1.1 s d'attente
+[2026.12.06-19.06.24:309][701]LogPanNet: Display: Grille de sol enregistrée autour de 0.67429, 23.47776
+[2026.12.06-19.06.47:862][274]LogPanNet: Display: Creusé : soleil à 12.0° au-dessus de l'horizon
+[2026.12.06-19.06.54:864][873]LogPanNet: Display: Empreintes (après 7 s de marche) : 14 empreintes, 14 décalques, TickFootprints 0.005 ms en moyenne, 0.128 ms au plus (1598 trames) ; 30 tuiles proches, 1 avec empreintes, 14 placées, la plus proche à 0.9 m ; 0 passages, 0 effacées
+[2026.12.06-19.06.56:365][238]LogPanNet: Display: Empreintes : capture empreintes.png
+[2026.12.06-19.06.56:862][267]LogPanNet: Display: Empreintes : brosse sur l'empreinte à 1.77 m (regard à -42.2°)
+[2026.12.06-19.07.00:868][224]LogPanNet: Display: Empreintes (pendant le brossage) : 14 empreintes, 14 décalques, TickFootprints 0.005 ms en moyenne, 0.190 ms au plus (2949 trames) ; 30 tuiles proches, 1 avec empreintes, 14 placées, la plus proche à 0.9 m ; 50 passages, 0 effacées
+[2026.12.06-19.07.04:862][190]LogPanNet: Display: Empreintes (après le brossage) : 14 empreintes, 14 décalques, TickFootprints 0.005 ms en moyenne, 0.190 ms au plus (3915 trames) ; 30 tuiles proches, 1 avec empreintes, 14 placées, la plus proche à 0.9 m ; 101 passages, 0 effacées
+[2026.12.06-19.07.05:865][433]LogPanNet: Display: Empreintes : capture empreintes_brossees.png
+[2026.12.06-19.07.06:862][662]LogPanNet: Display: Empreintes (fin) : 14 empreintes, 14 décalques, TickFootprints 0.005 ms en moyenne, 0.190 ms au plus (4387 trames) ; 30 tuiles proches, 1 avec empreintes, 14 placées, la plus proche à 0.9 m ; 102 passages, 0 effacées
+[2026.12.06-19.07.07:852][662]LogPanNet: Display: Banc réseau terminé : empreintes terminées
