@@ -17,7 +17,7 @@
 
 #include "PanDevMenuSubsystem.generated.h"
 
-namespace Pan::DevMenu { class DevHost; struct Command; struct Result; }
+namespace Pan::DevMenu { class DevHost; class TuningState; struct Command; struct Result; struct MenuContext; }
 class AGameModeBase;
 class APlayerController;
 class APanDevMenuRelay;
@@ -56,12 +56,35 @@ public:
 	 */
 	void LaunchSecondPlayer(APlayerController* Requester, bool bHidden);
 
+	// --- Réglages (PanDevMenuTuning.h) ---
+
+	/** Réglage changé dans le menu de ce joueur. Local : appliqué ici. Partie : appliqué ici
+	 *  (en attendant la liste de l'hôte) et envoyé à l'hôte par le relais. Op : 0 = valeur,
+	 *  1 = défaut de ce réglage. */
+	void SetTuningFromMenu(APanDevMenuRelay* From, const FString& Id, double Value, uint8 Op);
+	/** Remet par défaut les réglages de cette machine. */
+	void ResetLocalTunings();
+	/** Hôte : change un réglage de partie (Op 0 = valeur, 1 = défaut, 2 = toute la partie) et
+	 *  renvoie la liste à tous les joueurs. */
+	void SetGameTuningAsHost(const FString& Id, double Value, uint8 Op, const FString& From);
+	/** Liste des réglages de partie de l'hôte (« id=valeur » par ligne). */
+	FString GameTuningSnapshot() const;
+	/** Client : liste reçue de l'hôte (remplace tous les réglages de partie). */
+	void ApplyGameTuningSnapshot(const FString& Snapshot);
+	/** Valeurs, défauts et disponibilité, pour le menu. */
+	void FillTuningViews(Pan::DevMenu::MenuContext& Ctx) const;
+
 private:
 	void OnPostLogin(AGameModeBase* GameMode, APlayerController* NewPlayer);
 	void EnsureRelay(APlayerController* PC);
 	/** Crée ou recâble l'exécuteur sur les cœurs de ce monde (ils apparaissent après le sous-système). */
 	bool RefreshHost();
 	void SpawnSecondPlayerProcess(bool bHidden) const;
+	void LoadTunings();
+	void SaveTuningsIfChanged();
+	void ApplyTunings();
+	void BroadcastGameTunings();
+	bool IsClient() const;
 
 	TUniquePtr<Pan::DevMenu::DevHost> Host;
 	FDelegateHandle PostLoginHandle;
@@ -69,4 +92,13 @@ private:
 	double PendingSecondPlayerAt = -1.0;
 	double CoresTimer = 0.0;
 	bool bPendingHidden = false;
+
+	TUniquePtr<Pan::DevMenu::TuningState> Tunings;
+	TArray<bool> TuningAvailable;      // dans l'ordre de TuningDefs()
+	TSet<FString> TuningsWritten;      // réglages déjà écrits sur leur cible (à rétablir au défaut si remis)
+	uint64 AppliedRevision = MAX_uint64;
+	double TuningTimer = 0.0;
+	bool bPersistTunings = false;      // faux en essai automatique (-RenderOffscreen) et avec -PanNoReglages
+	FString LastSavedTunings;
+	FString ClientFileGameTunings;     // client : lignes de partie de son propre fichier, gardées telles quelles
 };

@@ -4,6 +4,7 @@
 #include "DevMenu/PanDevMenuCore.h"
 #include "DevMenu/PanDevMenuModel.h"
 #include "DevMenu/PanDevMenuSubsystem.h"
+#include "DevMenu/PanDevMenuTuning.h"
 #include "SPanDevMenu.h"
 
 #include "CleaningTools/PanCleaningToolComponent.h"
@@ -34,6 +35,7 @@
 #include "Widgets/SWeakWidget.h"
 
 #include <cstdlib>
+#include <cstring>
 #include <string>
 
 namespace
@@ -97,6 +99,16 @@ void APanDevMenuRelay::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	Super::EndPlay(EndPlayReason);
 }
 
+void APanDevMenuRelay::BeginPlay()
+{
+	Super::BeginPlay();
+	// Client : la partie (brosse, écarts au réel) suit les réglages de l'hôte.
+	if (!HasAuthority() && IsLocal())
+	{
+		ServerRequestTuning();
+	}
+}
+
 void APanDevMenuRelay::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -144,6 +156,13 @@ void APanDevMenuRelay::TickLocal(float DeltaSeconds)
 		if (!Acts.empty() && Widget.IsValid())
 		{
 			Widget->Refresh();
+		}
+		// Réglages : défauts lus sur le jeu, cibles apparues, valeurs venues de l'hôte.
+		TuningRefreshTimer -= DeltaSeconds;
+		if (TuningRefreshTimer <= 0.0)
+		{
+			TuningRefreshTimer = 0.25;
+			RefreshTunings(false);
 		}
 	}
 
@@ -307,10 +326,24 @@ void APanDevMenuRelay::BuildMenu()
 		break;
 	}
 
-	// Variables de la console déclarées par les lots (« pan.* ») : une bascule chacune.
+	// Réglages (en tête du menu).
+	if (const UPanDevMenuSubsystem* Sub = UPanDevMenuSubsystem::Get(World))
+	{
+		Sub->FillTuningViews(Ctx);
+	}
+
+	// Variables de la console déclarées par les lots (« pan.* ») : une bascule chacune, sauf celles
+	// que la section Réglages tient déjà.
 	IConsoleManager::Get().ForEachConsoleObjectThatStartsWith(FConsoleObjectVisitor::CreateLambda(
 		[&Ctx](const TCHAR* Name, IConsoleObject* Obj)
 		{
+			for (const Dm::TuningDef& D : Dm::TuningDefs())
+			{
+				if (D.Target == Dm::TuningTarget::ConsoleVar && FCString::Stricmp(Name, UTF8_TO_TCHAR(D.TargetName)) == 0)
+				{
+					return;
+				}
+			}
 			if (IConsoleVariable* V = Obj ? Obj->AsVariable() : nullptr)
 			{
 				if (V->IsVariableBool() || V->IsVariableInt())
@@ -462,6 +495,64 @@ void APanDevMenuRelay::ClientResult_Implementation(const TArray<uint8>& Packet)
 	}
 }
 
+void APanDevMenuRelay::ServerSetTuning_Implementation(const FString& Id, double Value, uint8 Op)
+{
+	if (UPanDevMenuSubsystem* Sub = UPanDevMenuSubsystem::Get(GetWorld()))
+	{
+		const APlayerController* PC = GetOwningPC();
+		const FString From = (PC && PC->PlayerState) ? PC->PlayerState->GetPlayerName() : FString(TEXT("un client"));
+		Sub->SetGameTuningAsHost(Id, Value, Op, From);
+	}
+}
+
+void APanDevMenuRelay::ServerRequestTuning_Implementation()
+{
+	if (const UPanDevMenuSubsystem* Sub = UPanDevMenuSubsystem::Get(GetWorld()))
+	{
+		ClientTuning(Sub->GameTuningSnapshot());
+	}
+}
+
+void APanDevMenuRelay::ClientTuning_Implementation(const FString& Snapshot)
+{
+	if (HasAuthority())
+	{
+		return;  // l'hôte a déjà ses valeurs
+	}
+	if (UPanDevMenuSubsystem* Sub = UPanDevMenuSubsystem::Get(GetWorld()))
+	{
+		Sub->ApplyGameTuningSnapshot(Snapshot);
+	}
+	TuningRefreshTimer = 0.0;
+}
+
+void APanDevMenuRelay::RefreshTunings(bool bForce)
+{
+	const UPanDevMenuSubsystem* Sub = UPanDevMenuSubsystem::Get(GetWorld());
+	if (!Sub || !bBuilt)
+	{
+		return;
+	}
+	Dm::MenuContext Ctx;
+	Sub->FillTuningViews(Ctx);
+	// Signature des valeurs : on ne reconstruit le widget que si quelque chose a changé.
+	uint64 Sig = 1469598103934665603ull;
+	for (const Dm::MenuContext::TuningView& V : Ctx.Tunings)
+	{
+		Sig = (Sig ^ uint64(GetTypeHash(V.Value)) ^ (uint64(GetTypeHash(V.Default)) << 1) ^ (V.bOverridden ? 4u : 0u) ^ (V.bAvailable ? 8u : 0u)) * 1099511628211ull;
+	}
+	if (!bForce && Sig == TuningSignature)
+	{
+		return;
+	}
+	TuningSignature = Sig;
+	Dm::RefreshTuningEntries(*Model, Ctx);
+	if (Widget.IsValid())
+	{
+		Widget->Refresh();
+	}
+}
+
 // ---------------------------------------------------------------------------------------------
 // Actions
 // ---------------------------------------------------------------------------------------------
@@ -506,6 +597,41 @@ void APanDevMenuRelay::Run(const Dm::Activation& A)
 		C.C = Vc;
 		SendCommand(C);
 	};
+
+	// --- Réglages ---
+	if (Id.rfind(I::TuningPrefix, 0) == 0)
+	{
+		if (UPanDevMenuSubsystem* Sub = UPanDevMenuSubsystem::Get(GetWorld()))
+		{
+			const std::string TuningId = Id.substr(std::strlen(I::TuningPrefix));
+			const double Value = A.Type == Dm::EntryType::Toggle ? (A.bOn ? 1.0 : 0.0) : A.Value;
+			Sub->SetTuningFromMenu(this, UTF8_TO_TCHAR(TuningId.c_str()), Value, A.bReset ? 1 : 0);
+		}
+		RefreshTunings(true);
+		return;
+	}
+	if (Id == I::TuningResetLocal)
+	{
+		if (UPanDevMenuSubsystem* Sub = UPanDevMenuSubsystem::Get(GetWorld())) Sub->ResetLocalTunings();
+		Status(TEXT("Réglages de ta machine remis par défaut."));
+		RefreshTunings(true);
+		return;
+	}
+	if (Id == I::TuningResetGame)
+	{
+		if (HasAuthority())
+		{
+			if (UPanDevMenuSubsystem* Sub = UPanDevMenuSubsystem::Get(GetWorld())) Sub->SetGameTuningAsHost(FString(), 0.0, 2, TEXT("l'hôte"));
+			Status(TEXT("Réglages de la partie remis par défaut, pour tous."));
+		}
+		else
+		{
+			ServerSetTuning(FString(), 0.0, 2);
+			Status(TEXT("Envoyé à l'hôte…"));
+		}
+		RefreshTunings(true);
+		return;
+	}
 
 	// --- Économie (hôte) ---
 	if (Id == I::Credits10k) { Host(Dm::CommandKind::GrantCredits, 10000); return; }

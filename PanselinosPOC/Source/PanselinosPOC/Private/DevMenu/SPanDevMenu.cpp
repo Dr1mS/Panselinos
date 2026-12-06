@@ -166,7 +166,7 @@ void SPanDevMenu::Refresh()
 				[
 					SNew(SBox).MinDesiredWidth(150.f).MaxDesiredWidth(260.f).HAlign(HAlign_Center)
 					[
-						SNew(STextBlock).Font(Font(11)).ColorAndOpacity(FSlateColor(LabelColor)).Text(Utf8(MenuModel::ValueText(E)))
+						SNew(STextBlock).Font(Font(11)).ColorAndOpacity(FSlateColor(LabelColor)).Text(Utf8((E.bModified ? std::string("\xE2\x97\x8F ") : std::string()) + MenuModel::ValueText(E)))
 					]
 				];
 				Line->AddSlot().AutoWidth().VAlign(VAlign_Center)[Arrow(+1)];
