@@ -44,6 +44,13 @@ namespace Pan::Coop
 			GameTimeMs LastTokenMs = 0;
 			bool bTokensStarted = false;
 			GameTimeMs NextCheckMs = 0;
+			// Format compact (un état par sens)
+			StrokeCodec CodecIn;
+			StrokeCodec CodecOut;
+			// Multi-hôte
+			bool bAwaitingArrival = false;   // Hello reçu, la Vérité n'a pas encore répondu
+			uint64_t PendingKey = 0;
+			bool bRedirected = false;        // RedirectPlayer envoyé : le Bye qui suit est une bascule
 		};
 
 		struct Sample
@@ -71,8 +78,25 @@ namespace Pan::Coop
 		size_t LedgerFlushed = 0;
 		HostStats Stats;
 		std::vector<Pan::Cleanliness::CellDelta> DeltaScratch;
+		std::map<uint64_t, std::pair<PlayerId, uint32_t>> TxPending;  // commandes transmises à la Vérité (clé de CommandId -> joueur, envois en attente)
+		uint64_t LocalKey = 0;
+		std::set<MaskTileId> InterestScratch;
 
 		Impl(const HostCores& InCores, const HostConfig& InConfig) : Cores(InCores), Config(InConfig) {}
+
+		IZoneHooks* Zone() const { return Cores.Zone; }
+		bool IsTruth() const { return !Cores.Zone || Cores.Zone->IsTruth(); }
+
+		AreaCm2 Team() const
+		{
+			const AreaCm2 Local = Cores.Mask->TeamCleanedCm2();
+			return Cores.Zone ? Cores.Zone->TeamCleanedCm2(Local) : Local;
+		}
+
+		bool ForeignTile(MaskTileId Tile) const
+		{
+			return Cores.Zone && !Cores.Zone->OwnsTile(Tile);
+		}
 
 		// Joueurs ---------------------------------------------------------------
 
@@ -85,6 +109,37 @@ namespace Pan::Coop
 			R.Player = NextPlayer++;
 			KeyOf[R.Player] = Key;
 			return ByKey.emplace(Key, R).first->second;
+		}
+
+		/** Multi-hôte : joueur tel que la Vérité (et la bascule) le décrit. */
+		PlayerRecord& AdoptArrival(uint64_t Key, const IZoneHooks::Arrival& A)
+		{
+			auto It = ByKey.find(Key);
+			if (It == ByKey.end())
+			{
+				PlayerRecord R;
+				R.PlayerKey = Key;
+				R.Player = A.Player;
+				It = ByKey.emplace(Key, R).first;
+			}
+			PlayerRecord& R = It->second;
+			if (R.Player != A.Player)
+			{
+				KeyOf.erase(R.Player);
+				R.Player = A.Player;
+			}
+			KeyOf[R.Player] = Key;
+			NextPlayer = std::max(NextPlayer, PlayerId(A.Player + 1));
+			R.MaxStrokeSeq = std::max(R.MaxStrokeSeq, A.MaxStrokeSeq);
+			R.MaxTxSeq = std::max(R.MaxTxSeq, A.MaxTxSeq);
+			Pan::CleaningTools::Reserve& Res = Cores.Tools->ReserveOf(R.Player);
+			if (A.ReserveCapacityG > 0) Res.SetCapacity(A.ReserveCapacityG);
+			if (A.ReserveG > 0)
+			{
+				Res.TakeAll();
+				Res.Add(A.ReserveG);
+			}
+			return R;
 		}
 
 		PlayerRecord* FindRecord(PlayerId Player)
@@ -161,6 +216,14 @@ namespace Pan::Coop
 		{
 			const GameEventInfo* Info = FindGameEventInfo(Event.Type);
 			if (!Info || Info->Scope != EventScope::Host) return;
+			if (Cores.Zone)
+			{
+				// Multi-hôte : les paliers d'équipe viennent de la Vérité (RelayEvent),
+				// pas du cumul partiel de cet hôte ; un passage transmis à un autre
+				// hôte (rien à nous dessous) n'est pas un refus pour le joueur.
+				if (Event.Type == GameEventType::FirstSquareMeter || Event.Type == GameEventType::CleanedAreaMilestone) return;
+				if (Event.Type == GameEventType::StrokeRefused && Event.Value == int64_t(CleanRefusal::NotLoaded)) return;
+			}
 			if (Event.Type == GameEventType::StrokeRefused && Event.Player != kNoPlayer)
 			{
 				SendToPlayer(Event.Player, MsgType::Event, Event);
@@ -195,13 +258,14 @@ namespace Pan::Coop
 			if (DeltaScratch.empty()) return;
 			CellTableMsg M;
 			M.bFull = false;
-			M.TeamCleanedCm2 = Cores.Mask->TeamCleanedCm2();
 			M.Cells.reserve(DeltaScratch.size());
 			for (const Pan::Cleanliness::CellDelta& D : DeltaScratch)
 			{
 				Cells[D.Cell] = D.CleanedCm2;
 				M.Cells.push_back(CellValue{ D.Cell, D.CleanedCm2 });
 			}
+			if (Cores.Zone) Cores.Zone->OnCellDeltas(M.Cells);
+			M.TeamCleanedCm2 = Team();
 			SendToArrived(MsgType::CellTable, M);
 		}
 
@@ -223,8 +287,11 @@ namespace Pan::Coop
 		void Broadcast(const ReplicatedStroke& Repl)
 		{
 			std::vector<uint8_t> Payload;
-			ByteWriter W(Payload);
-			Encode(W, Repl);
+			if (!Config.bCompactStrokes)
+			{
+				ByteWriter W(Payload);
+				Encode(W, Repl);
+			}
 			for (auto& Entry : Conns)
 			{
 				Conn& C = Entry.second;
@@ -240,7 +307,18 @@ namespace Pan::Coop
 				}
 				if (bAny)
 				{
-					C.Ch.Push(MsgType::ReplStroke, Payload);
+					if (Config.bCompactStrokes)
+					{
+						// L'écart se code par rapport au passage précédent dans CE canal.
+						std::vector<uint8_t> Compact;
+						ByteWriter W(Compact);
+						EncodeCompact(W, Repl, C.CodecOut);
+						C.Ch.Push(MsgType::ReplStrokeQ, Compact);
+					}
+					else
+					{
+						C.Ch.Push(MsgType::ReplStroke, Payload);
+					}
 					++Stats.StrokesSent;
 				}
 				else
@@ -266,12 +344,30 @@ namespace Pan::Coop
 			else
 			{
 				ReplicatedStroke Repl;
+				const StrokeLimits Limits = Cores.Zone ? Cores.Tools->LimitsFor(Player, Stroke.Tool) : StrokeLimits{};
 				Result = Cores.Tools->ProcessStroke(Stroke, *Cores.Mask, &Repl);
 				if (Result.IsAccepted())
 				{
 					++Stats.StrokesAccepted;
 					Order = Repl.HostOrder;
 					Broadcast(Repl);
+					if (Cores.Zone) Cores.Zone->OnLocalStroke(Repl, Result);
+				}
+				else if (Cores.Zone && Result.Refusal == CleanRefusal::NotLoaded)
+				{
+					// Rien à nous sous le passage : il part à l'hôte propriétaire, qui
+					// comptera et rendra la poussière (CreditDust). Les joueurs d'ici
+					// qui tiennent une copie des tuiles le rejouent aussi. Pour le
+					// joueur, c'est un passage accepté (Proposition).
+					++Stats.ForwardedOnly;
+					Repl.HostOrder = Order;
+					Repl.Stroke = Stroke;
+					Repl.Limits = Limits;
+					Broadcast(Repl);
+					Result = CleanResult{};
+					Result.Stroke = Stroke.Id;
+					Result.Flags = CleanFlag_AlreadyClean;
+					Cores.Zone->OnLocalStroke(Repl, Result);
 				}
 			}
 			if (Origin)
@@ -290,6 +386,20 @@ namespace Pan::Coop
 		{
 			++Stats.TxReceived;
 			NoteTxSeq(Player, Request.Id.Seq);
+			if (!IsTruth())
+			{
+				// La Vérité juge ; son issue revient par OnTxOutcome.
+				++Stats.TxForwarded;
+				auto& Pending = TxPending[Request.Id.Key()];
+				Pending.first = Player;
+				++Pending.second;
+				Cores.Zone->ForwardTx(Request);
+				TxRecord Waiting;
+				Waiting.Request = Request;
+				Waiting.Status = TxStatus::NotAuthority;  // pas encore jugée
+				(void)Origin;
+				return Waiting;
+			}
 			const size_t Before = Cores.Economy->GetLedger().size();
 			const TxRecord Record = Cores.Economy->Submit(Request);
 			const bool bNew = Record.IsAccepted() && Record.LedgerIndex > Before;
@@ -326,7 +436,8 @@ namespace Pan::Coop
 				Req.Id = Request.Id;
 				Req.Depot = Request.Depot;
 				Req.TimeMs = Request.TimeMs;
-				const Pan::Depot::UnloadResult R = Target->Unload(Req, Feet, Res, *Cores.Economy, Cores.Events);
+				IEconomyAuthority& Eco = IsTruth() ? static_cast<IEconomyAuthority&>(*Cores.Economy) : Cores.Zone->DepotEconomy();
+				const Pan::Depot::UnloadResult R = Target->Unload(Req, Feet, Res, Eco, Cores.Events);
 				M.Status = static_cast<UnloadStatusWire>(R.Status);
 				M.bReplayed = R.bReplayed;
 				M.DepositedG = R.DepositedG;
@@ -357,10 +468,18 @@ namespace Pan::Coop
 				C.TileTokens = std::min<int64_t>(C.TileTokens + Refill, int64_t(Config.TileBurstBytes));
 				C.LastTokenMs = Now;
 			}
-			while (!C.Pending.empty() && C.TileTokens > 0)
+			size_t Deferred = 0;
+			while (C.Pending.size() > Deferred && C.TileTokens > 0)
 			{
 				const MaskTileId Tile = C.Pending.front();
 				C.Pending.pop_front();
+				if (ForeignTile(Tile) && (!Cores.Mask->IsTileLoaded(Tile) || !Cores.Zone->ForeignTileReady(Tile)))
+				{
+					// Tuile d'un autre hôte pas encore reçue ici : elle attend.
+					C.Pending.push_back(Tile);
+					++Deferred;
+					continue;
+				}
 				C.PendingSet.erase(Tile);
 				TileDataMsg M;
 				M.Tile = Tile;
@@ -398,6 +517,8 @@ namespace Pan::Coop
 			{
 				if (Sent >= Config.TileChecksPerPeriod) break;
 				if (!Entry.second.bDirty) continue;
+				// Copie d'un autre hôte en cours de (re)chargement : contrôlée plus tard.
+				if (ForeignTile(Entry.first) && !Cores.Zone->ForeignTileReady(Entry.first)) continue;
 				Entry.second.bDirty = false;
 				const uint64_t Hash = Cores.Mask->TileHash(Entry.first);
 				if (Hash == 0) continue;  // plus chargée chez l'hôte
@@ -453,7 +574,32 @@ namespace Pan::Coop
 				Refuse(C, RefuseReason::Full);
 				return;
 			}
-			PlayerRecord& R = RecordFor(Hello.PlayerKey);
+			PlayerRecord* Rec = nullptr;
+			if (Cores.Zone)
+			{
+				// Multi-hôte : l'identifiant vient de la Vérité, et une bascule
+				// apporte les séquences et la réserve.
+				IZoneHooks::Arrival A;
+				const IZoneHooks::ArrivalStatus Status = Cores.Zone->ResolveArrival(Hello.PlayerKey, A);
+				if (Status == IZoneHooks::ArrivalStatus::Pending)
+				{
+					C.bAwaitingArrival = true;
+					C.PendingKey = Hello.PlayerKey;
+					return;
+				}
+				C.bAwaitingArrival = false;
+				if (Status == IZoneHooks::ArrivalStatus::Refuse)
+				{
+					Refuse(C, RefuseReason::AlreadyConnected);
+					return;
+				}
+				Rec = &AdoptArrival(Hello.PlayerKey, A);
+			}
+			else
+			{
+				Rec = &RecordFor(Hello.PlayerKey);
+			}
+			PlayerRecord& R = *Rec;
 			R.MaxTxSeq = std::max(R.MaxTxSeq, MaxLedgerSeq(R.Player));
 			C.Player = R.Player;
 
@@ -475,7 +621,7 @@ namespace Pan::Coop
 
 			CellTableMsg Table;
 			Table.bFull = true;
-			Table.TeamCleanedCm2 = Cores.Mask->TeamCleanedCm2();
+			Table.TeamCleanedCm2 = Team();
 			Table.Cells.reserve(Cells.size());
 			for (const auto& Entry : Cells) Table.Cells.push_back(CellValue{ Entry.first, Entry.second });
 			C.Ch.Send(MsgType::CellTable, Table);
@@ -500,6 +646,12 @@ namespace Pan::Coop
 			if (C.bClose) return;
 			if (!C.bArrived)
 			{
+				if (C.bAwaitingArrival)
+				{
+					// Le joueur attend la Vérité : il n'envoie rien d'autre avant Welcome.
+					++Stats.BadMessages;
+					return;
+				}
 				HelloMsg Hello;
 				if (Type == MsgType::Hello && DecodePayload(Payload, Hello))
 				{
@@ -523,6 +675,14 @@ namespace Pan::Coop
 					++Stats.Spoofed;
 					return;
 				}
+				HandleStroke(C.Player, &C, S, Now);
+				return;
+			}
+			case MsgType::StrokeQ:
+			{
+				ByteReader R(Payload.data(), Payload.size());
+				CleanStroke S;
+				if (!DecodeCompact(R, C.Player, S, C.CodecIn) || !R.AtEnd()) break;
 				HandleStroke(C.Player, &C, S, Now);
 				return;
 			}
@@ -601,6 +761,16 @@ namespace Pan::Coop
 			Present.erase(Player);
 			Positions.erase(Player);
 			Emit(GameEventType::PlayerLeft, Player, Now, int64_t(Present.size()), 0, nullptr);
+			if (Cores.Zone)
+			{
+				// La réserve part avec le joueur (bascule) ou est gardée par la Vérité.
+				Pan::CleaningTools::Reserve& Res = Cores.Tools->ReserveOf(Player);
+				const MassG Capacity = Res.CapacityG();
+				const MassG Amount = Res.TakeAll();
+				PlayerRecord Copy;
+				if (const PlayerRecord* R = FindRecord(Player)) Copy = *R;
+				Cores.Zone->OnDeparture(Copy, Amount, Capacity, C.bRedirected);
+			}
 		}
 	};
 
@@ -682,7 +852,20 @@ namespace Pan::Coop
 
 	PlayerId HostSession::AddLocalPlayer(uint64_t PlayerKey, GameTimeMs Now)
 	{
-		PlayerRecord& R = P->RecordFor(PlayerKey);
+		if (P->LocalPlayer != kNoPlayer && P->LocalKey == PlayerKey) return P->LocalPlayer;
+		PlayerRecord* Rec = nullptr;
+		if (P->Cores.Zone)
+		{
+			IZoneHooks::Arrival A;
+			if (P->Cores.Zone->ResolveArrival(PlayerKey, A) != IZoneHooks::ArrivalStatus::Ready) return kNoPlayer;
+			Rec = &P->AdoptArrival(PlayerKey, A);
+		}
+		else
+		{
+			Rec = &P->RecordFor(PlayerKey);
+		}
+		P->LocalKey = PlayerKey;
+		PlayerRecord& R = *Rec;
 		R.MaxTxSeq = std::max(R.MaxTxSeq, P->MaxLedgerSeq(R.Player));
 		P->LocalPlayer = R.Player;
 		if (P->Present.insert(R.Player).second)
@@ -713,7 +896,9 @@ namespace Pan::Coop
 			R.Refusal = CleanRefusal::Malformed;
 			return R;
 		}
-		return P->HandleStroke(P->LocalPlayer, nullptr, Stroke, Now);
+		// Format compact : le passage est arrondi comme celui d'un joueur distant,
+		// pour être diffusé sans perte.
+		return P->HandleStroke(P->LocalPlayer, nullptr, P->Config.bCompactStrokes ? QuantizeStroke(Stroke) : Stroke, Now);
 	}
 
 	TxRecord HostSession::SubmitLocalTx(const TxRequest& Request, GameTimeMs Now)
@@ -765,6 +950,18 @@ namespace Pan::Coop
 
 	void HostSession::Tick(GameTimeMs Now)
 	{
+		if (P->Cores.Zone)
+		{
+			// Joueurs qui attendent la réponse de la Vérité.
+			for (auto& Entry : P->Conns)
+			{
+				Conn& C = Entry.second;
+				if (!C.bAwaitingArrival || C.bClose || C.bArrived) continue;
+				HelloMsg Hello;
+				Hello.PlayerKey = C.PendingKey;
+				P->HandleHello(C, Hello, Now);
+			}
+		}
 		P->FlushLedger();
 		P->FlushCells(Now, false);
 		for (auto& Entry : P->Conns)
@@ -774,6 +971,126 @@ namespace Pan::Coop
 			P->ServeTiles(C, Now);
 			P->CheckTiles(C, Now);
 		}
+		if (P->Cores.Zone)
+		{
+			// Tuiles d'autres hôtes que nos joueurs tiennent ou attendent.
+			std::set<MaskTileId>& Want = P->InterestScratch;
+			Want.clear();
+			for (const auto& Entry : P->Conns)
+			{
+				const Conn& C = Entry.second;
+				if (!C.bArrived || C.bClose) continue;
+				for (const auto& H : C.Held)
+				{
+					if (P->ForeignTile(H.first)) Want.insert(H.first);
+				}
+				for (const MaskTileId T : C.Pending)
+				{
+					if (P->ForeignTile(T)) Want.insert(T);
+				}
+			}
+			P->Cores.Zone->SetClientInterest(Want);
+		}
+	}
+
+	// Multi-hôte ---------------------------------------------------------------
+
+	CleanResult HostSession::ApplyForeignStroke(const ReplicatedStroke& Stroke, GameTimeMs Now)
+	{
+		(void)Now;
+		++P->Stats.ForeignStrokes;
+		const CleanResult R = P->Cores.Mask->ApplyStroke(Stroke.Stroke, Stroke.Limits);
+		ReplicatedStroke Repl = Stroke;
+		Repl.HostOrder = P->Order;
+		P->Broadcast(Repl);
+		return R;
+	}
+
+	bool HostSession::ImportForeignTile(MaskTileId Tile, const std::vector<uint8_t>& Blob, CellId Cell, AreaCm2 CellCleanedCm2)
+	{
+		if (!P->Cores.Mask->ImportTile(Blob) || !P->Cores.Mask->IsTileLoaded(Tile)) return false;
+		++P->Stats.ForeignTilesImported;
+		if (Cell != kNoCell)
+		{
+			P->Cores.Mask->SetCellCleaned(Cell, CellCleanedCm2);
+			P->Cells[Cell] = CellCleanedCm2;
+		}
+		// Les joueurs qui la tiennent déjà recevront un contrôle d'empreinte.
+		for (auto& Entry : P->Conns)
+		{
+			const auto H = Entry.second.Held.find(Tile);
+			if (H != Entry.second.Held.end()) H->second.bDirty = true;
+		}
+		return true;
+	}
+
+	void HostSession::OnTxOutcome(const TxRecord& Record, bool bNew)
+	{
+		const auto It = P->TxPending.find(Record.Request.Id.Key());
+		if (It == P->TxPending.end()) return;
+		const PlayerId Player = It->second.first;
+		if (--It->second.second == 0) P->TxPending.erase(It);
+		// Acceptée pour la première fois : le joueur l'a (ou l'aura) par le registre.
+		if (bNew) return;
+		P->SendToPlayer(Player, MsgType::TxResult, Record);
+	}
+
+	void HostSession::SetForeignCells(const std::vector<CellValue>& Cells, AreaCm2 TeamCleanedCm2)
+	{
+		(void)TeamCleanedCm2;  // lu par IZoneHooks::TeamCleanedCm2
+		CellTableMsg M;
+		M.bFull = false;
+		M.TeamCleanedCm2 = P->Team();
+		for (const CellValue& V : Cells)
+		{
+			P->Cores.Mask->SetCellCleaned(V.Cell, V.CleanedCm2);
+			P->Cells[V.Cell] = V.CleanedCm2;
+			M.Cells.push_back(V);
+		}
+		P->SendToArrived(MsgType::CellTable, M);
+	}
+
+	void HostSession::CreditDust(PlayerId Player, MassG DustG)
+	{
+		if (DustG <= 0) return;
+		Pan::CleaningTools::Reserve& Res = P->Cores.Tools->ReserveOf(Player);
+		if (Res.Add(DustG) == 0) return;
+		P->SendToPlayer(Player, MsgType::Reserve, ReserveMsg{ Res.AmountG() });
+	}
+
+	bool HostSession::RedirectPlayer(PlayerId Player, const RedirectMsg& Message)
+	{
+		for (auto& Entry : P->Conns)
+		{
+			Conn& C = Entry.second;
+			if (!C.bArrived || C.bClose || C.Player != Player || C.bRedirected) continue;
+			C.bRedirected = true;
+			C.Ch.Send(MsgType::Redirect, Message);
+			++P->Stats.Redirects;
+			return true;
+		}
+		return false;
+	}
+
+	void HostSession::RelayEvent(const GameEvent& Event)
+	{
+		P->SendToArrived(MsgType::Event, Event);
+	}
+
+	MassG HostSession::ReserveOf(PlayerId Player) const
+	{
+		const Pan::CleaningTools::Reserve* R = P->Cores.Tools->FindReserve(Player);
+		return R ? R->AmountG() : 0;
+	}
+
+	bool HostSession::IsPresent(PlayerId Player) const
+	{
+		return P->Present.count(Player) != 0;
+	}
+
+	PlayerId HostSession::LocalPlayer() const
+	{
+		return P->LocalPlayer;
 	}
 
 	std::vector<PlayerRecord> HostSession::Players() const

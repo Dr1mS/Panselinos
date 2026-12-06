@@ -61,11 +61,19 @@ namespace Pan::Coop
 		/** Issue d'une commande de ce joueur (acceptée, refusée ou rejouée). */
 		virtual void OnTxResult(const TxRecord& Record) { (void)Record; }
 		virtual void OnUnloadResult(const UnloadResultMsg& Result) { (void)Result; }
+		/** Multi-hôte : rejoindre un autre hôte. La colle appelle Leave, ferme la
+		 *  connexion, ouvre celle de TargetHost et y démarre une nouvelle
+		 *  ClientSession sur les mêmes cœurs (masque et miroir gardés). */
+		virtual void OnRedirect(const RedirectMsg& Message) { (void)Message; }
 	};
 
 	struct ClientConfig
 	{
 		size_t MaxPacketBytes = kDefaultMaxPacketBytes;
+		/** Passages envoyés au format compact (StrokeQ), arrondis sur sa grille
+		 *  (Proposition, lot « coop à 8 sur 2 hôtes »). Les passages diffusés
+		 *  compacts (ReplStrokeQ) sont lus dans tous les cas. */
+		bool bCompactStrokes = false;
 	};
 
 	struct ClientStats
@@ -83,6 +91,7 @@ namespace Pan::Coop
 		uint64_t LedgerApplied = 0;
 		uint64_t LedgerResyncs = 0;      // miroir décroché : instantané redemandé
 		uint64_t BadMessages = 0;
+		uint64_t Redirects = 0;
 	};
 
 	class ClientSession

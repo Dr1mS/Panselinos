@@ -23,6 +23,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -36,6 +37,7 @@ namespace Pan::Coop
 	using Pan::Contracts::CommandId;
 	using Pan::Contracts::GameEvent;
 	using Pan::Contracts::GameTimeMs;
+	using Pan::Contracts::LengthMm;
 	using Pan::Contracts::MaskTileId;
 	using Pan::Contracts::MassG;
 	using Pan::Contracts::PlayerId;
@@ -78,6 +80,7 @@ namespace Pan::Coop
 		TileRelease = 6,     // TileListMsg : tuiles que le joueur a déchargées
 		EconomyResync = 7,   // ResyncMsg : le miroir de l'économie a décroché
 		Bye = 8,             // départ propre (sans contenu)
+		StrokeQ = 9,         // CleanStroke au format compact (StrokeCodec), joueur implicite
 
 		// Hôte -> joueur
 		Welcome = 64,        // WelcomeMsg : identifiant, séquences de départ
@@ -94,6 +97,10 @@ namespace Pan::Coop
 		Event = 75,          // GameEvent d'hôte
 		Reserve = 76,        // ReserveMsg : réserve du joueur (fait foi)
 		Ready = 77,          // ReadyMsg : fin de l'instantané d'arrivée
+		ReplStrokeQ = 78,    // ReplicatedStroke au format compact (StrokeCodec), sans HostOrder
+		Redirect = 79,       // RedirectMsg : rejoindre un autre hôte de zone (multi-hôte)
+
+		// 128..191 : entre hôtes (Zones/, multi-hôte) ; jamais vers un joueur.
 
 		// Transport
 		Fragment = 127,      // morceau d'un message trop gros pour un paquet
@@ -285,6 +292,62 @@ namespace Pan::Coop
 		uint64_t LedgerSize = 0;  // taille du registre du miroir
 	};
 
+	/** Multi-hôte (Proposition) : le joueur doit quitter cet hôte (Bye) et se
+	 *  présenter à l'hôte TargetHost ; la colle sait le joindre. Il garde son
+	 *  masque et son miroir d'économie, et redemande ses tuiles. */
+	struct RedirectMsg
+	{
+		uint32_t TargetHost = 0;
+		uint64_t Ticket = 0;  // numéro de la bascule (journaux)
+	};
+
+	// ------------------------------------------------------------------------
+	// Format compact des passages (Proposition, lot « coop à 8 sur 2 hôtes »).
+	//
+	// La brosse libre peut produire 42 passages par seconde, de ~95 octets
+	// chacun au format de base (trois vecteurs en doubles). Le format compact :
+	// - arrondit le passage sur une grille fixe AVANT qu'il soit appliqué
+	//   (positions au 1/8192 m = 0,12 mm, normale au 1/65536) : l'hôte applique
+	//   la valeur arrondie et tout le monde rejoue exactement les mêmes doubles ;
+	//   les facteurs sont des puissances de deux, donc l'arrondi et le retour
+	//   sont exacts dans tous les modes flottants ;
+	// - code chaque passage par écart au précédent du même joueur dans ce canal
+	//   (départ = arrivée du précédent, même normale, même outil, séquence
+	//   suivante : un bit chacun). Le canal étant fiable et ordonné, l'encodeur
+	//   et le décodeur tiennent le même état.
+	// ------------------------------------------------------------------------
+
+	constexpr double kStrokePosUnitsPerM = 8192.0;
+	constexpr double kStrokeUpUnits = 65536.0;
+
+	/** Passage arrondi sur la grille du format compact (idempotent). */
+	CleanStroke QuantizeStroke(const CleanStroke& Stroke);
+
+	/** État d'un sens d'un canal compact : le dernier passage de chaque joueur. */
+	class StrokeCodec
+	{
+	public:
+		struct Prev
+		{
+			int64_t To[3] = { 0, 0, 0 };
+			int64_t Up[3] = { 0, 0, 0 };
+			GameTimeMs TimeMs = 0;
+			uint32_t Seq = 0;
+			uint16_t Tool = 0;
+			LengthMm WidthMm = 0;
+			StrokeLimits Limits;
+		};
+		std::map<PlayerId, Prev> ByPlayer;
+	};
+
+	/** Passage d'un joueur (StrokeQ) : le joueur n'est pas transmis, l'hôte le
+	 *  connaît par la connexion. Le passage doit être déjà arrondi. */
+	void EncodeCompact(ByteWriter& W, const CleanStroke& M, StrokeCodec& Codec);
+	bool DecodeCompact(ByteReader& R, PlayerId Player, CleanStroke& M, StrokeCodec& Codec);
+	/** Passage diffusé (ReplStrokeQ) : HostOrder n'est pas transmis (0 à l'arrivée). */
+	void EncodeCompact(ByteWriter& W, const ReplicatedStroke& M, StrokeCodec& Codec);
+	bool DecodeCompact(ByteReader& R, ReplicatedStroke& M, StrokeCodec& Codec);
+
 	// Encodage (sans le type) et décodage d'un contenu. Decode renvoie false si
 	// le contenu est tronqué, trop long ou hors bornes.
 	void Encode(ByteWriter& W, const HelloMsg& M);
@@ -306,6 +369,7 @@ namespace Pan::Coop
 	void Encode(ByteWriter& W, const ReserveMsg& M);
 	void Encode(ByteWriter& W, const ReadyMsg& M);
 	void Encode(ByteWriter& W, const ResyncMsg& M);
+	void Encode(ByteWriter& W, const RedirectMsg& M);
 
 	bool Decode(ByteReader& R, HelloMsg& M);
 	bool Decode(ByteReader& R, WelcomeMsg& M);
@@ -326,6 +390,7 @@ namespace Pan::Coop
 	bool Decode(ByteReader& R, ReserveMsg& M);
 	bool Decode(ByteReader& R, ReadyMsg& M);
 	bool Decode(ByteReader& R, ResyncMsg& M);
+	bool Decode(ByteReader& R, RedirectMsg& M);
 
 	/** Décode un contenu entier (rien ne doit rester après). */
 	template <class T>

@@ -76,6 +76,66 @@ namespace Pan::Coop
 		double InterestMarginM = 2.0;
 
 		size_t MaxPacketBytes = kDefaultMaxPacketBytes;
+
+		/** Passages diffusés au format compact (ReplStrokeQ), et passages locaux
+		 *  arrondis sur sa grille (Proposition, lot « coop à 8 sur 2 hôtes »).
+		 *  Les passages compacts des joueurs (StrokeQ) sont lus dans tous les cas. */
+		bool bCompactStrokes = false;
+	};
+
+	/** Joueur connu de la partie (sauvegardé). */
+	struct PlayerRecord
+	{
+		uint64_t PlayerKey = 0;
+		PlayerId Player = Pan::Contracts::kNoPlayer;
+		uint32_t MaxStrokeSeq = 0;
+		uint32_t MaxTxSeq = 0;
+	};
+
+	/** Multi-hôte (Proposition, lot « coop à 8 sur 2 hôtes », mis en œuvre par
+	 *  Zones/ZoneHost). La Vérité tient l'économie et les identifiants ; chaque
+	 *  hôte de zone compte les m² de ses tuiles. nullptr dans HostCores : un
+	 *  seul hôte, qui est aussi la Vérité (E0-10), comportement inchangé. */
+	class IZoneHooks
+	{
+	public:
+		virtual ~IZoneHooks() = default;
+
+		enum class ArrivalStatus : uint8_t { Ready, Pending, Refuse };
+		struct Arrival
+		{
+			PlayerId Player = Pan::Contracts::kNoPlayer;
+			uint32_t MaxStrokeSeq = 0;
+			uint32_t MaxTxSeq = 0;
+			MassG ReserveG = 0;          // réserve apportée par une bascule
+			MassG ReserveCapacityG = 0;
+		};
+		/** Joueur qui se présente : identifiant donné par la Vérité, séquences et
+		 *  réserve (bascule depuis un autre hôte). Pending : redemandé à chaque Tick. */
+		virtual ArrivalStatus ResolveArrival(uint64_t PlayerKey, Arrival& Out) = 0;
+		/** Le joueur quitte cet hôte (départ, perte, ou Bye après RedirectPlayer). */
+		virtual void OnDeparture(const PlayerRecord& Record, MassG ReserveG, MassG CapacityG, bool bRedirected) = 0;
+
+		/** Vrai : cet hôte tient l'économie. Faux : HostCores::Economy est un miroir. */
+		virtual bool IsTruth() const = 0;
+		/** Commande d'un joueur de cet hôte, à juger par la Vérité. */
+		virtual void ForwardTx(const TxRequest& Request) = 0;
+		/** Économie que le dépôt voit pour vendre (hôte qui n'est pas la Vérité). */
+		virtual Pan::Contracts::IEconomyAuthority& DepotEconomy() = 0;
+
+		virtual bool OwnsTile(MaskTileId Tile) const = 0;
+		/** Copie d'une tuile d'un autre hôte à jour (reçue de son propriétaire et
+		 *  suivie) : servie aux joueurs et contrôlée seulement alors. */
+		virtual bool ForeignTileReady(MaskTileId Tile) const = 0;
+		/** Passage d'un joueur de cet hôte après l'application locale (acceptée,
+		 *  ou NotLoaded : rien à nous dessous). */
+		virtual void OnLocalStroke(const ReplicatedStroke& Stroke, const CleanResult& Local) = 0;
+		/** Tuiles d'autres hôtes que les joueurs de cet hôte tiennent ou attendent. */
+		virtual void SetClientInterest(const std::set<MaskTileId>& ForeignTiles) = 0;
+		/** Variations des cellules (TakeCellDeltas), chaque CellPeriodMs. */
+		virtual void OnCellDeltas(const std::vector<CellValue>& Cells) = 0;
+		/** Cumul de l'équipe à montrer aux joueurs (celui de la Vérité). */
+		virtual AreaCm2 TeamCleanedCm2(AreaCm2 Local) const = 0;
 	};
 
 	/** Cœurs de l'hôte (non possédés). Mask, Tools et Economy sont obligatoires. */
@@ -86,6 +146,7 @@ namespace Pan::Coop
 		Pan::Economy::EconomyAuthority* Economy = nullptr;        // la Vérité (bIsAuthority = true)
 		std::vector<Pan::Depot::Depot*> Depots;
 		IGameEventSink* Events = nullptr;  // bus de l'hôte : joueur_arrive, joueur_part, passage_refuse (OutOfReach)
+		IZoneHooks* Zone = nullptr;        // multi-hôte ; nullptr = hôte unique et Vérité
 	};
 
 	struct HostStats
@@ -104,15 +165,12 @@ namespace Pan::Coop
 		uint64_t Spoofed = 0;            // commande au nom d'un autre joueur (ignorée)
 		uint64_t BadMessages = 0;        // message illisible ou hors séquence d'arrivée
 		uint64_t EconomyResyncs = 0;
-	};
-
-	/** Joueur connu de la partie (sauvegardé). */
-	struct PlayerRecord
-	{
-		uint64_t PlayerKey = 0;
-		PlayerId Player = Pan::Contracts::kNoPlayer;
-		uint32_t MaxStrokeSeq = 0;
-		uint32_t MaxTxSeq = 0;
+		// Multi-hôte
+		uint64_t ForeignStrokes = 0;     // passages d'autres hôtes appliqués ici
+		uint64_t ForwardedOnly = 0;      // passages d'un joueur d'ici sans tuile à nous dessous
+		uint64_t TxForwarded = 0;
+		uint64_t ForeignTilesImported = 0;
+		uint64_t Redirects = 0;
 	};
 
 	class HostSession
@@ -142,7 +200,8 @@ namespace Pan::Coop
 
 		// Joueur de l'hôte (listen server) ----------------------------------
 
-		/** Présente le joueur de la machine hôte. Renvoie son identifiant. */
+		/** Présente le joueur de la machine hôte. Renvoie son identifiant.
+		 *  Multi-hôte : kNoPlayer tant que la Vérité n'a pas répondu (rappeler). */
 		PlayerId AddLocalPlayer(uint64_t PlayerKey, GameTimeMs Now);
 		/** Première séquence libre des canaux de ce joueur (après une reprise de sauvegarde). */
 		uint32_t NextStrokeSeq(PlayerId Player) const;
@@ -186,6 +245,33 @@ namespace Pan::Coop
 		bool LoadState(const std::vector<uint8_t>& Data);
 		/** Empreinte des joueurs, des cumuls et de l'ordre des passages. */
 		uint64_t StateHash() const;
+
+		// Multi-hôte (appelé par Zones/ZoneHost) ------------------------------
+
+		/** Passage d'un joueur d'un autre hôte : appliqué au masque (seules nos
+		 *  tuiles comptent) et diffusé aux joueurs d'ici qui tiennent une tuile
+		 *  dessous. Renvoie le résultat local (aire et poussière de notre part). */
+		CleanResult ApplyForeignStroke(const ReplicatedStroke& Stroke, GameTimeMs Now);
+		/** Tuile d'un autre hôte reçue de son propriétaire : copie chargée ici,
+		 *  servie aux joueurs qui l'attendent, contrôlée chez ceux qui la tiennent. */
+		bool ImportForeignTile(MaskTileId Tile, const std::vector<uint8_t>& Blob, CellId Cell, AreaCm2 CellCleanedCm2);
+		/** Issue d'une commande transmise à la Vérité. bNew : acceptée pour la
+		 *  première fois (le joueur l'aura par le registre du miroir). */
+		void OnTxOutcome(const TxRecord& Record, bool bNew);
+		/** Cumuls de cellules d'autres hôtes et cumul d'équipe, venus de la Vérité. */
+		void SetForeignCells(const std::vector<CellValue>& Cells, AreaCm2 TeamCleanedCm2);  // TeamCleanedCm2 : déjà rendu par IZoneHooks::TeamCleanedCm2
+		/** Poussière ramassée pour un joueur d'ici par un autre hôte. */
+		void CreditDust(PlayerId Player, MassG DustG);
+		/** Demande au joueur de rejoindre un autre hôte. false si ce n'est pas un joueur distant connecté. */
+		bool RedirectPlayer(PlayerId Player, const RedirectMsg& Message);
+		/** Événement d'hôte venu de la Vérité (premier m², paliers d'équipe...). */
+		void RelayEvent(const GameEvent& Event);
+		/** Réserve d'un joueur chez cet hôte. */
+		MassG ReserveOf(PlayerId Player) const;
+		/** Vrai si ce joueur est présent ici (connecté et arrivé, ou joueur de l'hôte). */
+		bool IsPresent(PlayerId Player) const;
+		/** Joueur de la machine hôte (kNoPlayer s'il n'y en a pas). */
+		PlayerId LocalPlayer() const;
 
 		struct Impl;
 

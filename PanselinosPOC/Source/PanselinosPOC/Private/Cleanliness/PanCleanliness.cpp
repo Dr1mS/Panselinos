@@ -10,6 +10,7 @@
 #include "../GroundPatch/PanFloatModel.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <set>
 #include <utility>
 
@@ -234,10 +235,17 @@ namespace Pan::Cleanliness
 			return &Tiles.emplace(Geom.Frame.Tile, std::move(T)).first->second;
 		}
 
+		/** Tuile possédée par cette machine (toujours vrai sans objet de propriété). */
+		bool Owns(MaskTileId Id) const
+		{
+			return Config.Ownership == nullptr || Config.Ownership->OwnsTile(Id);
+		}
+
 		Tile* Load(MaskTileId Id)
 		{
 			const auto It = Tiles.find(Id);
 			if (It != Tiles.end()) return &It->second;
+			if (!Owns(Id)) return nullptr;  // une copie vient de son propriétaire (ImportTile)
 			TileGeom Geom;
 			if (!BuildTileGeom(Id, Geom)) return nullptr;
 			return LoadWithGeom(Geom);
@@ -261,7 +269,7 @@ namespace Pan::Cleanliness
 
 		void Unload(std::map<MaskTileId, Tile>::iterator It)
 		{
-			if (Config.bAuthority && HasCleanSample(It->second.Content))
+			if (Config.bAuthority && Owns(It->first) && HasCleanSample(It->second.Content))
 			{
 				DormantTile D;
 				Pack(It->second.Content);
@@ -284,7 +292,7 @@ namespace Pan::Cleanliness
 				if (Tiles.count(Id) || !Visited.insert(Id).second) continue;
 				TileGeom Geom;
 				if (!BuildTileGeom(Id, Geom)) continue;
-				if (PointInLoadRange(Focus, Geom.CenterM, Config.LoadRadiusM)) LoadWithGeom(Geom);
+				if (PointInLoadRange(Focus, Geom.CenterM, Config.LoadRadiusM) && Owns(Id)) LoadWithGeom(Geom);
 			}
 		}
 
@@ -298,6 +306,7 @@ namespace Pan::Cleanliness
 		}
 
 		CleanResult Apply(const CleanStroke& Stroke, const StrokeLimits& Limits);
+		bool RedrawOnCopy(MaskTileId Id, const CleanStroke& Stroke);
 		void RasterTile(Tile& T, const Footprint& F, TileHit& Hit);
 	};
 
@@ -457,9 +466,18 @@ namespace Pan::Cleanliness
 			TileHit Hit;
 			Hit.T = &T;
 			RasterTile(T, F, Hit);
+			if (!Owns(Entry.first))
+			{
+				// Copie d'une tuile d'un autre hôte : dessinée, jamais comptée.
+				Hit.OwnedHit = 0;
+				Hit.OwnedZoned = 0;
+				Hit.NewOwned = 0;
+			}
 			if (Hit.OwnedHit > 0 || Hit.NewOwned > 0) Hits.push_back(Hit);
 		}
-		if (!bEndpointInTile)
+		// Avec un objet de propriété, une empreinte qui mord sur une tuile à nous
+		// compte même si ses extrémités tombent chez un autre hôte.
+		if (!bEndpointInTile && !(Config.Ownership != nullptr && !Hits.empty()))
 		{
 			Writes.clear();
 			return Refuse(CleanRefusal::NotLoaded);
@@ -549,6 +567,39 @@ namespace Pan::Cleanliness
 		return R;
 	}
 
+	bool CleanlinessAuthority::Impl::RedrawOnCopy(MaskTileId Id, const CleanStroke& Stroke)
+	{
+		if (Config.Ownership == nullptr || Owns(Id)) return false;
+		const auto It = Tiles.find(Id);
+		if (It == Tiles.end()) return false;
+		if (Stroke.DurationMs == 0 || Stroke.WidthMm <= 0 || Stroke.WidthMm > kMaxStrokeWidthMm) return false;
+		double LengthM = 0.0;
+		if (ClassifyStrokeGeometry(Stroke, INT32_MAX / 2, LengthM) == 1) return false;
+		Tile& T = It->second;
+		const int64_t HalfWidthUnits = int64_t(Stroke.WidthMm) * kSubUnitsPerTexel / (2 * int64_t(kTexelSizeMm));
+		IPoint P0, P1;
+		if (!ProjectToTile(T.Geom, Stroke.From, P0) || !ProjectToTile(T.Geom, Stroke.To, P1)) return false;
+		int64_t Ux = 0, Uy = 0;
+		Footprint F;
+		if (!StrokeDirection(T.Geom, Stroke.From, Stroke.To, Ux, Uy) || !MakeFootprint(P0, P1, Ux, Uy, HalfWidthUnits, F)) return false;
+		if (T.Content.IsPacked()) MakeRaw(T.Content);
+		Writes.clear();
+		TileHit Hit;
+		Hit.T = &T;
+		RasterTile(T, F, Hit);
+		bool bChanged = false;
+		for (const PendingWrite& W : Writes)
+		{
+			if (!T.Content.IsRaw()) MakeRaw(T.Content);
+			const uint8_t Before = T.Content.Samples[W.Index];
+			T.Content.Samples[W.Index] = static_cast<uint8_t>(Before | W.Bits);
+			bChanged = bChanged || T.Content.Samples[W.Index] != Before;
+		}
+		Writes.clear();
+		if (bChanged) T.Revision = ++RevisionCounter;
+		return true;
+	}
+
 	// ------------------------------------------------------------------------
 
 	CleanlinessAuthority::CleanlinessAuthority(const CleanlinessConfig& InConfig)
@@ -561,6 +612,16 @@ namespace Pan::Cleanliness
 	CleanResult CleanlinessAuthority::ApplyStroke(const CleanStroke& Stroke, const StrokeLimits& Limits)
 	{
 		return P->Apply(Stroke, Limits);
+	}
+
+	bool CleanlinessAuthority::RedrawOnCopy(MaskTileId Tile, const CleanStroke& Stroke)
+	{
+		return P->RedrawOnCopy(Tile, Stroke);
+	}
+
+	void CleanlinessAuthority::ForgetStrokeOrder()
+	{
+		for (auto& Entry : P->Players) Entry.second.LastSeq = 0;
 	}
 
 	uint8_t CleanlinessAuthority::CellCleanliness(CellId Cell) const
@@ -710,14 +771,20 @@ namespace Pan::Cleanliness
 
 	void CleanlinessAuthority::UpdateResidency(const std::vector<Vec3d>& Focus)
 	{
+		// Chaque point garde la position de son dernier balayage : un joueur qui
+		// marche est rebalayé tous les 8 m (et non jamais, si on comparait à la
+		// trame précédente).
+		const size_t Known = P->LastScan.size();
+		P->LastScan.resize(Focus.size());
 		for (size_t I = 0; I < Focus.size(); ++I)
 		{
 			if (!IsFiniteVec(Focus[I])) continue;
-			const bool bMoved = I >= P->LastScan.size()
+			const bool bMoved = I >= Known || !IsFiniteVec(P->LastScan[I])
 				|| Distance(OnReferenceSphere(Focus[I]), OnReferenceSphere(P->LastScan[I])) > kRescanDistanceM;
-			if (bMoved) P->Scan(Focus[I]);
+			if (!bMoved) continue;
+			P->Scan(Focus[I]);
+			P->LastScan[I] = Focus[I];
 		}
-		P->LastScan = Focus;
 
 		for (auto It = P->Tiles.begin(); It != P->Tiles.end();)
 		{
