@@ -153,6 +153,42 @@ namespace Pan::Cleanliness
 	// Autorité de propreté et masque fin.
 	// ------------------------------------------------------------------------
 
+	/** Journal des derniers changements d'une tuile (rectangles de texels par
+	 *  révision), pour qu'un lecteur (rendu) ne relise que ce qui a changé
+	 *  depuis la révision qu'il a. */
+	struct TileChangeLog
+	{
+		struct Entry { uint32_t Revision = 0; int32_t X0 = 0, Y0 = 0, X1 = -1, Y1 = -1; };
+		static constexpr int kEntries = 16;
+		Entry Entries[kEntries];
+		int Count = 0;
+		int Next = 0;
+		uint32_t Floor = 0;  // avant cette révision (comprise), on ne sait plus
+
+		void Reset(uint32_t Revision) { Count = 0; Next = 0; Floor = Revision; }
+		void Add(uint32_t Revision, int32_t X0, int32_t Y0, int32_t X1, int32_t Y1)
+		{
+			if (Count == kEntries) { Floor = Entries[Next].Revision; --Count; }
+			Entries[Next] = Entry{ Revision, X0, Y0, X1, Y1 };
+			Next = (Next + 1) % kEntries;
+			++Count;
+		}
+		/** Rectangle changé depuis Since (vide si rien : X1 < X0) ; faux si le journal ne remonte pas jusque-là. */
+		bool Since(uint32_t Since, int32_t& X0, int32_t& Y0, int32_t& X1, int32_t& Y1) const
+		{
+			if (Since < Floor) return false;
+			X0 = Y0 = 1 << 30; X1 = Y1 = -1;
+			for (int K = 0; K < Count; ++K)
+			{
+				const Entry& E = Entries[(Next - 1 - K + kEntries) % kEntries];
+				if (E.Revision <= Since) continue;
+				X0 = E.X0 < X0 ? E.X0 : X0; Y0 = E.Y0 < Y0 ? E.Y0 : Y0;
+				X1 = E.X1 > X1 ? E.X1 : X1; Y1 = E.Y1 > Y1 ? E.Y1 : Y1;
+			}
+			return true;
+		}
+	};
+
 	class CleanlinessAuthority final : public ICleanAuthority, public IMaskTiles
 	{
 	public:
@@ -179,6 +215,9 @@ namespace Pan::Cleanliness
 		void TilesNear(const Vec3d& Where, double RadiusM, std::vector<MaskTileId>& Out) const override;
 		bool GetTileFrame(MaskTileId Tile, MaskTileFrame& Out) const override;
 		uint32_t TileRevision(MaskTileId Tile) const override;
+		/** Texels changés depuis la révision Since (rectangle, vide si rien) ;
+		 *  faux si on ne sait plus (tuile rechargée, journal trop court) : tout relire. */
+		bool TileChangedSince(MaskTileId Tile, uint32_t Since, int32_t& X0, int32_t& Y0, int32_t& X1, int32_t& Y1) const;
 		/** Texel = couverture des 8 sous-échantillons : 0, 32, 64, … 223, 255. */
 		bool CopyTexels(MaskTileId Tile, uint32_t X0, uint32_t Y0, uint32_t W, uint32_t H, uint8_t* Out) const override;
 		bool ExportTile(MaskTileId Tile, std::vector<uint8_t>& Out) const override;

@@ -229,6 +229,8 @@ void APanPlayerController::TickCleaning(float DeltaTime)
 		{
 			WiredTools = Tools;
 			Tools->SetEventSink(&Era0->GetBus());
+			// Creusé instantané et outil en 3D (PR 15) : le sous-système lit nos outils à chaque trame.
+			if (UPanCleanFeelSubsystem* Feel = UPanCleanFeelSubsystem::Get(GetWorld())) { Feel->SetLocalTools(Tools->GetCore()); }
 			Tools->GameClockMs = [W = TWeakObjectPtr<UWorld>(GetWorld())]() { return W.IsValid() ? int64(W->GetTimeSeconds() * 1000.0) : int64(0); };
 			if (UPanSoundComponent* Sound = Walker->GetSound())
 			{
@@ -247,7 +249,9 @@ void APanPlayerController::TickCleaning(float DeltaTime)
 
 	// Tête de l'outil visible au sol (anneau de la largeur de l'outil) : le joueur voit où il brosse.
 	const FVector HeadU = Tools->GetHeadWorldLocation();
-	if (Georeference && !HeadU.Equals(Walker->GetActorLocation(), 1.0))
+	// L'outil en 3D du creusé (PR 15) remplace l'anneau ; -PanAnneau le remet (comparaison).
+	static const bool bRing = FParse::Param(FCommandLine::Get(), TEXT("PanAnneau"));
+	if (bRing && Georeference && !HeadU.Equals(Walker->GetActorLocation(), 1.0))
 	{
 		const int32 Index = FMath::Clamp(int32(Tools->GetEquippedTool()) - 1, 0, 3);
 		const double RadiusCm = FMath::Max(3.0, Pan::Contracts::kGddEra0Tools[Index].WidthMm / 20.0);

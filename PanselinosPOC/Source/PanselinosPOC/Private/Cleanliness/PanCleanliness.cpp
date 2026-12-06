@@ -45,6 +45,8 @@ namespace Pan::Cleanliness
 			uint64_t LastTouch = 0;
 			uint64_t StrokeStamp = 0;  // dernier passage qui l'a modifiée
 			std::vector<TileZone> Zones;
+			TileChangeLog Changes;
+			int32_t ChX0 = 0, ChY0 = 0, ChX1 = -1, ChY1 = -1;  // texels écrits par le passage en cours
 		};
 
 		struct DormantTile
@@ -179,6 +181,7 @@ namespace Pan::Cleanliness
 		std::vector<TileHit> Hits;
 		std::vector<PendingWrite> Writes;
 		std::vector<PendingPartial> Partials;
+		std::vector<Tile*> WrittenTiles;
 		std::vector<uint16_t> RowPartialMask = std::vector<uint16_t>(kTexelsPerSide, uint16_t(0));
 		std::vector<uint16_t> RowPartialValue = std::vector<uint16_t>(kTexelsPerSide, uint16_t(0));
 		int CurQuarters = kQuartersPerLayer;  // quarts retirés par le passage en cours
@@ -275,6 +278,7 @@ namespace Pan::Cleanliness
 			if (!bRestored) Materialize(T);
 			RebuildZones(T);
 			T.Revision = ++RevisionCounter;
+			T.Changes.Reset(T.Revision);
 			return &Tiles.emplace(Geom.Frame.Tile, std::move(T)).first->second;
 		}
 
@@ -564,16 +568,26 @@ namespace Pan::Cleanliness
 		}
 
 		// 5. Accepté : on écrit.
+		WrittenTiles.clear();
+		auto Mark = [&](Tile& T, uint32_t Index)
+		{
+			if (T.StrokeStamp != Stamp)
+			{
+				T.StrokeStamp = Stamp;
+				T.Revision = ++RevisionCounter;
+				T.ChX0 = T.ChY0 = int32_t(kTexelsPerSide); T.ChX1 = T.ChY1 = -1;
+				WrittenTiles.push_back(&T);
+			}
+			const int32_t X = int32_t(Index % kTexelsPerSide), Y = int32_t(Index / kTexelsPerSide);
+			T.ChX0 = std::min(T.ChX0, X); T.ChX1 = std::max(T.ChX1, X);
+			T.ChY0 = std::min(T.ChY0, Y); T.ChY1 = std::max(T.ChY1, Y);
+		};
 		for (const PendingWrite& W : Writes)
 		{
 			Tile& T = *W.T;
 			if (!T.Content.IsRaw()) MakeRaw(T.Content);
 			T.Content.Samples[W.Index] = static_cast<uint8_t>(T.Content.Samples[W.Index] | W.Bits);
-			if (T.StrokeStamp != Stamp)
-			{
-				T.StrokeStamp = Stamp;
-				T.Revision = ++RevisionCounter;
-			}
+			Mark(T, W.Index);
 		}
 		Writes.clear();
 		for (const PendingPartial& W : Partials)
@@ -581,13 +595,10 @@ namespace Pan::Cleanliness
 			Tile& T = *W.T;
 			if (W.Value == 0) T.Content.Partial.erase(W.Index);
 			else T.Content.Partial[W.Index] = W.Value;
-			if (T.StrokeStamp != Stamp)
-			{
-				T.StrokeStamp = Stamp;
-				T.Revision = ++RevisionCounter;
-			}
+			Mark(T, W.Index);
 		}
 		Partials.clear();
+		for (Tile* T : WrittenTiles) T->Changes.Add(T->Revision, T->ChX0, T->ChY0, T->ChX1, T->ChY1);
 
 		// Aire (décision d'Adrien du 6 décembre : chaque quart rapporte sa part) :
 		// quarts de couche retirés × aire d'un sous-échantillon, en quarts de cm²,
@@ -739,6 +750,13 @@ namespace Pan::Cleanliness
 		return true;
 	}
 
+	bool CleanlinessAuthority::TileChangedSince(MaskTileId Tile, uint32_t Since, int32_t& X0, int32_t& Y0, int32_t& X1, int32_t& Y1) const
+	{
+		const auto It = P->Tiles.find(Tile);
+		if (It == P->Tiles.end()) return false;
+		return It->second.Changes.Since(Since, X0, Y0, X1, Y1);
+	}
+
 	uint32_t CleanlinessAuthority::TileRevision(MaskTileId Tile) const
 	{
 		const auto It = P->Tiles.find(Tile);
@@ -814,6 +832,7 @@ namespace Pan::Cleanliness
 		}
 		It->second.Content = std::move(Content);
 		It->second.Revision = ++P->RevisionCounter;
+		It->second.Changes.Reset(It->second.Revision);
 		return true;
 	}
 

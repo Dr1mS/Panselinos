@@ -70,45 +70,72 @@ namespace Pan::CleaningTools
 		return bHasRow ? RowPoint(ProgressUm) : Anchor;
 	}
 
-	void ToolHead::EmitFollowChunk(uint32_t EndOffsetMs, std::vector<HeadStroke>& Out)
+	bool ToolHead::MakeFollowStroke(HeadStroke& S) const
 	{
 		const Vec3d Chord = Sub(FollowPos, FollowFrom);
 		const double ChordM = PanGround::DetMath::Sqrt(Dot(Chord, Chord));
 		const int64_t ChordUm = static_cast<int64_t>(ChordM * 1e6);
-		if (ChunkMs > 0 && ChordUm > 0 && FollowWidthMm > 0 && FollowSpeedUmPerMs > 0)
+		if (ChunkMs == 0 || ChordUm <= 0 || FollowWidthMm <= 0 || FollowSpeedUmPerMs <= 0) return false;
+		// Débit du GDD : largeur × longueur <= largeur de l'outil × vitesse × durée.
+		const int64_t AllowedUm = FollowSpeedUmPerMs * int64_t(ChunkMs);  // longueur permise à pleine largeur
+		S = HeadStroke{};
+		S.From = FollowFrom;
+		S.To = FollowPos;
+		S.Up = FollowUp;
+		S.WidthMm = FollowWidthMm;
+		S.LengthUm = ChordUm;
+		if (ChordUm > AllowedUm)
 		{
-			// Débit du GDD : largeur × longueur <= largeur de l'outil × vitesse × durée.
-			const int64_t AllowedUm = FollowSpeedUmPerMs * int64_t(ChunkMs);  // longueur permise à pleine largeur
-			HeadStroke S;
-			S.From = FollowFrom;
-			S.To = FollowPos;
-			S.Up = FollowUp;
-			S.WidthMm = FollowWidthMm;
-			S.LengthUm = ChordUm;
-			if (ChordUm > AllowedUm)
+			// Geste plus rapide que l'outil : trait plus fin, même aire par seconde.
+			const int64_t Narrow = int64_t(FollowWidthMm) * AllowedUm / ChordUm;
+			const LengthMm MinW = FollowMinWidthMm > 0 && FollowMinWidthMm < FollowWidthMm ? FollowMinWidthMm : FollowWidthMm;
+			if (Narrow >= int64_t(MinW))
 			{
-				// Geste plus rapide que l'outil : trait plus fin, même aire par seconde.
-				const int64_t Narrow = int64_t(FollowWidthMm) * AllowedUm / ChordUm;
-				const LengthMm MinW = FollowMinWidthMm > 0 && FollowMinWidthMm < FollowWidthMm ? FollowMinWidthMm : FollowWidthMm;
-				if (Narrow >= int64_t(MinW))
-				{
-					S.WidthMm = static_cast<LengthMm>(Narrow);
-				}
-				else
-				{
-					// Plus fin que le minimum : trait minimal, raccourci (pointillé).
-					const int64_t KeepUm = int64_t(FollowWidthMm) * AllowedUm / int64_t(MinW);
-					S.WidthMm = MinW;
-					S.To = Add(FollowFrom, Scale(Chord, static_cast<double>(KeepUm) / static_cast<double>(ChordUm)));
-					S.LengthUm = KeepUm;
-				}
+				S.WidthMm = static_cast<LengthMm>(Narrow);
 			}
-			S.DurationMs = ChunkMs;
+			else
+			{
+				// Plus fin que le minimum : trait minimal, raccourci (pointillé).
+				const int64_t KeepUm = int64_t(FollowWidthMm) * AllowedUm / int64_t(MinW);
+				S.WidthMm = MinW;
+				S.To = Add(FollowFrom, Scale(Chord, static_cast<double>(KeepUm) / static_cast<double>(ChordUm)));
+				S.LengthUm = KeepUm;
+			}
+		}
+		S.DurationMs = ChunkMs;
+		return S.LengthUm > 0;
+	}
+
+	void ToolHead::EmitFollowChunk(uint32_t EndOffsetMs, std::vector<HeadStroke>& Out)
+	{
+		HeadStroke S;
+		if (MakeFollowStroke(S))
+		{
 			S.EndOffsetMs = EndOffsetMs;
-			if (S.LengthUm > 0) Out.push_back(S);
+			Out.push_back(S);
 		}
 		FollowFrom = FollowPos;
 		ChunkMs = 0;
+	}
+
+	Vec3d ToolHead::HeadDirection() const
+	{
+		if (bFollowing) return FollowDir;
+		return Scale(Right, static_cast<double>(RowDir));
+	}
+
+	bool ToolHead::PendingStroke(HeadStroke& Out) const
+	{
+		if (bFollowing) return bHeadDown && MakeFollowStroke(Out);
+		if (!bWasAction || !bHasRow || ChunkMs == 0 || ProgressUm <= ChunkStartUm) return false;
+		Out = HeadStroke{};
+		Out.From = RowPoint(ChunkStartUm);
+		Out.To = RowPoint(ProgressUm);
+		Out.Up = Up;
+		Out.WidthMm = RowWidthMm;
+		Out.DurationMs = ChunkMs;
+		Out.LengthUm = ProgressUm - ChunkStartUm;
+		return true;
 	}
 
 	void ToolHead::TickFollow(const ToolHeadInput& Input, const ToolSpec& Spec, const ToolHeadParams& Params, uint32_t DtMs, std::vector<HeadStroke>& Out)
@@ -130,6 +157,9 @@ namespace Pan::CleaningTools
 		if (!Input.bAction || Spec.WidthMm <= 0 || Spec.HeadSpeedMmPerS <= 0 || Params.MaxStrokeMs == 0)
 		{
 			Lift(0);
+			// Tête levée : elle survole quand même le curseur (HeadPosition), pour
+			// que l'outil en 3D montre où il frottera avant le clic.
+			if (Input.bHasAim) Anchor = Input.Aim;
 			bWasAction = false;
 			return;
 		}
@@ -193,6 +223,11 @@ namespace Pan::CleaningTools
 				bCut = C <= 0.0 || C * C < CosBend * CosBend * ChordM2 * StepM2;
 			}
 			if (bCut) EmitFollowChunk(0, Out);
+		}
+		if (StepM2 > 1e-8)
+		{
+			Vec3d Dir;
+			if (Normalize(Flatten(Step, UpNow), Dir)) FollowDir = Dir;
 		}
 		FollowPos = Target;
 		FollowUp = UpNow;

@@ -115,6 +115,22 @@ namespace Pan::CleaningTools
 		}
 	}
 
+	bool PlayerTools::PendingStroke(CleanStroke& Out) const
+	{
+		if (EquippedTool == ToolId::None) return false;
+		HeadStroke H;
+		if (!HeadState.PendingStroke(H)) return false;
+		Out = CleanStroke{};
+		Out.Id = CommandId{ Owner, 0 };
+		Out.Tool = EquippedTool;
+		Out.From = H.From;
+		Out.To = H.To;
+		Out.Up = H.Up;
+		Out.WidthMm = H.WidthMm;
+		Out.DurationMs = H.DurationMs;
+		return true;
+	}
+
 	void PlayerTools::OnStrokeResult(const CleanResult& Result, GameTimeMs Now, IGameEventSink* Events)
 	{
 		if (Result.Stroke.Player != Owner || !Result.IsAccepted())

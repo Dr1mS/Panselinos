@@ -1,6 +1,7 @@
 // Pansélinos - Outils, réserve et dépôt (lot E0-3)
 // Colle Unreal du composant d'outil (voir PanCleaningToolComponent.h).
 #include "CleaningTools/PanCleaningToolComponent.h"
+#include "CleanFeel/PanCleanFeelSubsystem.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 
@@ -46,6 +47,16 @@ ToolBalance UPanCleaningToolComponent::LoadToolBalance()
 		UE_LOG(LogPanTools, Warning, TEXT("%s absent : valeurs de référence du GDD (tests seulement)."), *Path);
 	}
 	return FromGddReference();
+}
+
+void UPanCleaningToolComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	// Le creusé lit nos outils à chaque trame (passage en cours, tête) : il les lâche avant leur destruction.
+	if (UPanCleanFeelSubsystem* Feel = UPanCleanFeelSubsystem::Get(GetWorld()))
+	{
+		if (Core && Feel->GetLocalTools() == Core.Get()) { Feel->SetLocalTools(nullptr); }
+	}
+	Super::EndPlay(EndPlayReason);
 }
 
 void UPanCleaningToolComponent::BeginPlay()

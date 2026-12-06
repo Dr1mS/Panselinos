@@ -29,7 +29,7 @@ In.bHasGroundUp = true;
 In.GroundUp = ToVec(Georeference->TransformUnrealDirectionToEarthCenteredEarthFixed(CursorHit.ImpactNormal));
 ```
 
-Sans `bHasAim`, la tête vise `Feet + Facing × 80 cm`. Plus de rangs automatiques : immobile, la tête ne nettoie rien ; on frotte en bougeant la souris, ou en marchant. La tête est collée au curseur : un geste plus rapide que l'outil donne un trait plus fin (même débit), rien n'est refusé. Hors de portée, ou sur un saut du curseur de plus de 1,5 m en une trame, la tête se lève. Plus d'« ancrage ». Les empreintes d'E0-3 et de la coop ne changent pas (le mode par défaut reste `Pattern`).
+Sans `bHasAim`, la tête vise `Feet + Facing × 80 cm`. Plus de rangs automatiques : immobile, la tête ne nettoie rien ; on frotte en bougeant la souris, ou en marchant. La tête est collée au curseur : un geste plus rapide que l'outil donne un trait plus fin (même débit), rien n'est refusé. À plus de 3,5 m des pieds (`FollowReachMm`), ou sur un saut du curseur de plus de 1,5 m en une trame, la tête se lève. Plus d'« ancrage ». Les empreintes d'E0-3 et de la coop ne changent pas (le mode par défaut reste `Pattern`).
 
 ## 2 ter. Sol nettoyé blanc-gris au loin (fichier du fil POC)
 
@@ -42,6 +42,26 @@ Le creusé recolore déjà le sol nettoyé en blanc-gris dans sa fenêtre de 64 
 
 Rien à faire de plus : `UPanCleanFeelSubsystem` envoie `pan.Nettoyage.ProfondeurCm` à `MPC_Lune.CleanFeelDepthCm` dès qu'elle change. Défaut 3 cm (`pan.Nettoyage.ProfondeurCm` et `CleanFeelDepthCm` de `cleanfeel_integrate.py`). Pour comparer : `-ProfondeurNettoyage=1` au lancement, ou `pan.Nettoyage.ProfondeurCm 1` dans la console. Inutile d'ajouter un réglage dans le POC.
 
+## 2 quinquies. Instantané et outil en 3D (après « pas instantané, pas fluide, un objet 3D au lieu du cercle »)
+
+Trois choses côté POC, le reste est dans le sous-système :
+
+1. **Une fois**, après la création des outils du joueur local : `Sub->SetLocalTools(&Outils);` (`Pan::CleaningTools::PlayerTools`, celui dont le composant d'outil appelle `Tick`). À chaque trame, le sous-système en lit le passage en cours (`PlayerTools::PendingStroke`, jamais envoyé) et le creuse tout de suite, sans attendre la fin du morceau de 100 ms ; il lit aussi la tête pour placer l'outil en 3D. `SetLocalTools(nullptr)` avant de détruire les outils.
+2. **Cacher le cercle de portée** du POC (`APanPlayerController`) : l'outil en 3D le remplace (brosse, balayette, balai, aspirateur ; formes en Proposition). Il survole le curseur sans clic et se pose quand on frotte. Console : `pan.Nettoyage.Outil3D 0` pour le cacher et comparer.
+3. **Vérifier que `OnLocalStroke` est bien appelé** (tableau ci-dessous) pour chaque passage du joueur local, sur l'hôte comme sur un client : sans lui, le creusé attend l'aller-retour de l'hôte (c'est le délai de 80 à 200 ms mesuré au POC). `PanProvisionalCleaning` ne doit plus creuser de son côté.
+
+La fenêtre du creusé est désormais refaite **à chaque trame** mais seulement par morceaux (tuiles changées depuis la trame précédente, journal par tuile dans le masque et les sillons) : 0,03 ms par trame d'habitude, ~2,7 ms au pire au premier remplissage, et seul le rectangle changé part au GPU (avant : tout refait à 20 Hz, 6 à 7 ms par remplissage mesurés au POC). Il n'y a plus de cadence à régler.
+
+Mesuré hors moteur (`test_cleanfeel`, `TestLatency`, curseur → creux visible dans la fenêtre, trames de 16 ms) :
+
+| Geste | Avant | Après |
+|---|---|---|
+| Brosse frottée à 30 cm/s | 14 ms en moyenne, 128 au pire | 0 ms (même trame) |
+| Brosse balayée à 1,5 m/s (caméra) | 69 ms en moyenne, 144 au pire | 0 ms |
+| Balayette à 15 cm/s | 0 ms | 0 ms |
+
+Plus une trame GPU dans le moteur. Ordre : les sous-systèmes « tickables » passent après les acteurs, donc la tête a déjà avancé quand le sous-système la lit ; si le composant d'outil tique ailleurs (après le monde), le creusé prend une trame de retard, rien de plus.
+
 ## 3. Les trois appels du sous-système
 
 `UPanCleanFeelSubsystem` (créé tout seul sur chaque machine qui affiche) :
@@ -49,6 +69,7 @@ Rien à faire de plus : `UPanCleanFeelSubsystem` envoie `pan.Nettoyage.Profondeu
 | Où (POC) | Appel |
 |---|---|
 | Après création de l'autorité (`APanCleaningNet::BeginPlay`) | `Sub->SetMask(State.Get()); Sub->SetQuartersPerPass(ToolId::Toothbrush, 1); Sub->SetLocalPlayer(MonId);` |
+| Après création des outils du joueur local | `Sub->SetLocalTools(&Outils);` (et `nullptr` avant de les détruire) |
 | Juste avant d'envoyer un passage du joueur local (client coop E0-10 ; sur l'hôte, avant `HostSession::SubmitLocalStroke`) | `Sub->OnLocalStroke(Stroke);` |
 | `IClientListener::OnStrokeReplayed(Repl, Local)` (passage rejoué, le sien ou celui d'un autre) ; sur l'hôte, après chaque passage appliqué | `Sub->OnStrokeConfirmed(Repl.Stroke, Local);` |
 | `IClientListener::OnStrokeResult(Result, …)` avec `!Result.IsAccepted()` | `Sub->OnStrokeRejected(Result.Stroke);` |
@@ -76,4 +97,4 @@ Réglages : `MPC_Lune.CleanFeelDepthCm` (1), `CleanFeelRelief` (0 coupe le relie
 
 ## 5. Essai
 
-Lancer avec `-RenderOffscreen` (préférence d'Adrien), viser le sol avec le curseur et frotter à la brosse au même endroit (puis en marchant) : la bande doit descendre d'un cran à chaque aller ou retour, et chaque passage ajouter un quart de son aire aux m² ; balayer la caméra vite, clic tenu (traits plus fins, aucun refus) ; regarder la paroi au soleil rasant (ombre de ~15 cm à 11°) ; vérifier les grains et le coût GPU (`stat gpu`, le nœud de relief sort tout de suite hors du nettoyé).
+Lancer avec `-RenderOffscreen` (préférence d'Adrien), vérifier que l'outil en 3D survole le curseur et que le cercle a disparu, viser le sol avec le curseur et frotter à la brosse au même endroit (puis en marchant) : la bande doit descendre d'un cran à chaque aller ou retour, et chaque passage ajouter un quart de son aire aux m² ; balayer la caméra vite, clic tenu (traits plus fins, aucun refus, le creux reste collé sous l'outil) ; regarder la paroi au soleil rasant (ombre de ~15 cm à 11°) ; vérifier les grains et le coût GPU (`stat gpu`, le nœud de relief sort tout de suite hors du nettoyé).

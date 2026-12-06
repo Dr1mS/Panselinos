@@ -44,6 +44,92 @@ namespace
 	constexpr double kApolloLon = 23.47297;
 	constexpr double kWinCX = 1.5, kWinCY = 1.0;  // centre de la fenêtre (m, plan local)
 
+	Vec3d Sub(const Vec3d& A, const Vec3d& B) { return Vec3d{ A.X - B.X, A.Y - B.Y, A.Z - B.Z }; }
+	double Dot(const Vec3d& A, const Vec3d& B) { return A.X * B.X + A.Y * B.Y + A.Z * B.Z; }
+
+	/** Pièce de l'outil en 3D, dans le plan local (m : est, nord, haut). */
+	struct LocalPart
+	{
+		Pan::CleanFeel::ToolPart::Shape Kind;
+		double C[3], X[3], Y[3], Z[3], H[3];
+		float Albedo[3];
+	};
+	std::vector<LocalPart> gParts;
+
+	double Dot3(const double* A, const double* B) { return A[0] * B[0] + A[1] * B[1] + A[2] * B[2]; }
+
+	/** Rayon (O, D) contre les pièces : distance et normale du premier contact. */
+	bool HitParts(const double* O, const double* D, double& BestT, double* N, int& Which)
+	{
+		bool bHit = false;
+		for (size_t K = 0; K < gParts.size(); ++K)
+		{
+			const LocalPart& P = gParts[K];
+			const double Rel[3] = { O[0] - P.C[0], O[1] - P.C[1], O[2] - P.C[2] };
+			// Repère de la pièce, ramené à la boîte [-1, 1]³ ou au cylindre unité.
+			const double Lo[3] = { Dot3(Rel, P.X) / P.H[0], Dot3(Rel, P.Y) / P.H[1], Dot3(Rel, P.Z) / P.H[2] };
+			const double Ld[3] = { Dot3(D, P.X) / P.H[0], Dot3(D, P.Y) / P.H[1], Dot3(D, P.Z) / P.H[2] };
+			double T = 1e30;
+			double Ln[3] = { 0, 0, 0 };
+			if (P.Kind == Pan::CleanFeel::ToolPart::Shape::Box)
+			{
+				double T0 = -1e30, T1 = 1e30;
+				int Axis = -1;
+				double Sgn = 0.0;
+				bool bOk = true;
+				for (int A = 0; A < 3 && bOk; ++A)
+				{
+					if (std::fabs(Ld[A]) < 1e-12) { if (std::fabs(Lo[A]) > 1.0) bOk = false; continue; }
+					double Ta = (-1.0 - Lo[A]) / Ld[A], Tb = (1.0 - Lo[A]) / Ld[A];
+					double S = -1.0;
+					if (Ta > Tb) { std::swap(Ta, Tb); S = 1.0; }
+					if (Ta > T0) { T0 = Ta; Axis = A; Sgn = S; }
+					T1 = std::min(T1, Tb);
+					if (T0 > T1) bOk = false;
+				}
+				if (!bOk || Axis < 0 || T0 <= 1e-6) continue;
+				T = T0;
+				Ln[Axis] = Sgn;
+			}
+			else
+			{
+				const double A = Ld[0] * Ld[0] + Ld[1] * Ld[1];
+				const double B = 2.0 * (Lo[0] * Ld[0] + Lo[1] * Ld[1]);
+				const double Cc = Lo[0] * Lo[0] + Lo[1] * Lo[1] - 1.0;
+				if (A > 1e-12)
+				{
+					const double Disc = B * B - 4.0 * A * Cc;
+					if (Disc >= 0.0)
+					{
+						const double Tc = (-B - std::sqrt(Disc)) / (2.0 * A);
+						const double Z = Lo[2] + Ld[2] * Tc;
+						if (Tc > 1e-6 && std::fabs(Z) <= 1.0) { T = Tc; Ln[0] = Lo[0] + Ld[0] * Tc; Ln[1] = Lo[1] + Ld[1] * Tc; }
+					}
+				}
+				for (const double Cap : { -1.0, 1.0 })
+				{
+					if (std::fabs(Ld[2]) < 1e-12) continue;
+					const double Tc = (Cap - Lo[2]) / Ld[2];
+					const double X = Lo[0] + Ld[0] * Tc, Y = Lo[1] + Ld[1] * Tc;
+					if (Tc > 1e-6 && Tc < T && X * X + Y * Y <= 1.0) { T = Tc; Ln[0] = 0; Ln[1] = 0; Ln[2] = Cap; }
+				}
+				if (T >= 1e29) continue;
+			}
+			if (T < BestT)
+			{
+				BestT = T;
+				// Normale : gradient dans le repère réduit, ramené au monde.
+				const double Gx = Ln[0] / P.H[0], Gy = Ln[1] / P.H[1], Gz = Ln[2] / P.H[2];
+				for (int I = 0; I < 3; ++I) N[I] = P.X[I] * Gx + P.Y[I] * Gy + P.Z[I] * Gz;
+				const double L = std::sqrt(Dot3(N, N));
+				for (int I = 0; I < 3; ++I) N[I] /= L;
+				Which = int(K);
+				bHit = true;
+			}
+		}
+		return bHit;
+	}
+
 	struct Scene
 	{
 		LocalPlane L;
@@ -136,6 +222,89 @@ namespace
 				}
 			}
 		}
+
+		/** La tête collée au curseur (FollowAim), comme en jeu : passages appliqués
+		 *  (et prédits), brouillon du passage en cours, outil en 3D à la fin. */
+		template <typename PathT>
+		void FollowCursor(ToolId Tool, LengthMm Width, SpeedMmPerS Speed, uint32_t Passes, double Seconds, PathT&& Path, Pan::CleanFeel::ToolModel& Model)
+		{
+			Pan::CleaningTools::ToolHead Head;
+			Pan::CleaningTools::ToolHeadParams Params = Pan::CleaningTools::DefaultHeadParams(Tool);
+			Params.PassesPerRow = Passes;
+			Params.Mode = Pan::CleaningTools::HeadMode::FollowAim;
+			ToolSpec Spec;
+			Spec.Tool = Tool;
+			Spec.WidthMm = Width;
+			Spec.HeadSpeedMmPerS = Speed;
+			Spec.ReserveCapacityG = 100000;
+			Pan::CleaningTools::ToolHeadInput In;
+			In.bAction = true;
+			In.bHasAim = true;
+			std::vector<Pan::CleaningTools::HeadStroke> Out;
+			const uint32_t Frames = uint32_t(Seconds * 1000.0 / 16.0);
+			for (uint32_t F = 0; F < Frames; ++F)
+			{
+				double AX, AY, FX, FY;
+				Path(double(F + 1) * 0.016, AX, AY, FX, FY);
+				In.Aim = PanTest::At(L, AX, AY);
+				In.Feet = PanTest::At(L, FX, FY);
+				In.Facing = Sub(In.Aim, In.Feet);
+				Out.clear();
+				Head.Tick(In, Spec, Params, 16, Out);
+				for (const auto& H : Out)
+				{
+					CleanStroke S;
+					S.Tool = Tool;
+					S.From = H.From;
+					S.To = H.To;
+					S.Up = H.Up;
+					S.WidthMm = H.WidthMm;
+					S.DurationMs = H.DurationMs;
+					Apply(S);
+				}
+				Pan::CleaningTools::HeadStroke Pending;
+				if (Head.PendingStroke(Pending))
+				{
+					CleanStroke D;
+					D.Id = CommandId{ 1, 0 };
+					D.Tool = Tool;
+					D.From = Pending.From; D.To = Pending.To; D.Up = Pending.Up;
+					D.WidthMm = Pending.WidthMm;
+					D.DurationMs = Pending.DurationMs;
+					Traces.SetDraft(&D);
+				}
+				else Traces.SetDraft(nullptr);
+				Pan::CleanFeel::ToolModelInput MI;
+				MI.Tool = Tool;
+				MI.WidthMm = Width;
+				MI.HeadPos = Head.HeadPosition();
+				MI.Up = L.Up;
+				MI.Feet = In.Feet;
+				MI.bWorking = Head.IsWorking();
+				MI.MaxSpeedMps = double(Speed) * double(Passes) / 1000.0;
+				Model.Update(MI, 0.016);
+			}
+		}
+
+		/** Pièces de l'outil dans le plan local, pour le rendu. */
+		void SetParts(const Pan::CleanFeel::ToolModel& Model) const
+		{
+			gParts.clear();
+			for (const Pan::CleanFeel::ToolPart& P : Model.Parts())
+			{
+				LocalPart Lp;
+				Lp.Kind = P.Kind;
+				const Vec3d Rel = Sub(P.Center, L.Origin);
+				const Vec3d Ax[3] = { P.AxisX, P.AxisY, P.AxisZ };
+				Lp.C[0] = Dot(Rel, L.East); Lp.C[1] = Dot(Rel, L.North); Lp.C[2] = Dot(Rel, L.Up);
+				double* Dst[3] = { Lp.X, Lp.Y, Lp.Z };
+				for (int K = 0; K < 3; ++K) { Dst[K][0] = Dot(Ax[K], L.East); Dst[K][1] = Dot(Ax[K], L.North); Dst[K][2] = Dot(Ax[K], L.Up); }
+				Lp.H[0] = P.HalfM.X; Lp.H[1] = P.HalfM.Y; Lp.H[2] = P.HalfM.Z;
+				const uint8_t Col[3] = { P.R, P.G, P.B };
+				for (int K = 0; K < 3; ++K) Lp.Albedo[K] = float(std::pow(double(Col[K]) / 255.0, 2.2));
+				gParts.push_back(Lp);
+			}
+		}
 	};
 
 	struct Rgb { float R, G, B; };
@@ -197,6 +366,28 @@ namespace
 					const double Sx = (2.0 * (I + 0.5) / Width - 1.0) * Tan;
 					const double Sy = (1.0 - 2.0 * (J + 0.5) / Height) * Tan * Height / Width;
 					const double Dx = Fx + Rx * Sx + Ux * Sy, Dy = Fy + Ry * Sx + Uy * Sy, Dz = Fz + Uz * Sy;
+					// Outil en 3D (devant le sol, ou devant le ciel).
+					if (!gParts.empty())
+					{
+						const double O[3] = { Cam.Px, Cam.Py, Cam.Pz }, Dr[3] = { Dx, Dy, Dz };
+						double Tb = Dz < -1e-6 ? -Cam.Pz / Dz : 1e30, Nb[3];
+						int Which = -1;
+						if (HitParts(O, Dr, Tb, Nb, Which))
+						{
+							const double Hp[3] = { O[0] + Dx * Tb + Nb[0] * 1e-4, O[1] + Dy * Tb + Nb[1] * 1e-4, O[2] + Dz * Tb + Nb[2] * 1e-4 };
+							const double SunD[3] = { double(Sun.x), double(Sun.y), double(Sun.z) };
+							double Ts = 1e30, Ns[3];
+							int Ws = -1;
+							const bool bShadow = HitParts(Hp, SunD, Ts, Ns, Ws);
+							const double Lam = bShadow ? 0.0 : std::max(0.0, Dot3(Nb, SunD));
+							const float Exposure = float(0.33 / std::sin(std::max(El, 0.1)));
+							const LocalPart& Pt = gParts[size_t(Which)];
+							auto Encode = [](double V) { return uint8_t(std::lround(255.0 * std::pow(std::min(1.0, std::max(0.0, V)), 1.0 / 2.2))); };
+							uint8_t* Dp = &Img[(size_t(J) * Width + I) * 3];
+							for (int K = 0; K < 3; ++K) Dp[K] = Encode(Pt.Albedo[K] * (Lam * Exposure * 2.2 + 0.03));
+							continue;
+						}
+					}
 					if (Dz >= -1e-6) { Img[(size_t(J) * Width + I) * 3 + 0] = 0; Img[(size_t(J) * Width + I) * 3 + 1] = 0; Img[(size_t(J) * Width + I) * 3 + 2] = 0; continue; }
 					const double T = -Cam.Pz / Dz;
 					X = Cam.Px + Dx * T; Y = Cam.Py + Dy * T;
@@ -221,7 +412,15 @@ namespace
 				const float Albedo = 0.12f * (0.9f + 0.2f * Gn) * (1.0f + 0.8f * Clean);
 				CfHlsl::float3 Base(Albedo), OutBase, OutN;
 				CfHlsl::CleanFeelSurface(Tex, UV, Pos, East, North, CamV, Sun, float(Dist * 100.0), Base, N0, P, OutBase, OutN);
-				const float Lambert = std::max(0.0f, CfHlsl::dot(OutN, Sun));
+				float Lambert = std::max(0.0f, CfHlsl::dot(OutN, Sun));
+				if (!gParts.empty() && !Cam.bOrtho)
+				{
+					// Ombre de l'outil sur le sol.
+					const double O[3] = { X, Y, 0.0005 }, SunD[3] = { double(Sun.x), double(Sun.y), double(Sun.z) };
+					double Ts = 1e30, Ns[3];
+					int Ws = -1;
+					if (HitParts(O, SunD, Ts, Ns, Ws)) Lambert = 0.0f;
+				}
 				const float Exposure = float(0.33 / std::sin(std::max(El, 0.1)));
 				Rgb C{ OutBase.x * Lambert * Exposure * 7.0f, OutBase.y * Lambert * Exposure * 7.0f, OutBase.z * Lambert * Exposure * 7.0f };
 				auto Encode = [](float V) { return uint8_t(std::lround(255.0 * std::pow(std::min(1.0f, std::max(0.0f, V)), 1.0 / 2.2))); };
@@ -304,5 +503,46 @@ int main(int Argc, char** Argv)
 	Top.bOrtho = true;
 	Top.X0 = 1.45; Top.X1 = 2.75; Top.Y0 = 0.15; Top.Y1 = 1.05;
 	Render(Win, W, Top, 11.0, 290.0, 1560 / Div, 1080 / Div, Dir + "/creuse_dessus" + Suffix + ".ppm");
+
+	// Outil en 3D collé au curseur, en plein geste (brouillon du passage en cours compris).
+	{
+		Scene B;
+		Pan::CleanFeel::ToolModel Model;
+		B.FollowCursor(ToolId::Toothbrush, 20, 100, 4, 2.1, [](double T, double& AX, double& AY, double& FX, double& FY)
+		{
+			AX = 1.15 + 0.25 * (1.0 - std::cos(2.0 * M_PI * T / 1.2));
+			AY = 0.60 + 0.02 * T;
+			FX = 1.40; FY = 0.10;
+		}, Model);
+		B.SetParts(Model);
+		FeelWindow BW;
+		std::vector<uint8_t> BWin;
+		BW.Fill(&B.Mask, &B.Traces, W, BWin);
+		Camera C;
+		C.Px = 1.18; C.Py = 0.18; C.Pz = 0.30;
+		C.Tx = 1.45; C.Ty = 0.66;
+		C.FovDeg = 48.0;
+		Render(BWin, W, C, 25.0, 245.0, 1600 / Div, 1000 / Div, Dir + "/outil_brosse" + Suffix + ".ppm");
+	}
+	{
+		Scene H;
+		Pan::CleanFeel::ToolModel Model;
+		H.FollowCursor(ToolId::HandBroom, 250, 200, 1, 3.0, [](double T, double& AX, double& AY, double& FX, double& FY)
+		{
+			FX = 1.4; FY = 0.0 + 0.12 * T;
+			AX = 1.4 + 0.35 * std::sin(2.0 * M_PI * T / 1.5);
+			AY = FY + 0.75;
+		}, Model);
+		H.SetParts(Model);
+		FeelWindow HW;
+		std::vector<uint8_t> HWin;
+		HW.Fill(&H.Mask, &H.Traces, W, HWin);
+		Camera C;
+		C.Px = 0.85; C.Py = 0.05; C.Pz = 0.75;
+		C.Tx = 1.45; C.Ty = 1.0;
+		C.FovDeg = 52.0;
+		Render(HWin, W, C, 25.0, 245.0, 1600 / Div, 1000 / Div, Dir + "/outil_balayette" + Suffix + ".ppm");
+	}
+	gParts.clear();
 	return 0;
 }
