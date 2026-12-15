@@ -78,6 +78,12 @@ namespace Pan::Economy
 		 *  - Scan : Target = HeritageObjectId (connu de E0-8 si la liste a été
 		 *    donnée), Quantity = 1. Rapporte DossiersPerScan ; AlreadyScanned
 		 *    ensuite.
+		 *  - Build (contrats v1.2, lot E0-22) : Target = BuildId du catalogue
+		 *    (LoadBuildCostsFromJson), Quantity = 1. Répétable : chaque commande
+		 *    acceptée débite le coût du catalogue. Refus dans l'ordre :
+		 *    UnknownTarget, InvalidQuantity, InsufficientFunds. N'émet aucun
+		 *    événement (le QG, E0-18, émet balise_posee ou casier_attribue).
+		 *    Voir Economy/PanHqTreasury.h pour le branchement au QG.
 		 *  - Certification : émise par l'hôte seul (Player = kNoPlayer, sinon
 		 *    NotAuthority), Target = 0, Quantity = cm² > 0. Points =
 		 *    plancher((reste + cm²) / cm² par point), reste reporté.

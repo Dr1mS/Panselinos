@@ -52,7 +52,24 @@ namespace Pan::Contracts
 		Purchase = 2,       // Target = MatrixNodeId, Quantity = 1
 		Scan = 3,           // Target = HeritageObjectId, Quantity = 1 (rapporte un Dossier Patrimoine)
 		Certification = 4,  // émise par l'hôte : Target = 0, Quantity = cm² nettoyés à certifier
+		Build = 5,          // ajout v1.2 (lot E0-22) : Target = BuildId, Quantity = 1 ; répétable (voir kEra0BuildKeys)
 	};
+
+	/** Bâtiments que l'équipe paie pour le hub (ajout v1.2, lot E0-22, à la
+	 *  demande du lot E0-18). Contrairement à un nœud de la Matrice, qui ne
+	 *  s'achète qu'une fois, un bâtiment s'achète autant de fois que l'équipe
+	 *  le veut : chaque balise de dépôt avancé, chaque vestiaire. Le coût de
+	 *  chacun se lit dans Data/Balance/hub_ere0.json (« <clé>.cout », lot
+	 *  E0-17) ; la Vérité (E0-4) débite ce coût-là, jamais celui qu'un client
+	 *  annonce. Ce qui se construit, où et quand, c'est le QG (E0-18) qui le
+	 *  décide ; la commande TxKind::Build ne fait que payer.
+	 *  Les clés sont celles de Pan::Hq::BuildKindKey : BuildId = KeyToId(clé). */
+	inline constexpr const char* kEra0BuildKeys[] = {
+		"depot_avance",  // dépôt avancé : balise, pylône, trémie et petit pas de tir (Hq::BuildKind::ForwardDepot)
+		"vestiaire",     // vestiaire : 16 casiers de plus au QG (Hq::BuildKind::Changing)
+	};
+
+	constexpr int kNumEra0Builds = int(sizeof(kEra0BuildKeys) / sizeof(kEra0BuildKeys[0]));
 
 	/** Commande de transaction, envoyée à la Vérité. */
 	struct TxRequest
@@ -73,8 +90,8 @@ namespace Pan::Contracts
 		Locked = 3,             // prérequis de la Matrice manquants
 		AlreadyOwned = 4,       // nœud déjà acheté
 		AlreadyScanned = 5,     // objet déjà scanné par l'équipe
-		UnknownTarget = 6,
-		InvalidQuantity = 7,
+		UnknownTarget = 6,        // Build : bâtiment absent de Data/Balance/hub_ere0.json
+		InvalidQuantity = 7,      // Build : Quantity différente de 1
 		NotAuthority = 8,       // cette machine ne tient pas l'économie
 	};
 

@@ -120,6 +120,12 @@
       "modules": ["UI"],
       "dossiers": ["tools/ui/"]
     },
+    "E0-22": {
+      "nom": "Contrats et trésorerie du hub (TxKind::Build, événements du QG, trésorerie, coop ; Proposition)",
+      "branches": ["claude/project-thread-pwgrgn", "lot/e0-22-*"],
+      "modules": [],
+      "dossiers": ["tools/hub/"]
+    },
     "E0-21": {
       "nom": "Art et son du hub (Proposition)",
       "branches": ["claude/project-thread-wrgcda"],

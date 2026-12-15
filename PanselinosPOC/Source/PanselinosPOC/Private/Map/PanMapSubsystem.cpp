@@ -166,8 +166,9 @@ void UPanMapSubsystem::Tick(float DeltaSeconds)
 	SendTimerS += DeltaSeconds;
 	GlobeTimerS += DeltaSeconds;
 
-	// Hôte et solo autour de tous les joueurs ; un joueur autour de lui seul, en plus de ce que l'hôte
-	// lui envoie (fusion au maximum : son propre travail s'affiche sans attendre le delta de l'hôte).
+	// Hôte et solo autour de tous les joueurs (la carte de l'équipe) ; un joueur autour de lui seul,
+	// en simple aperçu par-dessus ce que l'hôte lui envoie : son propre travail s'affiche sans attendre
+	// le delta, mais seul l'hôte décide de ce qui reste sur la carte.
 	if (UpdateTimerS >= CoverageUpdateS)
 	{
 		UpdateTimerS = 0.0;
@@ -211,10 +212,11 @@ void UPanMapSubsystem::UpdateCoverage()
 			if (ToMoonFixed(Pawn->GetActorLocation(), P)) Focus.push_back(P);
 		}
 	}
-	if (Focus.empty()) return;
 	// 160 m : la zone chargée par E0-1 (UpdateResidency). Le budget de relectures complètes
-	// (MaxFullReadsPerUpdate) étale le coût à l'arrivée dans une zone neuve.
-	Coverage->UpdateFromMask(*Mask, Focus, 160.0, Mask);
+	// (MaxFullReadsPerUpdate) étale le coût à l'arrivée dans une zone neuve. Même sans joueur
+	// (téléportation, réapparition) : l'hôte relit une dernière fois les tuiles quittées et le
+	// joueur oublie son aperçu.
+	Coverage->UpdateFromMask(*Mask, Focus, 160.0, Mask, IsAuthority() ? Mp::MaskRead::Team : Mp::MaskRead::Preview);
 }
 
 void UPanMapSubsystem::ReceiveCoverage(const TArray<uint8>& Payload)

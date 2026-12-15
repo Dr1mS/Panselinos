@@ -162,6 +162,13 @@ namespace Pan::Map
 		std::map<MaskTileId, uint32_t> SeenRevision;              // hôte : révision du masque déjà lue
 		std::map<MaskTileId, AreaCm2> FoldedTiles;                // tuile repliée -> aire versée à sa cellule
 		std::vector<std::map<MaskTileId, DirtyBits>> Outlets;     // par sortie : pixels à envoyer
+		/** Aperçu local (joueur) : la carte de l'équipe y est rangée à part, Px affiche le maximum. */
+		struct Preview
+		{
+			uint8_t Team[kThumbPixels];
+			uint8_t Local[kThumbPixels];
+		};
+		std::map<MaskTileId, std::unique_ptr<Preview>> Previews;
 		std::vector<uint8_t> Scratch;
 		uint32_t NextStamp = 1;
 		size_t Refreshed = 0;
@@ -181,6 +188,39 @@ namespace Pan::Map
 	// ------------------------------------------------------------------------
 	// Écriture d'une vignette (commune à l'hôte, à l'import et aux tests).
 	// ------------------------------------------------------------------------
+
+	namespace
+	{
+		/** Pixels de l'équipe d'une vignette (Px s'il n'y a pas d'aperçu). */
+		uint8_t* TeamOf(MapCoverage::Impl& I, TileThumb& T)
+		{
+			auto It = I.Previews.find(T.Tile);
+			return It == I.Previews.end() ? T.Px : It->second->Team;
+		}
+
+		AreaCm2 OwnedClean(const TileThumb& T, const uint8_t* Px)
+		{
+			int64_t Sum = 0;
+			for (int K = 0; K < kThumbPixels; ++K)
+			{
+				if (BitOf(T.Owned, K)) Sum += Px[K];
+			}
+			return Sum * kThumbPixelAreaCm2 / 255;
+		}
+
+		/** Px = maximum de l'équipe et de l'aperçu. Vrai si l'affichage a changé. */
+		bool Compose(TileThumb& T, const MapCoverage::Impl::Preview& V)
+		{
+			bool bChanged = false;
+			for (int K = 0; K < kThumbPixels; ++K)
+			{
+				const uint8_t D = std::max(V.Team[K], V.Local[K]);
+				bChanged = bChanged || D != T.Px[K];
+				T.Px[K] = D;
+			}
+			return bChanged;
+		}
+	}
 
 	namespace
 	{
@@ -220,8 +260,9 @@ namespace Pan::Map
 				{
 					if (It->second->Stamp < Oldest->second->Stamp) Oldest = It;
 				}
-				const AreaCm2 Area = Oldest->second->OwnedCleanCm2();
+				const AreaCm2 Area = OwnedClean(*Oldest->second, TeamOf(I, *Oldest->second));
 				const MaskTileId Tile = Oldest->first;
+				I.Previews.erase(Tile);
 				if (Area > 0)
 				{
 					Folded[CleanlinessAuthority::CellOfTile(Tile)] += Area;
@@ -262,17 +303,20 @@ namespace Pan::Map
 			if (It != I.Tiles.end()) T = It->second.get();
 			else if (!AllZero(Px)) T = Ensure(I, Folded, Tile);
 			if (!T) return false;
+			uint8_t* Team = TeamOf(I, *T);
 			DirtyBits Changed{};
 			bool bAny = false;
 			for (int K = 0; K < kThumbPixels; ++K)
 			{
-				const uint8_t V = bMax ? std::max(T->Px[K], Px[K]) : Px[K];
-				if (V == T->Px[K]) continue;
-				T->Px[K] = V;
+				const uint8_t V = bMax ? std::max(Team[K], Px[K]) : Px[K];
+				if (V == Team[K]) continue;
+				Team[K] = V;
 				SetBit(Changed.data(), K);
 				bAny = true;
 			}
 			if (!bAny) return false;
+			auto PV = I.Previews.find(Tile);
+			if (PV != I.Previews.end()) Compose(*T, *PV->second);
 			T->Stamp = I.NextStamp++;
 			if (Except == kNoRelay) return true;
 			for (size_t O = 0; O < I.Outlets.size(); ++O)
@@ -289,71 +333,144 @@ namespace Pan::Map
 	// Hôte : relecture du masque.
 	// ------------------------------------------------------------------------
 
-	bool MapCoverage::RefreshTile(const IMaskTiles& Mask, MaskTileId Tile, bool bFullRead, const CleanlinessAuthority* RectSource)
+	namespace
 	{
-		MaskTileFrame Frame;
-		if (!Mask.GetTileFrame(Tile, Frame)) return false;
-		if (Frame.TexelsPerSide == 0 || Frame.TexelsPerSide % uint32_t(kThumbSide) != 0) return false;
-		const uint32_t Block = Frame.TexelsPerSide / uint32_t(kThumbSide);
-
-		auto Existing = P->Tiles.find(Tile);
-		const auto Seen = P->SeenRevision.find(Tile);
-		int32_t BX0 = 0, BY0 = 0, BX1 = kThumbSide - 1, BY1 = kThumbSide - 1;
-		if (!bFullRead && RectSource && Existing != P->Tiles.end() && Seen != P->SeenRevision.end())
+		/** Pixels relus du masque dans Out (16 niveaux). Base : ce qu'Out contient
+		 *  déjà ; seuls les blocs du rectangle changé sont recalculés (tout si
+		 *  bFullRead ou sans journal). bMax : jamais en dessous de la base. */
+		bool ReadBlocks(MapCoverage::Impl& I, const IMaskTiles& Mask, MaskTileId Tile, bool bFullRead,
+			const CleanlinessAuthority* RectSource, uint8_t* Out, bool bMax)
 		{
-			int32_t X0, Y0, X1, Y1;
-			if (RectSource->TileChangedSince(Tile, Seen->second, X0, Y0, X1, Y1))
+			MaskTileFrame Frame;
+			if (!Mask.GetTileFrame(Tile, Frame)) return false;
+			if (Frame.TexelsPerSide == 0 || Frame.TexelsPerSide % uint32_t(kThumbSide) != 0) return false;
+			const uint32_t Block = Frame.TexelsPerSide / uint32_t(kThumbSide);
+
+			const auto Seen = I.SeenRevision.find(Tile);
+			int32_t BX0 = 0, BY0 = 0, BX1 = kThumbSide - 1, BY1 = kThumbSide - 1;
+			if (!bFullRead && RectSource && Seen != I.SeenRevision.end())
 			{
-				if (X1 < X0 || Y1 < Y0) return false;  // rien de changé
-				const int32_t B = int32_t(Block);
-				BX0 = std::max(0, X0 / B);
-				BY0 = std::max(0, Y0 / B);
-				BX1 = std::min(kThumbSide - 1, X1 / B);
-				BY1 = std::min(kThumbSide - 1, Y1 / B);
-			}
-		}
-
-		const uint32_t W = uint32_t(BX1 - BX0 + 1) * Block;
-		const uint32_t H = uint32_t(BY1 - BY0 + 1) * Block;
-		P->Scratch.resize(size_t(W) * H);
-		if (!Mask.CopyTexels(Tile, uint32_t(BX0) * Block, uint32_t(BY0) * Block, W, H, P->Scratch.data())) return false;
-		P->ReadTexels += size_t(W) * H;
-
-		uint8_t Px[kThumbPixels];
-		if (Existing != P->Tiles.end()) std::memcpy(Px, Existing->second->Px, kThumbPixels);
-		else std::memset(Px, 0, kThumbPixels);
-
-		const uint32_t BlockArea = Block * Block;
-		for (int32_t BY = BY0; BY <= BY1; ++BY)
-		{
-			for (int32_t BX = BX0; BX <= BX1; ++BX)
-			{
-				uint32_t Sum = 0;
-				const size_t RowBase = size_t(uint32_t(BY - BY0) * Block) * W + size_t(uint32_t(BX - BX0) * Block);
-				for (uint32_t Y = 0; Y < Block; ++Y)
+				int32_t X0, Y0, X1, Y1;
+				if (RectSource->TileChangedSince(Tile, Seen->second, X0, Y0, X1, Y1))
 				{
-					const uint8_t* Row = P->Scratch.data() + RowBase + size_t(Y) * W;
-					for (uint32_t X = 0; X < Block; ++X) Sum += Row[X] >= kMinTexelCoverage ? Row[X] : 0u;
+					if (X1 < X0 || Y1 < Y0) return false;  // rien de changé
+					const int32_t B = int32_t(Block);
+					BX0 = std::max(0, X0 / B);
+					BY0 = std::max(0, Y0 / B);
+					BX1 = std::min(kThumbSide - 1, X1 / B);
+					BY1 = std::min(kThumbSide - 1, Y1 / B);
 				}
-				// Au plus proche des 16 niveaux, mais jamais 0 dès qu'un vrai trait passe : le moindre
-				// passage se voit. Jamais en dessous de ce que la carte montre déjà (le sol ne se
-				// resalit pas ; une tuile rechargée « matérialisée » ne fait rien perdre).
-				const uint32_t V = (Sum + BlockArea / 2) / BlockArea;
-				const uint8_t L = uint8_t(Sum < kMinBlockSum ? 0u : LevelOf(V == 0 ? 1u : std::min<uint32_t>(V, 255u)));
-				uint8_t& Out = Px[BY * kThumbSide + BX];
-				Out = std::max<uint8_t>(Out, uint8_t(L * kLevelStep));
 			}
-		}
-		++P->Refreshed;
 
-		// Tuile chargée mais jamais nettoyée : rien sur la carte (WritePixels ne crée rien de vide).
-		if (!WritePixels(*P, Folded, Tile, Px, true, kNoOutlet)) return false;
+			const uint32_t W = uint32_t(BX1 - BX0 + 1) * Block;
+			const uint32_t H = uint32_t(BY1 - BY0 + 1) * Block;
+			I.Scratch.resize(size_t(W) * H);
+			if (!Mask.CopyTexels(Tile, uint32_t(BX0) * Block, uint32_t(BY0) * Block, W, H, I.Scratch.data())) return false;
+			I.ReadTexels += size_t(W) * H;
+
+			const uint32_t BlockArea = Block * Block;
+			for (int32_t BY = BY0; BY <= BY1; ++BY)
+			{
+				for (int32_t BX = BX0; BX <= BX1; ++BX)
+				{
+					uint32_t Sum = 0;
+					const size_t RowBase = size_t(uint32_t(BY - BY0) * Block) * W + size_t(uint32_t(BX - BX0) * Block);
+					for (uint32_t Y = 0; Y < Block; ++Y)
+					{
+						const uint8_t* Row = I.Scratch.data() + RowBase + size_t(Y) * W;
+						for (uint32_t X = 0; X < Block; ++X) Sum += Row[X] >= kMinTexelCoverage ? Row[X] : 0u;
+					}
+					// Au plus proche des 16 niveaux, mais jamais 0 dès qu'un vrai trait passe : le moindre
+					// passage se voit. Équipe : jamais en dessous de ce que la carte montre déjà (le sol ne
+					// se resalit pas ; une tuile rechargée « matérialisée » ne fait rien perdre).
+					const uint32_t V = (Sum + BlockArea / 2) / BlockArea;
+					const uint8_t L = uint8_t(Sum < kMinBlockSum ? 0u : LevelOf(V == 0 ? 1u : std::min<uint32_t>(V, 255u)));
+					uint8_t& Px = Out[BY * kThumbSide + BX];
+					Px = bMax ? std::max<uint8_t>(Px, uint8_t(L * kLevelStep)) : uint8_t(L * kLevelStep);
+				}
+			}
+			++I.Refreshed;
+			return true;
+		}
+
+		/** Oublie l'aperçu d'une tuile ; la vignette disparaît si l'équipe n'y a rien. Vrai si l'affichage a changé. */
+		bool DropPreview(MapCoverage::Impl& I, MaskTileId Tile)
+		{
+			auto PV = I.Previews.find(Tile);
+			if (PV == I.Previews.end()) return false;
+			auto T = I.Tiles.find(Tile);
+			bool bChanged = false;
+			if (T != I.Tiles.end())
+			{
+				bChanged = std::memcmp(T->second->Px, PV->second->Team, kThumbPixels) != 0;
+				std::memcpy(T->second->Px, PV->second->Team, kThumbPixels);
+				if (AllZero(PV->second->Team))
+				{
+					for (auto& Outlet : I.Outlets) Outlet.erase(Tile);
+					I.Tiles.erase(T);
+				}
+			}
+			I.Previews.erase(PV);
+			return bChanged;
+		}
+	}
+
+	bool MapCoverage::RefreshTile(const IMaskTiles& Mask, MaskTileId Tile, bool bFullRead, const CleanlinessAuthority* RectSource, MaskRead Mode)
+	{
+		auto Existing = P->Tiles.find(Tile);
+		if (Mode == MaskRead::Team)
+		{
+			uint8_t Px[kThumbPixels];
+			if (Existing != P->Tiles.end()) std::memcpy(Px, TeamOf(*P, *Existing->second), kThumbPixels);
+			else std::memset(Px, 0, kThumbPixels);
+			const bool bPartialOk = Existing != P->Tiles.end();
+			if (!ReadBlocks(*P, Mask, Tile, bFullRead || !bPartialOk, RectSource, Px, true)) return false;
+			// Tuile chargée mais jamais nettoyée : rien sur la carte (WritePixels ne crée rien de vide).
+			if (!WritePixels(*P, Folded, Tile, Px, true, kNoOutlet)) return false;
+			++Rev;
+			FoldOldest(*P, Folded, Config.MaxTiles);
+			return true;
+		}
+
+		// Aperçu : remplacé par ce que montre le masque maintenant (pas de maximum).
+		auto PV = P->Previews.find(Tile);
+		uint8_t Local[kThumbPixels];
+		if (PV != P->Previews.end()) std::memcpy(Local, PV->second->Local, kThumbPixels);
+		else std::memset(Local, 0, kThumbPixels);
+		if (!ReadBlocks(*P, Mask, Tile, bFullRead || PV == P->Previews.end(), RectSource, Local, false)) return false;
+		if (AllZero(Local))
+		{
+			if (!DropPreview(*P, Tile)) return false;
+			++Rev;
+			return true;
+		}
+		if (PV == P->Previews.end())
+		{
+			TileThumb* T = Ensure(*P, Folded, Tile);
+			if (!T) return false;
+			std::unique_ptr<Impl::Preview> V(new Impl::Preview);
+			std::memcpy(V->Team, T->Px, kThumbPixels);
+			PV = P->Previews.emplace(Tile, std::move(V)).first;
+		}
+		std::memcpy(PV->second->Local, Local, kThumbPixels);
+		if (!Compose(*P->Tiles[Tile], *PV->second)) return false;
 		++Rev;
-		FoldOldest(*P, Folded, Config.MaxTiles);
 		return true;
 	}
 
-	size_t MapCoverage::UpdateFromMask(const IMaskTiles& Mask, const std::vector<Vec3d>& Focus, double RadiusM, const CleanlinessAuthority* RectSource)
+	size_t MapCoverage::PreviewTiles() const { return P->Previews.size(); }
+
+	size_t MapCoverage::PreviewAheadPixels() const
+	{
+		size_t N = 0;
+		for (const auto& Entry : P->Previews)
+		{
+			for (int K = 0; K < kThumbPixels; ++K) N += Entry.second->Local[K] > Entry.second->Team[K] ? 1u : 0u;
+		}
+		return N;
+	}
+
+	size_t MapCoverage::UpdateFromMask(const IMaskTiles& Mask, const std::vector<Vec3d>& Focus, double RadiusM, const CleanlinessAuthority* RectSource, MaskRead Mode)
 	{
 		// Tuiles candidates, la plus proche d'un joueur d'abord : celles qu'on
 		// nettoie passent avant celles qui viennent juste d'être chargées.
@@ -395,8 +512,44 @@ namespace Pan::Map
 				continue;
 			}
 			if (bFull) ++FullReads;
-			if (RefreshTile(Mask, Tile, bFull, RectSource)) ++Changed;
+			if (RefreshTile(Mask, Tile, bFull, RectSource, Mode)) ++Changed;
 			P->SeenRevision[Tile] = Revision;
+		}
+		if (Mode == MaskRead::Team)
+		{
+			// Sortie du rayon (téléportation, dernier joueur parti) : une dernière lecture
+			// tant que la tuile est encore chargée, sinon les derniers passages, faits
+			// depuis la relecture précédente, manqueraient pour toujours à la carte de l'équipe.
+			for (auto It = P->SeenRevision.begin(); It != P->SeenRevision.end();)
+			{
+				const MaskTileId Tile = It->first;
+				if (Candidates.count(Tile)) { ++It; continue; }
+				MaskTileFrame Frame;
+				if (!Mask.GetTileFrame(Tile, Frame))
+				{
+					It = P->SeenRevision.erase(It);  // déchargée : relue en entier si elle revient
+					continue;
+				}
+				const uint32_t Revision = Mask.TileRevision(Tile);
+				if (It->second != Revision)
+				{
+					if (RefreshTile(Mask, Tile, false, RectSource, Mode)) ++Changed;
+					It->second = Revision;
+				}
+				++It;
+			}
+		}
+		else
+		{
+			// Hors du rayon (tuile déchargée chez le joueur) : l'aperçu est oublié, la carte de l'équipe reste.
+			for (auto It = P->Previews.begin(); It != P->Previews.end();)
+			{
+				const MaskTileId Tile = It->first;
+				++It;
+				if (Candidates.count(Tile)) continue;
+				P->SeenRevision.erase(Tile);
+				if (DropPreview(*P, Tile)) { ++Changed; ++Rev; }
+			}
 		}
 		return Changed;
 	}
@@ -442,7 +595,7 @@ namespace Pan::Map
 			const size_t Mark = Body.size();
 			PutVar(Body, It->first - Prev);
 			const DirtyBits& Bits = It->second;
-			PutSegments(Body, T->second->Px, [&Bits](int I) { return BitOf(Bits.data(), I); });
+			PutSegments(Body, TeamOf(*P, *T->second), [&Bits](int I) { return BitOf(Bits.data(), I); });
 			if (MaxBytes > 0 && Count > 0 && Body.size() + 16 > MaxBytes)
 			{
 				Body.resize(Mark);  // la suite au prochain appel
@@ -464,13 +617,20 @@ namespace Pan::Map
 		Out.clear();
 		PutU8(Out, uint8_t(kMapVersion));
 		PutU8(Out, kFormatFull);
-		PutVar(Out, P->Tiles.size());
-		MaskTileId Prev = 0;
+		// Carte de l'équipe seulement (jamais l'aperçu local).
+		std::vector<std::pair<MaskTileId, const uint8_t*>> Team;
 		for (const auto& Entry : P->Tiles)
+		{
+			const uint8_t* Px = TeamOf(*P, *Entry.second);
+			if (!AllZero(Px)) Team.emplace_back(Entry.first, Px);
+		}
+		PutVar(Out, Team.size());
+		MaskTileId Prev = 0;
+		for (const auto& Entry : Team)
 		{
 			PutVar(Out, Entry.first - Prev);
 			Prev = Entry.first;
-			const uint8_t* Px = Entry.second->Px;
+			const uint8_t* Px = Entry.second;
 			PutSegments(Out, Px, [Px](int I) { return Px[I] != 0; });
 		}
 		PutVar(Out, Folded.size());
@@ -572,7 +732,7 @@ namespace Pan::Map
 	AreaCm2 MapCoverage::EstimatedCleanCm2() const
 	{
 		AreaCm2 Sum = 0;
-		for (const auto& Entry : P->Tiles) Sum += Entry.second->OwnedCleanCm2();
+		for (const auto& Entry : P->Tiles) Sum += OwnedClean(*Entry.second, TeamOf(*P, *Entry.second));
 		for (const auto& Entry : Folded) Sum += Entry.second;
 		return Sum;
 	}
@@ -593,11 +753,16 @@ namespace Pan::Map
 		using Pan::Contracts::HashBytes;
 		using Pan::Contracts::HashU64;
 		uint64_t H = Pan::Contracts::kFnvOffset;
-		H = HashU64(H, P->Tiles.size());
+		// Carte de l'équipe seulement : un aperçu local ne fait pas différer deux machines.
+		size_t Count = 0;
+		for (const auto& Entry : P->Tiles) Count += AllZero(TeamOf(*P, *Entry.second)) ? 0u : 1u;
+		H = HashU64(H, Count);
 		for (const auto& Entry : P->Tiles)
 		{
+			const uint8_t* Team = TeamOf(*P, *Entry.second);
+			if (AllZero(Team)) continue;
 			H = HashU64(H, Entry.first);
-			H = HashBytes(Entry.second->Px, kThumbPixels, H);
+			H = HashBytes(Team, kThumbPixels, H);
 			H = HashBytes(Entry.second->Owned, kThumbOwnedBytes, H);
 		}
 		H = HashU64(H, Folded.size());

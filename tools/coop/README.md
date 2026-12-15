@@ -50,6 +50,9 @@ Base : GDD v0.10 (§4.1 l'hôte fait autorité sur la propreté, la Vérité sur
 | | `TileCheck` | empreinte d'une tuile (`TileHash`) à cet endroit du canal |
 | | `Event` | événement d'hôte (contrat 6) |
 | | `MapCoverage` (80) | carte de l'équipe (E0-19) : état complet après `Ready`, puis pixels changés toutes les 1,5 s (`CARTE.md`) |
+| | `BuildResult` (83) | issue d'un achat de bâtiment du joueur (lot E0-22, `tools/hub/`) |
+| | `HqSnapshot` (84) | instantané du QG évolutif (E0-18) avant `Ready`, puis à tous quand il change (lot E0-22) |
+| joueur → hôte | `Build` (10) | achat d'un bâtiment du hub : balise de dépôt avancé, vestiaire (lot E0-22 ; 9 laissé à la PR 20) |
 
 ### Arrivée d'un joueur
 

@@ -28,8 +28,21 @@ Pas d'intérêt par zone : la carte montre toute la Lune, chacun reçoit tout. L
 Un pixel ne fait que monter : le sol ne se resalit pas en ère 0 (le masque d'E0-1 ne fait que des OU de bits). Toute réception se fusionne donc **pixel par pixel au maximum**, y compris l'état complet (il ne retire plus rien). Conséquences :
 
 - recevoir deux fois la même chose, dans n'importe quel ordre, ou par deux chemins (hôte et Vérité) donne la même carte : plus besoin de savoir qui « possède » une tuile ;
-- un joueur peut **aussi relire son propre masque** autour de lui : son travail s'affiche en ~0,5 s, sans attendre le delta de l'hôte (avant, la relecture locale s'arrêtait au premier paquet reçu) ;
 - une tuile rechargée par l'hôte avec un masque « matérialisé » (constat E0-1 dans `tools/map/README.md`) ne fait rien perdre à la carte.
+
+Le maximum ne vaut que pour ce que l'hôte fait foi (la **carte de l'équipe**). Ce qu'un joueur relit de sa propre copie du masque n'est qu'un **aperçu** (voir plus bas).
+
+## Aperçu local d'un joueur (Proposition, correctif du 15 décembre 2026)
+
+Un joueur relit aussi son propre masque autour de lui, pour voir son travail en ~0,5 s sans attendre le delta de l'hôte. Mais sa copie du masque peut être **en avance** sur celle de l'hôte, un court instant : passages refusés par l'hôte (hors de portée après une téléportation), tuile pas encore réparée par le contrôle d'empreinte, etc. Fusionnée au maximum, cette avance restait sur sa carte pour toujours (défaut trouvé à +10 % de largeur d'outil : 1 carte sur 9 gardait 8 pixels de trop sur un chantier quitté).
+
+Correctif : la vignette garde **deux couches**.
+
+- **Équipe** : ce que l'hôte relit ou envoie, fusionné au maximum. Seule couche réexpédiée, exportée (état complet), comptée dans l'aire et dans l'empreinte.
+- **Aperçu** (`MaskRead::Preview`, joueur seulement) : la dernière relecture du masque local, **remplacée** à chaque relecture (jamais cumulée), **oubliée** dès que la tuile sort du rayon de relecture.
+- La carte affiche le maximum des deux. Quand l'hôte rattrape, l'aperçu n'ajoute plus rien ; s'il a refusé, l'aperçu disparaît à la relecture suivante ou en quittant la zone.
+
+Même occasion, côté hôte : une tuile qui sort de son rayon (dernier joueur téléporté) est **relue une dernière fois** tant qu'elle est chargée, sinon les passages faits depuis la relecture précédente manqueraient à la carte de l'équipe.
 
 Si un jour le sol se resalit (tempête de poussière, ère 2 ou plus), il faudra un numéro de version par tuile à la place du maximum. Rien de tel dans le GDD aujourd'hui.
 
@@ -55,7 +68,7 @@ Vrais cœurs E0-1, E0-3, E0-4, E0-10 et E0-19, `Data/Balance/ere0.json`. Toute l
 
 | Critère | Cible (Proposition) | Résultat |
 |---|---|---|
-| Carte de chaque joueur après la partie (1 hôte, 9 joueurs dont un arrivé à la fin) | identique à l'hôte, pixel par pixel | 0 différente (empreintes égales) |
+| Carte de chaque joueur après la partie (1 hôte, 9 joueurs dont un arrivé à la fin) | identique à l'hôte, pixel par pixel | 0 différente (empreintes égales), aucun aperçu en avance ; idem avec des outils à 90 %, 105 %, 110 % et 120 % de largeur |
 | Chantier à 850 m, jamais visité par les autres | visible chez chacun | oui, pour les 7 autres joueurs |
 | Débit de la carte reçu par joueur, 8 joueurs qui nettoient | < 1 Kio/s | **0,26 Kio/s** (canal entier : 7,5 Kio/s ; la carte en fait 3,5 %) ; plus gros delta 654 octets |
 | Nouveau chantier sur la carte des autres | < 3 s | 0,7 s dans la mesure (au pire ~2 s : relecture 0,33 s + envoi 1,5 s + réseau) |
@@ -72,6 +85,7 @@ L'économie des deux hôtes est séparée dans la simulation à 2 hôtes (chacun
 
 - Format 2 (`kMapVersion = 2`) : niveaux, pixels changés, identifiants de tuile en écarts. Un paquet du format 1 est refusé (aucune sauvegarde n'en existe encore).
 - `Import` fusionne au maximum (l'état complet compris) ; `RefreshTile` aussi (un pixel ne redescend pas).
+- `UpdateFromMask(…, MaskRead::Preview)` chez un joueur : aperçu local séparé, voir plus haut ; `PreviewTiles`, `PreviewAheadPixels`.
 - `TakeDelta(Out, Sortie, MaxOctets)`, `AddOutlet`, `ImportAndRelay`, `PendingDeltaTiles`.
 - Empreintes : `carte=8cea951d8cbee9f1`, `fin_ere0=4435145e44fe1840` (niveaux à la place des 256 valeurs).
 
@@ -81,7 +95,7 @@ Fait dans ce lot (colle non compilée dans le cloud, à compiler sur le PC) :
 
 - `APanCleaningNet` (hôte) : `HostCores::ExportMapCoverage` = `UPanMapSubsystem::ExportCoverage` ; `UPanMapSubsystem::CoverageSender` = `HostSession::BroadcastMapCoverage`.
 - `APanCleaningNet` (joueur) : `IClientListener::OnMapCoverage` → `UPanMapSubsystem::ReceiveCoverage`.
-- `UPanMapSubsystem` : relit aussi le masque local chez un joueur ; `CoverageMaxDeltaBytes` (6 Kio).
+- `UPanMapSubsystem` : relit aussi le masque local chez un joueur, en aperçu (`MaskRead::Preview`) ; `CoverageMaxDeltaBytes` (6 Kio).
 
 Essai à faire (toujours en `-RenderOffscreen`) : 2 instances, le joueur A nettoie loin du joueur B ; B ouvre la carte (M ou « , ») : la bande de A doit y apparaître en moins de 2 s. Puis une 3e instance qui arrive en cours de partie : sa carte montre tout dès l'arrivée.
 

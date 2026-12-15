@@ -71,12 +71,14 @@ namespace
 		size_t LargestDelta = 0;
 	};
 
-	/** Relecture du masque à 3 Hz (hôte : autour de tous ses joueurs ; joueur : autour de lui). */
-	void ReadMask(MapSide& S, const Pan::Cleanliness::CleanlinessAuthority& Mask, const std::vector<Vec3d>& Focus, GameTimeMs Now)
+	/** Relecture du masque à 3 Hz (hôte : autour de tous ses joueurs, la carte de l'équipe ;
+	 *  joueur : autour de lui, en aperçu local seulement). */
+	void ReadMask(MapSide& S, const Pan::Cleanliness::CleanlinessAuthority& Mask, const std::vector<Vec3d>& Focus, GameTimeMs Now,
+		Pan::Map::MaskRead Mode)
 	{
 		if (Now < S.NextRead) return;
 		S.NextRead = Now + kReadPeriodMs;
-		S.Map.UpdateFromMask(Mask, Focus, kReadRadiusM, &Mask);
+		S.Map.UpdateFromMask(Mask, Focus, kReadRadiusM, &Mask, Mode);
 	}
 
 	/** Pixels changés pour une sortie, toutes les 1,5 s ; vide sinon. */
@@ -172,7 +174,7 @@ namespace
 			{
 				if (C->bConnected) Focus.push_back(C->Feet);
 			}
-			ReadMask(Host, Wd.HostMask, Focus, Wd.Now);
+			ReadMask(Host, Wd.HostMask, Focus, Wd.Now, Pan::Map::MaskRead::Team);
 			std::vector<uint8_t> Delta;
 			if (TakeDue(Host, Pan::Map::kPlayersOutlet, Wd.Now, Delta)) Wd.Host->BroadcastMapCoverage(Delta);
 
@@ -181,7 +183,7 @@ namespace
 			{
 				Client& C = *Wd.Clients[I];
 				if (!C.bConnected || !C.Session->IsReady()) continue;
-				ReadMask(*Players[I], C.Mask, std::vector<Vec3d>{ C.Feet }, Wd.Now);
+				ReadMask(*Players[I], C.Mask, std::vector<Vec3d>{ C.Feet }, Wd.Now, Pan::Map::MaskRead::Preview);
 			}
 		}
 
@@ -371,6 +373,15 @@ namespace
 			Bad, T.Host.Map.Stats().Tiles, double(T.Host.Map.EstimatedCleanCm2()) / double(kCm2PerM2),
 			double(W.HostMask.TeamCleanedCm2()) / double(kCm2PerM2));
 		Check(Bad == 0, "1 hôte : chaque carte identique à celle de l'hôte (pixel par pixel)");
+		// Ce qu'un joueur voit en plus (aperçu de son masque) : rien une fois tout réparé par l'hôte,
+		// et plus rien du chantier lointain qu'il a quitté.
+		size_t Ahead = 0;
+		uint64_t Refused = 0;
+		for (const auto& P : T.Players) Ahead += P->Map.PreviewAheadPixels();
+		for (const auto& C : W.Clients) Refused += C->OutOfReach;
+		std::printf("1 hôte : %" PRIu64 " passages refusés hors de portée ; aperçus locaux en fin de partie : %zu pixels plus propres que l'équipe\n",
+			Refused, Ahead);
+		Check(Ahead == 0, "1 hôte : aucun aperçu local plus propre que la carte de l'équipe");
 		Check(ShowsTiles(T.Players[0]->Map, FarTiles), "1 hôte : le joueur 1 voit le chantier lointain sans y être allé");
 		Check(T.Host.Map.EstimatedCleanCm2() > W.HostMask.TeamCleanedCm2() * 85 / 100, "1 hôte : la carte couvre l'aire nettoyée");
 		Check(W.Host->Stats().BadMessages == 0, "1 hôte : aucun message illisible chez l'hôte");

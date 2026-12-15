@@ -50,9 +50,9 @@ namespace Pan::Hq
 	DepotId ForwardDepotId(uint32_t Rank);
 
 	// ------------------------------------------------------------------------
-	// Événements du QG. Le contrat 6 (bus d'événements) appartient à E0-0 : ces
-	// types y entreront sous les noms ci-dessous (demande dans INTEGRATION.md) ;
-	// en attendant, la colle les relaie au bus.
+	// Événements du QG. Ils sont au contrat 6 depuis la v1.2 (lot E0-22), sous
+	// les noms ci-dessous, avec GameEventType = 89 + HqEventType (qg_etape = 90
+	// ... agence_complete = 100). La colle les relaie au bus par HqEventRelay.
 	// ------------------------------------------------------------------------
 
 	enum class HqEventType : uint8_t
@@ -94,9 +94,28 @@ namespace Pan::Hq
 		virtual void OnHqEvent(const HqEvent& Event) = 0;
 	};
 
+	/** Événement du contrat 6 qui correspond (v1.2, lot E0-22) : même joueur,
+	 *  heure, Value, Ref et lieu ; type = 89 + HqEventType. None si inconnu. */
+	GameEvent HqEventToGameEvent(const HqEvent& Event);
+
+	/** Relais des événements du QG vers le bus de jeu (hôte). À donner à
+	 *  HqAuthority comme IHqEventSink ; la coop diffuse ensuite ces événements
+	 *  d'hôte comme les autres. Sink non possédé ; nul : rien n'est relayé. */
+	class HqEventRelay final : public IHqEventSink
+	{
+	public:
+		explicit HqEventRelay(IGameEventSink* InSink) : Sink(InSink) {}
+		void OnHqEvent(const HqEvent& Event) override;
+
+	private:
+		IGameEventSink* Sink = nullptr;
+	};
+
 	/** Débite l'équipe pour un bâtiment. Achat répétable, donc hors des nœuds
-	 *  de la Matrice (un nœud ne s'achète qu'une fois) : demande d'ajout au
-	 *  contrat 5 dans INTEGRATION.md. Doit être idempotent sur Id. */
+	 *  de la Matrice (un nœud ne s'achète qu'une fois) : TxKind::Build du
+	 *  contrat 5 (v1.2). Doit être idempotent sur Id. En jeu : la trésorerie de
+	 *  l'économie, Pan::Economy::HqTreasury (Economy/PanHqTreasury.h, lot
+	 *  E0-22), qui débite le coût de Data/Balance/hub_ere0.json. */
 	class IHqTreasury
 	{
 	public:
