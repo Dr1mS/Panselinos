@@ -1,6 +1,8 @@
-# Pansélinos — Game Design Document (v0.10, décembre 2026)
+# Pansélinos — Game Design Document (v0.11, décembre 2026)
 
 *Projet d'Adrien « Dr1mS » (Annecy). Jeu coopératif de nettoyage de la Lune à l'échelle 1:1, sous Unreal Engine 5, construit par une équipe d'agents Claude Code.*
+
+*v0.11 (15 décembre 2026) : intègre les décisions prises par Adrien pendant la slice de l'ère 0 : ère 0 d'environ 1 h pour une équipe normale de 4 (§3.5, gate VS du §8.2) ; brosse à dents qui enlève toute la couche en un passage et outils qui nettoient toute leur largeur à toute vitesse (§3.4.1) ; sol nettoyé blanc-gris, lisse, sans petits cailloux (§2.5, §6) ; hub de l'ère 0 : vente par fusée payée à la réception sur Terre, quatre tailles de fusée, silo, QG d'atterrissage puis dépôts avancés posés par les joueurs, carte, % de la Lune, casiers (§3.2, §3.4.2, §3.6, nouveau §3.9) ; Matrice de l'ère 0 : améliorations nombreuses et partagées, réserves à moitié prix, bottes et saut améliorables, écart assumé aux déplacements (§3.4.4, §3.9). Le 100 % reste la fin du jeu (§3.5, règle 7, déjà en v0.10). Cinq incohérences restent ouvertes, listées dans les Caveats. Ce qui n'est pas tranché est marqué **Proposition**.*
 
 *v0.10 (5 décembre 2026) : intègre les décisions prises par Adrien pendant le POC « Lune 1:1 » : origine du monde commune et déplacement décidé par le client (§2.4, §4.1), fin du jeu au 100 % (§3.5), déplacements des joueurs (§3.4.4), station Albédo (§3.8), écarts de direction artistique (§6), crédits Cesium ion (§7.3) ; porte les petits cratères procéduraux à 1–120 m de diamètre (§2.5). Ce qui n'est pas tranché est marqué **Proposition**.*
 
@@ -135,7 +137,7 @@ Point clé : la **résolution réelle s'arrête à ~59 m** sur l'essentiel de la
 2. **Petits cratères (1–120 m de diamètre**, décision du 5 décembre 2026, au lieu de 1–60 m) : population procédurale en loi de puissance, modulée par l'âge géologique (mers = moins de cratères), semis déterministe identique sur tous les PC (indispensable au réseau).
 3. **Blocs** : PCG + Nanite, plus denses autour des cratères frais ; assets photogrammétriques de l'auteur.
 4. **Régolithe** : matériau à couches (poussière / sol compacté / traces), effet d'opposition (plus brillant soleil dans le dos).
-5. **La poussière** est la *couche de jeu* : nettoyer révèle un sol plus sombre et net, lisible à 1 m comme depuis l'orbite.
+5. **La poussière** est la *couche de jeu* : nettoyer révèle un sol **blanc-gris, lisse**, débarrassé des petits cailloux de décor (décision du 15 décembre 2026, remplace « plus sombre »), lisible à 1 m comme depuis l'orbite.
 
 ### 2.6 Éclairage et cycle jour/nuit
 
@@ -169,7 +171,7 @@ Point clé : la **résolution réelle s'arrête à ~59 m** sur l'essentiel de la
 ### 3.2 Boucle de base
 
 - **Micro (secondes)** : je nettoie → la poussière remplit ma réserve → feedback immédiat (sol, compteur de m²).
-- **Courte (minutes)** : je dépose au dépôt → conditionnement → vente en **Crédits Albédo (CA)** → achats dans la **Matrice de Productivité** (arbre partagé tenu par le créateur).
+- **Courte (minutes)** : je dépose au QG ou à un dépôt avancé → silo → la fusée part pour la Terre quand elle est pleine → vente en **Crédits Albédo (CA)**, payée à la réception → achats dans la **Matrice de Productivité** (arbre partagé tenu par le créateur) (§3.9).
 - **Longue (heures)** : je construis une chaîne collecte → transport → transformation → expédition, je l'automatise, je la copie (blueprints) → croissance exponentielle → nouvelle ère.
 - **Méta (dizaines d'heures)** : Dossiers Patrimoine, réseau d'énergie et de communications, face cachée, pôles, 100 %.
 
@@ -199,11 +201,13 @@ Point clé : la **résolution réelle s'arrête à ~59 m** sur l'essentiel de la
 | Moissonneuse à régolithe | 12 m × 6 m/s | 72 | ~3,9 h |
 | Méga-racleuse articulée | 40 m × 8 m/s | 320 | ~52 min |
 
+**Outils à main de l'ère 0 (décision du 15 décembre 2026)** : chaque outil nettoie **toute sa largeur à toute vitesse**, même en marchant ; la **brosse à dents enlève toute la couche en un seul passage**. Les vitesses du tableau sont celles du geste de référence ; en jeu, la tête de l'outil suit le geste jusqu'à l'allure de marche (**Proposition** : 3,5 m/s pour les quatre outils, réglée par l'équilibrage), soit au plus ~0,07 m²/s pour la brosse à dents et ~3,5 m²/s pour l'aspirateur dorsal. Une équipe de 4 tient ainsi ~12 m²/s en fin d'ère 0 (simulateur).
+
 #### 3.4.2 Automatisation — là où le jeu doit briller
 
 | Ère | Couche (verbe du joueur) | Unités typiques | Débit total visé | Nouveaux systèmes |
 |---|---|---|---|---|
-| 0 — Manuel | Nettoyer | Brosse → aspirateur | ~10 m²/s (équipe) | Dépôt, Matrice |
+| 0 — Manuel | Nettoyer | Brosse → aspirateur | ~10 m²/s (équipe) | QG, dépôts avancés, fusées et silo, Matrice (§3.9) |
 | 1 — Véhicule | Conduire | Autolaveuse, rover | ~10² m²/s | Solaire, batteries, routes |
 | 2 — Machines | Construire | Moissonneuse, racleuse, robots suiveurs | ~10³ m²/s | Convoyeurs, compacteurs, **blueprints** |
 | 3 — Flottes | Programmer | Robots autonomes spécialisés (éclaireur, balayeur, transporteur, réparateur), essaims de drones | ~10⁵ m²/s | **Ordres de zone**, priorités, recharge, réparations |
@@ -223,9 +227,11 @@ Point clé : la **résolution réelle s'arrête à ~59 m** sur l'essentiel de la
 
 Les moyens de transport des joueurs sont distincts des outils et véhicules qui nettoient (§3.4.1) : ils servent à aller travailler, pas à nettoyer. Leur portée grandit avec les ères, comme celle du front.
 
+**Écart assumé (décision du 15 décembre 2026)** : la marche et le saut s'améliorent un peu dès l'ère 0, dans la Matrice (§3.9). La vitesse à pied ne vient que des **bottes**, ×1,45 au plus, et seulement hors nettoyage (en nettoyant, c'est l'outil qui fixe l'allure) ; le **saut** monte à 4,4 m au plus, pour laisser sa place au jetpack de l'ère 1.
+
 | Moyen | Quand | Rôle | Statut |
 |---|---|---|---|
-| À pied, première personne, bonds lunaires | Dès l'ère 0 | Travailler au contact du sol | Décidé |
+| À pied, première personne, bonds lunaires | Dès l'ère 0 | Travailler au contact du sol ; bottes (×1,45 au plus hors nettoyage) et saut (4,4 m au plus) améliorables | Décidé |
 | **Rover de transport** | Ère 1 | Relier dépôts et front, transporter l'équipe ; il va vite mais ne nettoie pas | Décidé (distinct des véhicules qui nettoient) |
 | **Navette automatique entre dépôts** | Ère 1 | Voyage rapide entre dépôts reliés par route, justifié par la logistique | Décidé : **pas de téléporteur** |
 | **Jetpack** | Vers le milieu de l'ère 1 | Avant-goût du vol : poussées de quelques secondes (franchir un rebord, récupérer une capsule) | Décidé ; heure et autonomie à fixer |
@@ -238,12 +244,13 @@ Les moyens de transport des joueurs sont distincts des outils et véhicules qui 
 - Débit moyen sur 400 h (1,44 × 10⁶ s) : ≈ **2,6 × 10⁷ m²/s ≈ 26 km²/s**.
 - La croissance étant exponentielle (×10 toutes les ~50 h en moyenne), la flotte finale doit atteindre ~**3 × 10⁷ m²/s**, et ~90 % de la Lune est nettoyée dans les ~60 dernières heures.
 - Brosse à dents → fin : 0,002 → 3 × 10⁷, soit **~10¹⁰**.
+- **L'ère 0 dure ~1 h pour une équipe normale de 4** (décision du 15 décembre 2026) : premier véhicule (autolaveuse) vers 1 h ; au simulateur, une équipe qui optimise y arrive vers 47 min, une équipe qui flâne vers 1 h 30.
 
 | Jalon | Surface cumulée | Équivalent | Temps cible (4 joueurs) | Ère |
 |---|---|---|---|---|
 | Premier m² | 1 m² | Un paillasson | 5 min | 0 |
-| Parking | 10³ m² | Parking de supermarché | 1 h | 0→1 |
-| Stade | 10⁴ m² | Terrain de football | 3 h | 1 |
+| Parking | 10³ m² | Parking de supermarché | ~12 min (simulateur) | 0 |
+| Stade | 10⁴ m² | Terrain de football | ~40 min (simulateur) | 0 |
 | 1 km² | 10⁶ m² | Un quartier | 10 h | 2 |
 | Lac d'Annecy | ~27 km² | Clin d'œil local | 25 h | 2→3 |
 | Base Tranquillité | 10³ km² | Région locale | 60 h | 3 |
@@ -263,7 +270,7 @@ Les moyens de transport des joueurs sont distincts des outils et véhicules qui 
 
 ### 3.6 Économie
 
-- **Ventes** : poussière brute, compactée, produits raffinés aux prix croissants ; **contrats** du siège ; primes du **Musée d'entreprise**.
+- **Ventes** : poussière brute, compactée, produits raffinés aux prix croissants ; **contrats** du siège ; primes du **Musée d'entreprise**. En ère 0, on vend par **fusée vers la Terre**, payée à la réception (§3.9).
 - **Aucun plafond arbitraire** : les expéditions sont limitées par la logistique (lanceurs, énergie), et un **puits à poussière** existe toujours (construction, briques, remblais).
 - **Économie globale unique** tenue par le PC du créateur ; les zones envoient des deltas agrégés.
 
@@ -285,6 +292,16 @@ Décidé le 5 décembre 2026 : une **station du Groupe Albédo en orbite basse**
 - **Interactions par ère (Proposition)** : ère 0, les achats de la Matrice descendent en capsule ; ère 1, un contrat (§3.6) à chaque passage ; ère 2, prime pour une livraison faite pendant le passage ; ère 3, le sauteur monte assez haut pour la voir de près ; ère 4, les catapultes électromagnétiques l'agrandissent module par module, visiblement depuis le sol ; ère 5, la navette s'y amarre.
 - **Directives globales (Proposition)** : données à pied dans la salle de commandement, devant le globe ; le détail de l'écran est dans le document de gameplay v0.2.
 - **Réseau (Proposition)** : la station est tenue par la Vérité (§4.1), elle n'appartient à aucune zone.
+
+### 3.9 Le hub de l'ère 0 : QG, dépôts, fusées, Matrice
+
+Décidé le 15 décembre 2026, avec un critère : rendre ce monde vide vivant par le passage des joueurs. Le hub est l'endroit où l'on vend et où l'on s'améliore.
+
+- **Vente par fusée** : la poussière déposée remplit un **silo** ; une fusée part vers la Terre **quand elle est pleine**, et l'équipe est **payée quand la Terre reçoit la livraison**, pas au dépôt. **Quatre tailles de fusée** (**Proposition** : Colis 250 g dès le départ, puis Navette-cargo 10 kg, Cargo 25 kg et Gros-porteur 40 kg débloquées dans la Matrice, soit environ 2 min de travail d'un joueur seul chacune ; vol de 90 s).
+- **Pas de QG fixes** : quelques bases posées d'avance ne suffisent pas à une Lune 1:1. L'équipe monte son **QG d'atterrissage**, qui grandit avec les capsules de la station (§3.8) ; les joueurs posent ensuite des **dépôts avancés** qui suivent le front. **Proposition** : second QG en ère 1, avant-postes autoréplicants en ère 4 (§3.4.2), station Albédo comme QG global en ère 5.
+- **Casiers** : chaque joueur a un casier dans son QG d'attache ; 16 casiers par QG, plus 16 par vestiaire, pour tenir les très grandes parties.
+- **Carte** : sur M ou « , », avec les zones propres ; elle affiche le **% de la Lune avec tous ses zéros** (un parking de 1 000 m² ≈ 0,000 000 003 %).
+- **Matrice de l'ère 0** : **beaucoup d'améliorations** (outils, bottes, saut, visière, combinaison), achetées au mur du QG. Elles ne sont **pas toutes achetables en ère 0** : l'équipe choisit selon ses besoins, le reste sert en ère 1. Elles sont **partagées par toute l'équipe, sauf les couleurs de combinaison**. Les améliorations de réserve coûtent **moitié prix** : elles font gagner de la place, pas du débit. Bottes et saut : voir l'écart assumé du §3.4.4.
 
 ---
 
@@ -376,8 +393,8 @@ Les viewers deviennent des **« Intérimaires »** : ouvriers légers **simulés
 ## 6. Direction artistique et son
 
 - **Réalisme sobre, fidèle aux photos Apollo** (décision du 5 décembre 2026) : gris réels (la Lune n'est pas blanche), contrastes violents, ciel noir, étoiles visibles seulement dans l'ombre profonde et la nuit. Les photos de surface Apollo servent de référence pour juger le rendu.
-- **Lisibilité propre/sale** = premier signal du jeu : sol nettoyé plus sombre, sillons d'outils, « marée » propre sur la carte orbitale.
-- **Écarts au réel adoptés** : (1) **ombres légèrement débouchées** (en vrai presque noires, on y perdrait outils et coéquipiers ; contraste conservé) ; (2) **propre/sale renforcé** (sol nettoyé nettement plus sombre que la physique ne le donnerait, via le masque de propreté).
+- **Lisibilité propre/sale** = premier signal du jeu : sol nettoyé blanc-gris et lisse, sillons d'outils, « marée » propre sur la carte orbitale.
+- **Écarts au réel adoptés** : (1) **ombres légèrement débouchées** (en vrai presque noires, on y perdrait outils et coéquipiers ; contraste conservé) ; (2) **propre/sale renforcé** (sol nettoyé **blanc-gris, lisse, sans les petits cailloux de décor**, bien plus net que la physique ne le donnerait, via le masque de propreté ; décision du 15 décembre 2026, remplace « nettement plus sombre »).
 - **Autres écarts au réel = curseurs fixés par le créateur de la partie**, identiques pour tous les joueurs, 0 = réel. Liste (**Proposition**) : couleurs du sol accentuées (mers et hautes terres), poussière soulevée plus visible, plus de cratères frais et de blocs autour des points d'intérêt (touche les collisions, donc forcément commun à tous), Terre plus grande et étoiles plus visibles.
 - **Immersion sans contrainte** : interface diégétique légère (visière, montre), aucune gestion d'oxygène punitive.
 - **Sites historiques** : musées en plein air, lumière soignée, aucun gag dans un rayon de 50 m.
@@ -454,7 +471,7 @@ Les viewers deviennent des **« Intérimaires »** : ouvriers légers **simulés
 | **T1 — Risque Terrain 1:1** (4–6 sem.) | Lune entière (LOLA 118 m + SLDEM 59 m) auto-hébergée, gravité radiale, rebasing, marche et rover sur 10 km | Vol orbite → sol sans saut ni chargement visible ; erreur < 1 mm à 1 m de la caméra en 1 000 points aléatoires ; ≥ 60 fps en 1440p (classe RTX 3060 Ti) ; collisions correctes sur 10 km ; étage d'Apollo 11 à ± 10 m des coordonnées publiées |
 | **P2 — Risque Progression** (3–4 sem., parallèle) | Simulateur hors moteur avec bots joueurs | 100 % en 300–600 h simulées pour 3 profils ; aucun intervalle sans déblocage au-delà des seuils §3.5 ; aucune phase où attendre domine ; 10 000 machines en < 2 ms par pas |
 | **N1 — Risque Réseau** (6–8 sem.) | Vérité + 2 puis 4 hôtes (Steam Sockets), 32 bots, hystérésis, migration | 1 000 franchissements automatisés à pied et en véhicule : écart < 20 cm, coupure < 100 ms ; 0 duplication ; crash d'hôte → zone reprise en < 10 s avec ≤ 5 s perdues ; le bench classe correctement 3 profils de connexion |
-| **VS — Vertical slice** (8–10 sem.) | Mare Tranquillitatis 50 × 50 km, ères 0→2, Base Tranquillité, P.É.N.É.L.O.P.E., son, 8 joueurs sur 2 hôtes | 10 testeurs externes en session de 2 h : ≥ 7/10 veulent continuer ; premier véhicule en 1–3 h ; 0 crash bloquant sur 20 sessions |
+| **VS — Vertical slice** (8–10 sem.) | Mare Tranquillitatis 50 × 50 km, ères 0→2, Base Tranquillité, P.É.N.É.L.O.P.E., son, 8 joueurs sur 2 hôtes | 10 testeurs externes en session de 2 h : ≥ 7/10 veulent continuer ; premier véhicule vers 1 h pour une équipe normale de 4, jamais avant 40 min au simulateur (§3.5) ; 0 crash bloquant sur 20 sessions |
 | **A — Alpha** (3–4 mois) | Ères 0→4, sites Apollo + Luna 2 + Lunokhod, face visible, nuit, énergie, 32 joueurs sur 4 hôtes, Twitch V1 | Playtest 32 joueurs 3 h sans incident réseau majeur ; ≥ 200 viewers réels ou simulés ; perf stable à 10 000 machines ; simulateur ≤ 450 h pour 100 % |
 | **B — Bêta fermée** (2–3 mois) | Ère 5, face cachée, pôles, redécoupage dynamique, 100 joueurs sur 6–8 hôtes, extension Twitch V2 | 100 joueurs + viewers 2 h, déconnexions < 5 % ; sauvegarde 0→100 % (accélérée) sans corruption |
 | **EA — Early access Steam** | Contenu jusqu'au 100 %, FR/EN, config minimale validée | Toutes les gates au vert sur build de release ; crash < 1 % des sessions de bêta ; 3 parties de bêta au-delà de 10 % |
@@ -497,6 +514,7 @@ Les viewers deviennent des **« Intérimaires »** : ouvriers légers **simulés
 - **Les masses d'objets humains sur la Lune divergent selon les sources** ; les positions doivent venir des cartes NASA/LROC.
 - **Données Chang'e et modèles 3D NASA** : conditions d'usage à vérifier au cas par cas.
 - **Les règles Twitch changent souvent** (Monetization for All, Power-ups personnalisés, fin de PubSub en 2026) : revalider avant la bêta.
+- **Incohérences ouvertes de la v0.11 (à trancher)** : (1) le TL;DR et le §3.5 gardent la brosse à dents à ~0,002 m²/s et un écart brosse → fin de ~10¹⁰, alors qu'avec la tête à 3,5 m/s (§3.4.1) elle peut monter à ~0,07 m²/s (écart ~4 × 10⁸) ; (2) la colonne « Temps pour 1 km² » du §3.4.1 repose sur les vitesses de geste, trop lentes pour les outils de l'ère 0 ; (3) l'autolaveuse (3 m²/s) est plus lente qu'un aspirateur dorsal à la marche (3,5 m²/s, ~5,5 avec ses améliorations) ; **Proposition** non tranchée : autolaveuse 1,5 m × 7,5 m/s, rover-balayeur 3 m × 8 m/s ; (4) les jalons du §3.5 après le stade, et le premier m² en 5 min, n'ont pas été remesurés depuis l'ère 0 d'une heure ; (5) les règles du creusé décidées le 6 décembre (couche de 1 cm, 3 cm visibles, outil qui suit le curseur) ne sont pas encore écrites dans le GDD.
 
 ## Sources
 
