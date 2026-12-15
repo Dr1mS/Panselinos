@@ -1,6 +1,6 @@
 {
   "_commentaire": "Pansélinos, équilibrage du hub de l'ère 0 (lot E0-17, Proposition). Source des coûts du dépôt avancé et du vestiaire, et du temps de nettoyage des emplacements de modules du QG. Le QG (lot E0-18) lit encore ses coûts dans Data/Hq/qg_ere0.json : tools/progsim/verifier_hub.py vérifie que les deux fichiers concordent. Les fusées (charges) sont dans Data/Launch/ere0.json (format E0-16, recalculées par tools/launch/dimensionner.py) et leurs nœuds dans la Matrice de Data/Balance/ere0.json. Choix et raisons : docs/equilibrage/README.md, section « Hub ».",
-  "contracts_version": 1,
+  "contracts_version": 2,
   "depot_avance": { "cout": { "credits": 2000 } },
   "vestiaire": { "cout": { "credits": 1500 } },
   "nettoyage_emplacements": {

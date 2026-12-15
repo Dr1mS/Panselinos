@@ -16,7 +16,7 @@ Sources : plan du hub (https://claude.ai/artifact/Wq9ynB3QRbu3MuLasFQqTB, sectio
 
 Hors des dossiers du lot, en commits séparés, les « petites évolutions » demandées par le plan :
 
-- **Contrats v1.1 (E0-0)** : 4 événements (`fusee_pleine`, `fusee_decolle`, `fusee_livree`, `silo_engorge`), 3 machines de fusée et `MachineKey()`, canaux de commande des machines de l'hôte (`MachineChannel`). `kVersion` reste à 1, à trancher à l'intégration (voir `docs/contrats/ere0.md`).
+- **Contrats v1.1 (E0-0)** : 4 événements (`fusee_pleine`, `fusee_decolle`, `fusee_livree`, `silo_engorge`), 3 machines de fusée et `MachineKey()`, canaux de commande des machines de l'hôte (`MachineChannel`). `kVersion` passé à 2 le 15 décembre 2026 par le lot E0-22 (voir `docs/contrats/ere0.md`).
 - **Dépôt (E0-3)** : `DepotConfig::bSellOnUnload` (vrai par défaut, rien ne change, empreinte comprise) ; faux = mode silo, avec `TakeStock` et `ReturnStock`.
 - **Économie (E0-4)** : la Matrice accepte les nœuds qui débloquent les fusées (`MachineFromKey` lit `MachineKey()`).
 - **Carte des lots (E0-11)** : E0-16 déclaré dans `tools/ci/proprietaires.json` (module `Launch`, `Data/Launch/`, `tools/launch/`).
@@ -64,7 +64,7 @@ puis le simulateur (`tools/progsim`, cas du joueur seul) et mettre à jour l'emp
 - 4 joueurs à la balayette avec la Navette-cargo : une fusée toutes les **29,6 s** en moyenne (plan : « toutes les 30 s environ »).
 - 4 balayettes avec le seul Colis : le pas de tir tourne à son maximum, le silo s'engorge et `silo_engorge` part une fois ; après l'achat de la Navette-cargo, le silo est rattrapé.
 - Masse conservée (réserves + silo + à bord + en vol + livré = ramassé), y compris après un saut d'horloge d'une heure.
-- Même empreinte `274f7c20b7b3f8ce` (arbre d'améliorations enrichi ; avant : `372fadc4fdf2a09f`) sous g++ 13 et clang 18, en C++17 et C++20, et clang en fast-math. MSVC : à vérifier sur le PC.
+- Même empreinte `9c45fc14d1e3b94b` (contrats v2, lot E0-22 ; avant : `274f7c20b7b3f8ce`, arbre d'améliorations enrichi ; avant : `372fadc4fdf2a09f`) sous g++ 13 et clang 18, en C++17 et C++20, et clang en fast-math. MSVC : à vérifier sur le PC.
 
 ## Tester
 

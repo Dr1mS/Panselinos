@@ -228,7 +228,7 @@ namespace
 
 	void TestCore()
 	{
-		CHECK(kVersion == 1);
+		CHECK(kVersion == 2);
 		static_assert(MulPermil(1000, 1500) == 1500, "MulPermil");
 		static_assert(MulPermil(7, 1000) == 7, "MulPermil identité");
 		static_assert(MulPermil(int64_t(4000000000000000000), 2000) == int64_t(8000000000000000000), "MulPermil sans débordement");

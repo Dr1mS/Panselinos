@@ -30,7 +30,7 @@ cmake --build build/economy
 ctest --test-dir build/economy --output-on-failure
 ```
 
-Tests : `economie` (tout le lot, affiche `empreinte économie 706f480ecdc9f0fc` puis `OK`), `catalogue_exemple` (l'exemple des contrats se lit), et `catalogue_ere0` dès que E0-5 a écrit `PanselinosPOC/Data/Balance/ere0.json`. Vérifié le 5 décembre 2026 avec g++ 13 et clang 18, en C++17 et en C++20 (`-DPAN_CXX_STANDARD=20`, la norme d'Unreal 5), en Release et en Debug avec ASan et UBSan : même empreinte partout. Sous Windows : `powershell -ExecutionPolicy Bypass -File tools/economy/check_msvc.ps1` (même empreinte attendue ; le code n'a aucun flottant).
+Tests : `economie` (tout le lot, affiche `empreinte économie 20ee6d3d10b15038` puis `OK` ; `706f480ecdc9f0fc` avant les contrats v2), `catalogue_exemple` (l'exemple des contrats se lit), et `catalogue_ere0` dès que E0-5 a écrit `PanselinosPOC/Data/Balance/ere0.json`. Vérifié le 5 décembre 2026 avec g++ 13 et clang 18, en C++17 et en C++20 (`-DPAN_CXX_STANDARD=20`, la norme d'Unreal 5), en Release et en Debug avec ASan et UBSan : même empreinte partout. Sous Windows : `powershell -ExecutionPolicy Bypass -File tools/economy/check_msvc.ps1` (même empreinte attendue ; le code n'a aucun flottant).
 
 Pour E0-5 : `build/economy/economie_catalogue PanselinosPOC/Data/Balance/ere0.json` dit si le jeu acceptera le fichier, et liste les remarques (facteurs hors de ×2 à ×10, outil jamais disponible, nœud gratuit…).
 
@@ -92,3 +92,4 @@ Une commande déjà vue (même `CommandId`) rend l'issue d'origine sans rien cha
 ## Journal
 
 - **5 décembre 2026** : première version, contre les contrats E0-0 v1. Empreinte de référence `706f480ecdc9f0fc` (g++ 13, clang 18). Une modification voulue de la sémantique change cette empreinte : la mettre à jour dans `test_economy.cpp` et ici.
+- **15 décembre 2026** (lot E0-22) : contrats v2 (`kVersion = 2`, hachée dans l'empreinte du catalogue) et `TxKind::Build`. Nouvelle empreinte `20ee6d3d10b15038` (g++ 13, clang 18 en C++20 et en fast-math).

@@ -19,4 +19,4 @@ if (!Pan::Economy::LoadCatalogFromJson(std::string(TCHAR_TO_UTF8(*Text)), Catalo
 **À vérifier sur le PC, une fois.**
 
 1. Compilation du module sans nouvel avertissement.
-2. `powershell -ExecutionPolicy Bypass -File tools/economy/check_msvc.ps1` : doit afficher `empreinte économie 706f480ecdc9f0fc` et `OK`.
+2. `powershell -ExecutionPolicy Bypass -File tools/economy/check_msvc.ps1` : doit afficher `empreinte économie 20ee6d3d10b15038` et `OK`.

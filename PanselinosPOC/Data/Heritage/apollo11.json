@@ -1,7 +1,7 @@
 {
   "_": "Base Tranquillité (Apollo 11), lot E0-8. Source unique des données patrimoniales de la slice de l'ère 0. Après chaque modification : python -I tools/heritage/make_heritage_data.py (régénère Private/Heritage/PanHeritageData.inl), puis les tests de tools/heritage/. Lecture du fichier : tools/heritage/README.md. Les propriétés qui commencent par « _ » sont des commentaires.",
   "format_version": 1,
-  "contracts_version": 1,
+  "contracts_version": 2,
   "_conventions": "Positions : soit « lat_lon » (degrés, repère Mean Earth / IAU Moon 2000, hauteur en m au-dessus de la sphère de 1 737,4 km), soit « offset » (mètres vers l'est et vers le nord dans le plan tangent de l'objet « from »), soit « patins_lm » (repère photogrammétrique de l'ALSJ : origine au patin nord +Y, X vers l'ouest, Y vers le sud, en m ; converti par le générateur avec un écart patin-centre de 4,7 m et un repère supposé aligné nord-sud [H], d'où ±5° d'incertitude de cap). uncertainty_m : rayon d'incertitude horizontale à 1 sigma environ. estimated = vrai dès que uncertainty_m > 3 m ou que la position vient d'une description verbale (GDD §2.3 : « position estimée »).",
 
   "sources": [
