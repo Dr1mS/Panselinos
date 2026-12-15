@@ -94,6 +94,12 @@
       "branches": ["claude/project-thread-lj1mw3"],
       "modules": ["GroundDetail"],
       "dossiers": ["PanselinosPOC/Shaders/GroundDetail/", "tools/grounddetail/"]
+    },
+    "E0-18": {
+      "nom": "QG évolutif (hub de l'ère 0, Proposition)",
+      "branches": ["claude/project-thread-aeojfe"],
+      "modules": ["Hq"],
+      "dossiers": ["PanselinosPOC/Data/Hq/", "tools/hq/"]
     }
   }
 }

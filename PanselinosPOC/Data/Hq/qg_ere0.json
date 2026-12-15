@@ -1,0 +1,53 @@
+{
+  "_commentaire": "QG évolutif de l'ère 0 (lot E0-18). Plan du hub validé le 15/12/2026 ; tout ce qui suit est une Proposition du lot, réglable ici. Positions en cm dans le repère local du QG (origine = dépôt du QG, est et nord), cap en degrés (0 = nord). Les coûts (cout_vestiaire, depot_avance.cout) sont de l'équilibrage : E0-17 les reprendra dans Data/Balance/.",
+  "contracts_version": 1,
+  "qg": "qg_tranquillite",
+
+  "modules": {
+    "capsule_equipe": { "etape": 1 },
+    "tremie": { "etape": 1 },
+    "pylone": { "etape": 1 },
+    "pas_de_tir": { "etape": 1 },
+    "hall": { "etape": 2 },
+    "salle_du_globe": { "etape": 3 },
+    "atelier": { "etape": 3 },
+    "garage": { "etape": 4 },
+    "vestiaire": { "etape": 1, "casiers": 16 }
+  },
+
+  "emplacements": [
+    { "cle": "tremie", "module": "tremie", "est_cm": 0, "nord_cm": 0, "cap_deg": 0, "rayon_cm": 150, "initial": true },
+    { "cle": "pylone", "module": "pylone", "est_cm": 300, "nord_cm": 0, "cap_deg": 0, "rayon_cm": 100, "initial": true },
+    { "cle": "pas_de_tir", "module": "pas_de_tir", "est_cm": 0, "nord_cm": 1500, "cap_deg": 0, "rayon_cm": 400, "initial": true },
+    { "cle": "capsule_equipe", "module": "capsule_equipe", "est_cm": -800, "nord_cm": 600, "cap_deg": 135, "rayon_cm": 250, "initial": true },
+    { "cle": "hall", "module": "hall", "est_cm": -1500, "nord_cm": -500, "cap_deg": 90, "rayon_cm": 400 },
+    { "cle": "salle_du_globe", "module": "salle_du_globe", "est_cm": -1500, "nord_cm": -1700, "cap_deg": 90, "rayon_cm": 600 },
+    { "cle": "atelier", "module": "atelier", "est_cm": 1200, "nord_cm": -1200, "cap_deg": 315, "rayon_cm": 400 },
+    { "cle": "garage", "module": "garage", "est_cm": 2400, "nord_cm": -400, "cap_deg": 270, "rayon_cm": 700 },
+    { "cle": "vestiaire_1", "module": "vestiaire", "est_cm": -2700, "nord_cm": -600, "cap_deg": 90, "rayon_cm": 400 },
+    { "cle": "vestiaire_2", "module": "vestiaire", "est_cm": -2700, "nord_cm": -1700, "cap_deg": 90, "rayon_cm": 400 },
+    { "cle": "vestiaire_3", "module": "vestiaire", "est_cm": -2600, "nord_cm": 500, "cap_deg": 90, "rayon_cm": 400 }
+  ],
+
+  "rayon_aire_cm": 300,
+  "aires": [
+    { "cle": "aire_1", "est_cm": 800, "nord_cm": 700, "etape_min": 1 },
+    { "cle": "aire_2", "est_cm": 1500, "nord_cm": 1600, "etape_min": 3 },
+    { "cle": "aire_3", "est_cm": 2300, "nord_cm": 900, "etape_min": 3 }
+  ],
+
+  "capsules": [
+    { "noeud": "balayette", "module": "hall" },
+    { "noeud": "balai_brosse", "module": "salle_du_globe" },
+    { "noeud": "aspirateur_dorsal", "module": "atelier" },
+    { "noeud": "autolaveuse", "module": "garage" }
+  ],
+
+  "descente": { "altitude_m": 3000, "duree_ms": 20000, "outil_a_l_atterrissage": true },
+
+  "construction": { "proprete_min_permil": 750, "verification_ms": 1000, "lumieres_nuit_etape": 3 },
+
+  "casiers": { "par_qg": 16, "visibles_etape": 3, "cout_vestiaire": { "credits": 2000 } },
+
+  "depot_avance": { "etape_min": 3, "rayon_cm": 500, "proprete_min_permil": 750, "ecart_min_m": 200, "cout": { "credits": 500 } }
+}
