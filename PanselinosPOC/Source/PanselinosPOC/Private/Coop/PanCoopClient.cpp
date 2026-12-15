@@ -133,7 +133,7 @@ namespace Pan::Coop
 			{
 				if (Payload.size() < 8) return false;
 				uint64_t Tile = 0;
-				for (int B = 0; B < 8; ++B) Tile |= uint64_t(Payload[B]) << (8 * B);
+				for (int B = 0; B < 8; ++B) Tile |= uint64_t(Payload[size_t(B)]) << (8 * B);
 				if (!Held.count(MaskTileId(Tile))) return true;  // tuile rendue ou ignorée entre-temps
 				Listener->OnFootprintTile(MaskTileId(Tile), Payload.data() + 8, Payload.size() - 8);
 				return true;

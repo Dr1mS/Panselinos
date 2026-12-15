@@ -391,7 +391,7 @@ namespace Pan::Coop
 				if (!M.Blob.empty() && Cores.ExportFootprintTile && Cores.ExportFootprintTile(Tile, Prints))
 				{
 					std::vector<uint8_t> Msg(8 + Prints.size());
-					for (int B = 0; B < 8; ++B) Msg[B] = uint8_t(uint64_t(Tile) >> (8 * B));
+					for (int B = 0; B < 8; ++B) Msg[size_t(B)] = uint8_t(uint64_t(Tile) >> (8 * B));
 					std::copy(Prints.begin(), Prints.end(), Msg.begin() + 8);
 					C.TileTokens -= int64_t(Msg.size());
 					C.Ch.Push(MsgType::FootprintTile, Msg);
