@@ -67,10 +67,12 @@ n° de capsule). Essais automatiques toujours avec `-RenderOffscreen`.
   à chaque image ; les commandes ont des poignées à partir de
   `kHubHandleBase` (0x48000000), à transmettre telles quelles à
   `UPanSoundComponent` (SetGain et StopLoop les suivent).
-- **Répliques** : `Data/Narrative/hub_ere0.json` est déjà voisé ; E0-6 le
-  fusionne dans `ere0.json` quand les événements `fusee_*` et `capsule_descend`
-  sont au contrat. Les `_condition` (décollage de nuit, auréole visible) sont
-  à tester dans la colle.
+- **Répliques** : fusionnées dans `Data/Narrative/ere0.json` par le lot E0-23
+  et voisées. Le décollage de nuit lit le drapeau `nuit_pas_de_tir` du
+  directeur du récit : la colle appelle
+  `Narrative->GetDirector()->SetFlag("nuit_pas_de_tir", !HubArt::IsSunlit(pas de tir))`
+  à chaque changement (voir `tools/narrative/INTEGRATION.md`). L'auréole et le
+  grondement attendent 3 et 1 décollages reçus (`apres`), sans colle.
 
 ## Demandes aux autres lots
 

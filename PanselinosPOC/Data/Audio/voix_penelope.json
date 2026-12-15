@@ -1,545 +1,599 @@
 {
   "_note": "Écrit par tools/audio/make_voice.py (lot E0-9), ne pas éditer. duree_ms = du début du bip d'ouverture à l'émission de bip_radio Ref 2 (E0-6) ; le bip de fermeture (fermeture_ms) suit.",
   "version": 1,
-  "moteur": "svox-pico fr-FR",
-  "version_moteur": "libttspico-utils 1.0+git20130326-14.1build1",
-  "filtre_radio": 1,
+  "moteur": "piper fr-siwis-medium",
+  "version_moteur": "piper-tts 1.9.1, voix fr-siwis-medium (rhasspy/piper v0.0.2)",
+  "filtre_radio": 2,
   "source_lignes": "PanselinosPOC/Data/Narrative/ (E0-6)",
   "ouverture_ms": 250,
   "ecart_ms": 50,
   "fermeture_ms": 250,
-  "frequence_hz": 16000,
+  "frequence_hz": 22050,
   "lignes": {
     "pen_accueil": {
       "id": 3747902645,
-      "duree_ms": 11332,
-      "voix_ms": 10982,
+      "duree_ms": 10453,
+      "voix_ms": 10103,
       "fichier": "voix/pen_accueil.wav",
       "ton": "humour",
       "texte_dit": "Bienvenue sur la Lune, collaboratrice, collaborateur ! Votre brosse à dents vous est prêtée à titre gracieux. Sa perte sera retenue sur un salaire que vous ne percevez pas encore.",
-      "empreinte_texte": "101dbf5ba7194af1637988f2c4de7ac87f681a420634d18c771d4604658a8b26"
+      "empreinte_texte": "811d89d85c9591e259c21b2547c025602e8297761bbb3ed57dec3b686f5d84ea"
     },
     "pen_achat": {
       "id": 1042338578,
-      "duree_ms": 8166,
-      "voix_ms": 7816,
+      "duree_ms": 7295,
+      "voix_ms": 6945,
       "fichier": "voix/pen_achat.wav",
       "ton": "humour",
       "texte_dit": "Achat validé par la Matrice. Votre productivité augmente. Vos objectifs aussi, par une heureuse coïncidence.",
-      "empreinte_texte": "2c542429b240271e6b8e26288a3b0112b1715bfa3acaacf54d79d59f8ba2362e"
+      "empreinte_texte": "5c2394eb10496205ca9d798da503ba9f2b12f7201875d27d75b14a28d569c106"
     },
     "pen_achat_2": {
       "id": 46337503,
-      "duree_ms": 6336,
-      "voix_ms": 5986,
+      "duree_ms": 5731,
+      "voix_ms": 5381,
       "fichier": "voix/pen_achat_2.wav",
       "ton": "humour",
       "texte_dit": "Investissement validé. La Matrice de Productivité salue votre engagement envers votre propre rendement.",
-      "empreinte_texte": "c73cdc7ad42cc424bf2422dc236c47d33e4e4d234ec166a5a8c181c99ffe6abe"
+      "empreinte_texte": "a9ad30943c3a1f93e52ecc4819429f56ccb739ffa95ac378aee3b0812bd886f1"
     },
     "pen_achat_3": {
       "id": 29559884,
-      "duree_ms": 7442,
-      "voix_ms": 7092,
+      "duree_ms": 6430,
+      "voix_ms": 6080,
       "fichier": "voix/pen_achat_3.wav",
       "ton": "humour",
       "texte_dit": "Achat enregistré. Une enquête de satisfaction vous sera envoyée. Les réponses négatives sont facturées.",
-      "empreinte_texte": "4405762b253e0fe2cdbb905a6f49b7159388a594f255671479431981d137d3a0"
+      "empreinte_texte": "f57aad9fc57d6322725f34abf15501cd681895dfc90fc2b616d377940fef5e74"
     },
     "pen_achat_refuse": {
       "id": 276141387,
-      "duree_ms": 8765,
-      "voix_ms": 8415,
+      "duree_ms": 7326,
+      "voix_ms": 6976,
       "fichier": "voix/pen_achat_refuse.wav",
       "ton": "humour",
       "texte_dit": "Achat refusé : Crédits insuffisants. La Matrice affiche ce qui manque. La direction, elle, affiche sa confiance.",
-      "empreinte_texte": "939297519ab89399e5715fe7e46cd91362a85e66a37ac927accffb848021a5b8"
+      "empreinte_texte": "2e421c14c7dc4af34ed3cd49acfd28cc4f62cb1672138cc885d5c845e2b00ec7"
+    },
+    "pen_agence_complete": {
+      "id": 923025896,
+      "duree_ms": 6910,
+      "voix_ms": 6560,
+      "fichier": "voix/pen_agence_complete.wav",
+      "ton": "humour",
+      "texte_dit": "Votre agence est complète : plus aucun casier libre. Une affectation vous attend à l'agence la plus proche.",
+      "empreinte_texte": "cc8d87abf724aa588dc17cd9c1c517bbefe7090a0c20ddbbb98d31d3ec61c181"
     },
     "pen_amb_albedo": {
       "id": 1158496621,
-      "duree_ms": 8051,
-      "voix_ms": 7701,
+      "duree_ms": 7586,
+      "voix_ms": 7236,
       "fichier": "voix/pen_amb_albedo.wav",
       "ton": "humour",
       "texte_dit": "L'Indice d'Albédo Corporate progresse. La Lune ne renvoie que douze pour cent de la lumière du Soleil. La direction vise mieux.",
-      "empreinte_texte": "ea3adbb1cb065e98d10aa3d540a104ce9212429635f2c90783f56f9d39c55480"
+      "empreinte_texte": "4b7f13c23002c9739a44b8b7bdd13b4d17aeafbb8872c27bcb28079d95c9cc85"
     },
     "pen_amb_aureole": {
       "id": 508352079,
-      "duree_ms": 10036,
-      "voix_ms": 9686,
+      "duree_ms": 10957,
+      "voix_ms": 10607,
       "fichier": "voix/pen_amb_aureole.wav",
       "ton": "humour",
-      "texte_dit": "Vous avez remarqué l'auréole claire autour du pas de tir ? Le souffle des moteurs nettoie le sol. La direction étudie la possibilité de vous remplacer par des fusées.",
-      "empreinte_texte": "c0620b38b32953315d1f2866bfb25aef75d9be95b2f90b81e670a31c29738d74"
+      "texte_dit": "Vous avez remarqué l'auréole claire autour du pas de tir ? Le souffle des moteurs nettoie le sol, mais cela ne compte pas. La direction étudie quand même la possibilité de vous remplacer par des fusées.",
+      "empreinte_texte": "cbf283278c3e1b9477e3aab35fdd5077854519004c7197ade853f7a2c06f6243"
     },
     "pen_amb_grade": {
       "id": 2284330483,
-      "duree_ms": 10249,
-      "voix_ms": 9899,
+      "duree_ms": 9628,
+      "voix_ms": 9278,
       "fichier": "voix/pen_amb_grade.wav",
       "ton": "humour",
       "texte_dit": "Votre poste : Technicienne ou Technicien de Surface Extra-Atmosphérique, grade zéro. Le passage au grade un est à l'étude depuis la fondation de l'entreprise.",
-      "empreinte_texte": "a27476c38a90090d75bb76fb37e27c71b8920cd075094ff298d125f4496295eb"
+      "empreinte_texte": "fabde5b140e8f0437edac23e51d4cc98d96604a4499cf76984c625ca897a870b"
     },
     "pen_amb_grondement": {
       "id": 4202389635,
-      "duree_ms": 6163,
-      "voix_ms": 5813,
+      "duree_ms": 6057,
+      "voix_ms": 5707,
       "fichier": "voix/pen_amb_grondement.wav",
       "ton": "humour",
       "texte_dit": "Ce grondement sous vos pieds, c'est la fusée. Dans le vide, seul le sol ose vous prévenir.",
-      "empreinte_texte": "c86486ae04bb176a4a45ad34058680a8e8c29901a695cd0518d811356f555d12"
+      "empreinte_texte": "f523721f904cc699d926cf4211c56ca13d2901bdef898495a81c2fe3c24f6a57"
     },
     "pen_amb_pdg": {
       "id": 3136808181,
-      "duree_ms": 8792,
-      "voix_ms": 8442,
+      "duree_ms": 8106,
+      "voix_ms": 7756,
       "fichier": "voix/pen_amb_pdg.wav",
       "ton": "humour",
       "texte_dit": "Le président-directeur général vous adresse ses encouragements depuis son yacht. Le message a été pré-enregistré, par souci d'efficacité.",
-      "empreinte_texte": "278a085fbb3015a88b9f6532216ef383130cda43c18031411c80691a9364e490"
+      "empreinte_texte": "befee42e916531adab7b1d0b0b740f6397ae53bcc9bca6d0593bfe09c89ea366"
     },
     "pen_amb_redeposition": {
       "id": 3868716053,
-      "duree_ms": 9497,
-      "voix_ms": 9147,
+      "duree_ms": 8279,
+      "voix_ms": 7929,
       "fichier": "voix/pen_amb_redeposition.wav",
       "ton": "humour",
       "texte_dit": "Les micrométéorites redéposent un peu de poussière chaque jour. Pour vous, c'est du travail. Pour le siège, c'est de la récurrence de chiffre d'affaires.",
-      "empreinte_texte": "856e5779fe7de9ae5dd75e21465a30c8533e21eab23448decf807330efd3179f"
+      "empreinte_texte": "4e5ae63cda677768a085bf0c5f990aac2021b0b68ebdd864546ece76327465c6"
     },
     "pen_amb_slogan": {
       "id": 4029672130,
-      "duree_ms": 7318,
-      "voix_ms": 6968,
+      "duree_ms": 6874,
+      "voix_ms": 6524,
       "fichier": "voix/pen_amb_slogan.wav",
       "ton": "humour",
       "texte_dit": "Nous rendons la Lune à sa blancheur d'origine. Le service juridique me demande de préciser que la Lune n'a jamais été blanche.",
-      "empreinte_texte": "5af0638791e3e9afc8553ed6131f7932893394f62b8055530329ff0153a04401"
+      "empreinte_texte": "e19522f947cef3686fde51f4243dfbe17e725a186fc4241fb94aa69890dd46f1"
     },
     "pen_amb_terre": {
       "id": 2466161782,
-      "duree_ms": 4940,
-      "voix_ms": 4590,
+      "duree_ms": 4332,
+      "voix_ms": 3982,
       "fichier": "voix/pen_amb_terre.wav",
       "ton": "humour",
       "texte_dit": "Vue d'ici, la Terre ne se couche jamais. La direction non plus.",
-      "empreinte_texte": "0544b9dec24622657642074ba82225513beed5dc5490c0af237b06ae51d7ffb8"
+      "empreinte_texte": "9b71f1f470ca01aebe281a1ad5683e6cae9785ef687b9eb86ff711e97effbdfb"
     },
     "pen_amb_valeurs": {
       "id": 886633138,
-      "duree_ms": 10952,
-      "voix_ms": 10602,
+      "duree_ms": 10158,
+      "voix_ms": 9808,
       "fichier": "voix/pen_amb_valeurs.wav",
       "ton": "humour",
       "texte_dit": "Rappel des valeurs du Groupe Albédo : Propreté, Productivité, Positivité, Pénalités. Une cinquième valeur est à l'étude. Elle commence aussi par P.",
-      "empreinte_texte": "30b1ed9e0bff0987fe407738108255f1029fff5c6c08c641fb2b9fb0a7ea3774"
+      "empreinte_texte": "1959feebc5e7013787cce46ef416eab0845a1db0468921d4ccce4785062123c5"
     },
     "pen_amb_vide": {
       "id": 1703267650,
-      "duree_ms": 6265,
-      "voix_ms": 5915,
+      "duree_ms": 5682,
+      "voix_ms": 5332,
       "fichier": "voix/pen_amb_vide.wav",
       "ton": "humour",
       "texte_dit": "Dans le vide, personne ne vous entend balayer. Votre compteur, lui, enregistre tout.",
-      "empreinte_texte": "078314177e1ccc19be4a8c3505fea7971eeb67814964b159bf7abfe279895772"
+      "empreinte_texte": "974fae4c042fceb5f985e43e77e6b2994c6bc55580fc723df89fa7a0a994e86f"
     },
     "pen_apollo11_approche": {
       "id": 3521275875,
-      "duree_ms": 8191,
-      "voix_ms": 7841,
+      "duree_ms": 7860,
+      "voix_ms": 7510,
       "fichier": "voix/pen_apollo11_approche.wav",
       "ton": "humour",
       "texte_dit": "Patrimoine historique détecté. Ne nettoyez pas les empreintes. La direction juridique a été très claire, et très chère.",
-      "empreinte_texte": "22fcf19df65a0cb4739210549fe92d6bc2d0d7d695f202bcebb3fd0cad44e586"
+      "empreinte_texte": "c0e2e8589651ba777714b27aaf69c1c89e18de55163994d4257939b72ad0f1e3"
     },
     "pen_autolaveuse": {
       "id": 1521293119,
-      "duree_ms": 8948,
-      "voix_ms": 8598,
+      "duree_ms": 8617,
+      "voix_ms": 8267,
       "fichier": "voix/pen_autolaveuse.wav",
       "ton": "humour",
       "texte_dit": "L'autolaveuse est débloquée : fin de l'ère manuelle. La direction salue votre productivité, et l'a déjà intégrée à vos objectifs de l'an prochain.",
-      "empreinte_texte": "671a06624db25e6188900289b7bd21718a28577d51fbb5e546bc97a87f22faa6"
+      "empreinte_texte": "8c0accba035fe3eabf3593c35cc1d38de171ace6b229eccd15d7e89111a692e2"
     },
-    "pen_capsule_approche": {
-      "id": 808711871,
-      "duree_ms": 9050,
-      "voix_ms": 8700,
-      "fichier": "voix/pen_capsule_approche.wav",
+    "pen_capsule_posee": {
+      "id": 2951306255,
+      "duree_ms": 7893,
+      "voix_ms": 7543,
+      "fichier": "voix/pen_capsule_posee.wav",
       "ton": "humour",
-      "texte_dit": "Capsule de la station en approche. Merci de libérer l'emplacement : un collaborateur aplati reste un collaborateur, mais il balaie moins bien.",
-      "empreinte_texte": "53c0b4ca918cbcdddf8745844f0efa3cf39540ec21c88b4be8f1b3293ae7d9a6"
+      "texte_dit": "Capsule de la station posée. Un collaborateur aplati reste un collaborateur, mais il balaie moins bien : merci de toujours libérer l'aire.",
+      "empreinte_texte": "0dd88752c32e0f2d18b33e741547716b5fced20bf38ce995ce85b462bdbca9ef"
+    },
+    "pen_depot_avance": {
+      "id": 3885986218,
+      "duree_ms": 5820,
+      "voix_ms": 5470,
+      "fichier": "voix/pen_depot_avance.wav",
+      "ton": "humour",
+      "texte_dit": "Nouveau dépôt avancé ouvert. Il porte le nom de son fondateur, et donc sa responsabilité.",
+      "empreinte_texte": "448e9c2723378d5932a1feae6b1d3d9e20179df3d546c2049318befd3e755c2f"
     },
     "pen_depot_premier": {
       "id": 2007263670,
-      "duree_ms": 9213,
-      "voix_ms": 8863,
+      "duree_ms": 8367,
+      "voix_ms": 8017,
       "fichier": "voix/pen_depot_premier.wav",
       "ton": "humour",
-      "texte_dit": "Poussière réceptionnée. Elle sera tamisée, ensachée, puis vendue comme poussière lunaire authentique. Pour une fois, l'étiquette dit vrai.",
-      "empreinte_texte": "7c5db248b9ed4f59afd3762e8a0a1ad1379a5e6780f6731d20bae81fdc771efc"
+      "texte_dit": "Poussière versée dans la trémie. Elle partira pour la Terre, où elle sera vendue comme poussière lunaire authentique. Pour une fois, l'étiquette dit vrai.",
+      "empreinte_texte": "cdf4ca6d937c2d60b94885e856142318578ac8fb49264035798a6a4e9bfe7b83"
     },
     "pen_fusee_cargo": {
       "id": 4111337156,
-      "duree_ms": 7201,
-      "voix_ms": 6851,
+      "duree_ms": 6714,
+      "voix_ms": 6364,
       "fichier": "voix/pen_fusee_cargo.wav",
       "ton": "humour",
       "texte_dit": "Cargo disponible. Le Groupe vous remercie pour cet investissement, que vous avez financé sans aucune aide du Groupe.",
-      "empreinte_texte": "d7bd957cc08e7760842748ff920f486ab1a34973b139efbe600e4bbb6083fc06"
+      "empreinte_texte": "de5a4a6480636713b6eca2de88a046ffbee13a9d9628e20dd0f3ca291c442fe2"
     },
     "pen_fusee_decolle": {
       "id": 3823180136,
-      "duree_ms": 5400,
-      "voix_ms": 5050,
+      "duree_ms": 5653,
+      "voix_ms": 5303,
       "fichier": "voix/pen_fusee_decolle.wav",
       "ton": "humour",
       "texte_dit": "Décollage confirmé. Votre poussière voyage désormais plus vite que votre carrière.",
-      "empreinte_texte": "fa3f43e5ddbfc9fd2d3d9bc4803ec2d5ba02d6114fd8681f0184d11ff8d8d83c"
+      "empreinte_texte": "f370ed9dc3399e52f7235895bfdbb242fb89b0d3033eae451e993cc49a97c885"
     },
     "pen_fusee_decolle_2": {
       "id": 734374373,
-      "duree_ms": 6867,
-      "voix_ms": 6517,
+      "duree_ms": 6531,
+      "voix_ms": 6181,
       "fichier": "voix/pen_fusee_decolle_2.wav",
       "ton": "humour",
       "texte_dit": "Décollage. Inutile de saluer la fusée : elle ne vous rendra ni votre salut, ni votre poussière.",
-      "empreinte_texte": "e2a1fd9b02354b75df0dfeaf84ddcd918350df71e946feb9b45025f9a7fab1d4"
+      "empreinte_texte": "41112adfe9a8f056e2178fd9d69c81f6df7a9c6b42d5b9c88845dfa88b86fc54"
     },
     "pen_fusee_decolle_nuit": {
       "id": 2603230049,
-      "duree_ms": 6494,
-      "voix_ms": 6144,
+      "duree_ms": 6141,
+      "voix_ms": 5791,
       "fichier": "voix/pen_fusee_decolle_nuit.wav",
       "ton": "sobre",
       "texte_dit": "Décollage de nuit. Regardez bien : la fusée s'allumera d'un coup en sortant de l'ombre de la Lune.",
-      "empreinte_texte": "dd05241da1a644549b1caf953c722bad2b48dc66f9ed6e395c5516d8357528be"
+      "empreinte_texte": "be1886759426cd2e6d947ffbdbd45e818b5b2dcf038bf66f9c6e307ab637db51"
     },
     "pen_fusee_gros_porteur": {
       "id": 1126244621,
-      "duree_ms": 8293,
-      "voix_ms": 7943,
+      "duree_ms": 7251,
+      "voix_ms": 6901,
       "fichier": "voix/pen_fusee_gros_porteur.wav",
       "ton": "humour",
       "texte_dit": "Gros-porteur disponible. C'est le plus gros vaisseau jamais construit pour transporter de la poussière. Le Groupe en est très fier.",
-      "empreinte_texte": "55c37af43cbe7195c729f92f91457e5c66fea9f56d4961fe1592de94dfc422d3"
+      "empreinte_texte": "813a29455cc0f0c10b4a3c31bb246cd3350ad8ba7c68a89619fdf9406f108ecb"
     },
     "pen_fusee_livree": {
       "id": 3425969117,
-      "duree_ms": 6675,
-      "voix_ms": 6325,
+      "duree_ms": 5880,
+      "voix_ms": 5530,
       "fichier": "voix/pen_fusee_livree.wav",
       "ton": "humour",
       "texte_dit": "Livraison reçue sur Terre. Le client a signé le bon de réception. Vos Crédits sont versés.",
-      "empreinte_texte": "8e44644649b47ac900dad3f4167b311b3c55f0c137d2e5517377aa868d6dae27"
+      "empreinte_texte": "945d39e34e64b5c9303a4c5ed44b428d33d53d6ad4f276906101983622b15806"
     },
     "pen_fusee_livree_2": {
       "id": 458385404,
-      "duree_ms": 7041,
-      "voix_ms": 6691,
+      "duree_ms": 6269,
+      "voix_ms": 5919,
       "fichier": "voix/pen_fusee_livree_2.wav",
       "ton": "humour",
       "texte_dit": "La Terre accuse réception. Vos Crédits sont versés, après déduction de rien du tout. Pour l'instant.",
-      "empreinte_texte": "06356ca98e8c5bbd428e6cb8364ce4bddb3f224ea64f458dfe46acaf40851895"
+      "empreinte_texte": "1a3a2573cd7e0f921140a4b0455eb95ef2bb5d5c23cf769c8cac8b175465a518"
     },
     "pen_fusee_livree_3": {
       "id": 475163023,
-      "duree_ms": 6093,
-      "voix_ms": 5743,
+      "duree_ms": 5420,
+      "voix_ms": 5070,
       "fichier": "voix/pen_fusee_livree_3.wav",
       "ton": "humour",
       "texte_dit": "Cargaison livrée. Le siège vous félicite, dans l'ordre de réception des félicitations.",
-      "empreinte_texte": "df73b541d673a9c9429e193a2711380d936da77b29a87a6a4db5922949d536b3"
+      "empreinte_texte": "56dee6890d3dabcfaeb43d22414de21fcfd3730f262327ee06bc4140d82c185f"
     },
     "pen_fusee_navette_cargo": {
       "id": 3250836012,
-      "duree_ms": 6594,
-      "voix_ms": 6244,
+      "duree_ms": 6346,
+      "voix_ms": 5996,
       "fichier": "voix/pen_fusee_navette_cargo.wav",
       "ton": "humour",
       "texte_dit": "Navette-cargo disponible. Elle emporte davantage, ce qui vous laisse davantage de régolithe à ramasser.",
-      "empreinte_texte": "5a6e440f19c6af7eca3885fff6d9463ebc1d628c50ced1948f4fb7d78d3c9f86"
+      "empreinte_texte": "40f0ef7e2cae7e9eeb7dece9d09997ca43c181cd4e1d4b4693591a617e9dda26"
     },
     "pen_fusee_premiere_pleine": {
       "id": 2231594123,
-      "duree_ms": 8292,
-      "voix_ms": 7942,
+      "duree_ms": 7815,
+      "voix_ms": 7465,
       "fichier": "voix/pen_fusee_premiere_pleine.wav",
       "ton": "humour",
       "texte_dit": "Fusée pleine, départ pour la Terre. Vos Crédits seront versés à la livraison, conformément à la politique de confiance du Groupe.",
-      "empreinte_texte": "65702e759c1cbee93f48119b610cae84926a1a5d5a49cd6508d9d15e845d163a"
+      "empreinte_texte": "f2313b970fd4a08a21a43866a60f7ee672c86eacd351f9decb0ae0c505f0b5d7"
     },
     "pen_obj_aspirateur": {
       "id": 2981971509,
-      "duree_ms": 9192,
-      "voix_ms": 8842,
+      "duree_ms": 9175,
+      "voix_ms": 8825,
       "fichier": "voix/pen_obj_aspirateur.wav",
       "ton": "humour",
-      "texte_dit": "Contrat zéro zéro zéro huit : débloquez l'aspirateur dorsal. Un mètre de large, le débit de quatre cents brosses à dents, dans un seul sac à dos.",
-      "empreinte_texte": "5005f234d4a99d6eadb80ceab8fbeb37cb094ba2a0f1210b07c9edba9d62a5d0"
+      "texte_dit": "Contrat zéro zéro zéro huit : débloquez l'aspirateur dorsal. Un mètre de large, le débit de cinquante brosses à dents, dans un seul sac à dos.",
+      "empreinte_texte": "ec7e4623120a47387b4d4a09aea21ce94fba3b327b4c7a4e7227bf5eed7db14d"
     },
     "pen_obj_autolaveuse": {
       "id": 1383463009,
-      "duree_ms": 9907,
-      "voix_ms": 9557,
+      "duree_ms": 8676,
+      "voix_ms": 8326,
       "fichier": "voix/pen_obj_autolaveuse.wav",
       "ton": "humour",
       "texte_dit": "Contrat zéro zéro zéro neuf : débloquez l'autolaveuse à conducteur. Vous serez assis. La direction considère cela comme un avantage en nature.",
-      "empreinte_texte": "813b64dfbbb62c8b6338754191160526b6b58a3aa6b0c5870843707a358700ef"
+      "empreinte_texte": "98cd65f4d6e3c82a03651c56be769d7854545b6608e17fcadb2625068381730b"
     },
     "pen_obj_balai_brosse": {
       "id": 4125120419,
-      "duree_ms": 10827,
-      "voix_ms": 10477,
+      "duree_ms": 10898,
+      "voix_ms": 10548,
       "fichier": "voix/pen_obj_balai_brosse.wav",
       "ton": "humour",
-      "texte_dit": "Contrat zéro zéro zéro cinq : débloquez le balai-brosse industriel dans la Matrice. Soixante centimètres de large. Le manche est garanti jusqu'à la première utilisation.",
-      "empreinte_texte": "c28b5ff74a3c70f1b8aa952c665e80e08e45c30deae12b6351c78c69dcdaf34a"
+      "texte_dit": "Contrat zéro zéro zéro cinq : débloquez le balai-brosse industriel au mur d'équipement. Soixante centimètres de large. Le manche est garanti jusqu'à la première utilisation.",
+      "empreinte_texte": "e12c6183cbdda69ca8bf57ef3bd720791316e3b7033a631c0bb75f69bd9b2417"
     },
     "pen_obj_balayette": {
       "id": 3758725198,
-      "duree_ms": 12021,
-      "voix_ms": 11671,
+      "duree_ms": 10735,
+      "voix_ms": 10385,
       "fichier": "voix/pen_obj_balayette.wav",
       "ton": "humour",
-      "texte_dit": "Contrat zéro zéro zéro trois : achetez une balayette dans la Matrice de Productivité, sur votre visière. Elle nettoie vingt-cinq fois plus vite. La brosse à dents reste la propriété de l'entreprise.",
-      "empreinte_texte": "b4a0d3c0428581863acdb22614aa41f1ae6e9b2f9d5b9e883de693c4cd0ce184"
+      "texte_dit": "Contrat zéro zéro zéro trois : achetez une balayette au mur d'équipement du Q G. Elle nettoie douze fois et demie plus vite que la brosse à dents. La direction arrondit à treize dans ses rapports.",
+      "empreinte_texte": "b94c32e566c2511deaded1f46f3819441ce1242074f75ba1673cb0e7b068a7ab"
     },
     "pen_obj_cent_m2": {
       "id": 2183131317,
-      "duree_ms": 11397,
-      "voix_ms": 11047,
+      "duree_ms": 10435,
+      "voix_ms": 10085,
       "fichier": "voix/pen_obj_cent_m2.wav",
       "ton": "humour",
       "texte_dit": "Contrat zéro zéro zéro quatre : cent mètres carrés pour l'équipe. Le compteur d'équipe est sur votre visière. La direction le regarde aussi, avec bienveillance et un tableur.",
-      "empreinte_texte": "52aeffba10fcd1c0512489026d0c33bbbf34baeeb5bed77786bc2cca0fc2b89f"
+      "empreinte_texte": "639adf0eec48c952bd9e22ba915c95c8303d737f2afd33d8e8776c68dd35eb9b"
     },
     "pen_obj_parking": {
       "id": 4190129957,
-      "duree_ms": 9576,
-      "voix_ms": 9226,
+      "duree_ms": 9771,
+      "voix_ms": 9421,
       "fichier": "voix/pen_obj_parking.wav",
       "ton": "humour",
       "texte_dit": "Contrat zéro zéro zéro sept : mille mètres carrés au total, soit un parking de supermarché. Le service marketing y voit déjà des places à louer.",
-      "empreinte_texte": "d49322459bbed42f1fd35adba35ca3f794d02d80ed0652e385f4f094b31ba013"
+      "empreinte_texte": "7d9b78ce564a1799b2574ba39a943ac01d230e1d31d23ddaa191078a58e917e9"
     },
     "pen_obj_premier_depot": {
       "id": 2925101592,
-      "duree_ms": 10333,
-      "voix_ms": 9983,
+      "duree_ms": 12231,
+      "voix_ms": 11881,
       "fichier": "voix/pen_obj_premier_depot.wav",
       "ton": "humour",
-      "texte_dit": "Contrat zéro zéro zéro deux : apportez votre poussière au dépôt, suivez le marqueur. Le siège la rachète au prix du marché. Le siège fixe aussi le prix du marché.",
-      "empreinte_texte": "f1c77e0c92a05769df06e7f6eefba583c47dc3792243ccfdd21dde991c37d527"
+      "texte_dit": "Contrat zéro zéro zéro deux : videz votre réserve dans la trémie du Q G, suivez le marqueur. Une fusée l'emporte vers la Terre, payée au prix du marché à la livraison. Le siège fixe aussi le prix du marché.",
+      "empreinte_texte": "642ddc0a2bd59651c8f8dcf11e06f605048fd072296db262ff09d4e1f0aab725"
     },
     "pen_obj_premier_m2": {
       "id": 2457020809,
-      "duree_ms": 10708,
-      "voix_ms": 10358,
+      "duree_ms": 11494,
+      "voix_ms": 11144,
       "fichier": "voix/pen_obj_premier_m2.wav",
       "ton": "humour",
-      "texte_dit": "Contrat zéro zéro zéro un du siège : nettoyez un premier mètre carré. Maintenez l'action principale et avancez sur le sol clair. Oui, avec la brosse à dents.",
-      "empreinte_texte": "bbc4f5435a4c92f4999f0a1b579fa4098617160a4bd41a294c2c13fdcea3e50d"
+      "texte_dit": "Contrat zéro zéro zéro un du siège : nettoyez un premier mètre carré. Maintenez l'action principale et avancez : le sillon clair derrière vous, c'est du propre. Oui, avec la brosse à dents.",
+      "empreinte_texte": "94491d18c7c8e6c46dd5e8b0e981f2bff1e88e167fbf6a644211368c67c85181"
     },
     "pen_obj_scan_base": {
       "id": 2556732766,
-      "duree_ms": 13487,
-      "voix_ms": 13137,
+      "duree_ms": 13247,
+      "voix_ms": 12897,
       "fichier": "voix/pen_obj_scan_base.wav",
       "ton": "sobre",
       "texte_dit": "Contrat zéro zéro zéro six : suivez le marqueur jusqu'à la Base Tranquillité, le site d'Apollo onze, et scannez un de ses objets. Là-bas, on ne nettoie rien : on balise, on scanne, on respecte.",
-      "empreinte_texte": "82742e56b4109f2dffeadb1ee994646a81baad4647df27754ba8638f2fbc2279"
+      "empreinte_texte": "6eecb234583769787fe3ba1f4531a3c6d4ada74ad3ecb7ab659e3cfbe733ff42"
     },
     "pen_outil_aspirateur": {
       "id": 2049532981,
-      "duree_ms": 9110,
-      "voix_ms": 8760,
+      "duree_ms": 9380,
+      "voix_ms": 9030,
       "fichier": "voix/pen_outil_aspirateur.wav",
       "ton": "humour",
-      "texte_dit": "Aspirateur dorsal livré, dans votre équipement. Il aspire la poussière, pas les coéquipiers : le formulaire d'incident fait quarante pages.",
-      "empreinte_texte": "c01b6a729232f8ad654ca27adc7090ff3f868b26565826721f0b282097790bb3"
+      "texte_dit": "Aspirateur dorsal commandé, livraison par capsule au Q G. Il aspire la poussière, pas les coéquipiers : le formulaire d'incident fait quarante pages.",
+      "empreinte_texte": "81dbd9b0cdea7216862857b4aa85ff42c15987d5996519810b27d74f6fc5cc10"
     },
     "pen_outil_balai_brosse": {
       "id": 3968116131,
-      "duree_ms": 9873,
-      "voix_ms": 9523,
+      "duree_ms": 10607,
+      "voix_ms": 10257,
       "fichier": "voix/pen_outil_balai_brosse.wav",
       "ton": "humour",
-      "texte_dit": "Balai-brosse industriel livré, dans votre équipement. Six fois la balayette, selon la brochure. La brochure a été rédigée par la direction.",
-      "empreinte_texte": "f7fd906eac00810a76547287a51a2442c31bf230ad091ec4bab262e9ffa2ff39"
+      "texte_dit": "Balai-brosse industriel commandé, livraison par capsule au Q G. Presque deux fois et demie la balayette, selon la brochure. La brochure a été rédigée par la direction.",
+      "empreinte_texte": "ea5d020e60bab9d297c888cbcd5aa8977a01a7e15d3a57dc668a40be945fdaf5"
     },
     "pen_outil_balayette": {
       "id": 964149838,
-      "duree_ms": 6764,
-      "voix_ms": 6414,
+      "duree_ms": 7189,
+      "voix_ms": 6839,
       "fichier": "voix/pen_outil_balayette.wav",
       "ton": "humour",
-      "texte_dit": "Balayette livrée, elle vous attend dans votre équipement. Rendez la brosse à dents dans l'état où vous l'avez trouvée : sale.",
-      "empreinte_texte": "c37b89c637233565bc5bc39ec2fd5f9e102d58f50692d644663d3d0f279e0d9c"
+      "texte_dit": "Balayette commandée : une capsule de la station l'apporte au Q G. Rendez la brosse à dents dans l'état où vous l'avez trouvée : sale.",
+      "empreinte_texte": "efe9ccb7435c1fb1ca3c0e1d0de23949d43d85d929268537eba88335749f438f"
     },
     "pen_palier": {
       "id": 2847145010,
-      "duree_ms": 7605,
-      "voix_ms": 7255,
+      "duree_ms": 7766,
+      "voix_ms": 7416,
       "fichier": "voix/pen_palier.wav",
       "ton": "humour",
       "texte_dit": "Le compteur d'équipe vient de franchir un palier. Le siège a ouvert un dossier croissance exponentielle . Il est encore vide.",
-      "empreinte_texte": "d3d403c1f35cb35c7d671912002c5609ae9799c4accdec9a2e135e0f7b2d5a4e"
+      "empreinte_texte": "357d2d33409eda6f18a0071a814a06ba81c420ecc401d1db6c07daf85e845db4"
     },
     "pen_premier_m2": {
       "id": 1242610071,
-      "duree_ms": 14275,
-      "voix_ms": 13925,
+      "duree_ms": 13647,
+      "voix_ms": 13297,
       "fichier": "voix/pen_premier_m2.wav",
       "ton": "humour",
       "texte_dit": "Un mètre carré. Plus que trente-sept mille huit cent quatre-vingt-dix-neuf milliards, neuf cent quatre-vingt-dix-neuf millions, neuf cent quatre-vingt-dix-neuf mille neuf cent quatre-vingt-dix-neuf. Je suis fière de vous, dans les limites prévues par la grille d'évaluation.",
-      "empreinte_texte": "ba05475e51efab23be5af7cbf712c38c91e5e4729a7325c7112a4b083c865842"
+      "empreinte_texte": "eb727e61e24ec269a8831d0c53d432a548cbc1456d00914cfae27768d74336d4"
+    },
+    "pen_qg_base": {
+      "id": 3351248655,
+      "duree_ms": 7610,
+      "voix_ms": 7260,
+      "fichier": "voix/pen_qg_base.wav",
+      "ton": "humour",
+      "texte_dit": "Félicitations : votre préfabriqué est désormais une Base. La direction y voit un engagement à long terme de votre part.",
+      "empreinte_texte": "a3a7119dcdfd26e53257394d270c1674c4c8d49b569c8f44a01fa6f37c4d34c5"
+    },
+    "pen_qg_emplacement": {
+      "id": 2560621567,
+      "duree_ms": 8007,
+      "voix_ms": 7657,
+      "fichier": "voix/pen_qg_emplacement.wav",
+      "ton": "humour",
+      "texte_dit": "Votre nouveau module attend sur son aire. Le Groupe Albédo ne bâtit pas sur de la poussière : nettoyez d'abord son emplacement au Q G.",
+      "empreinte_texte": "d3107d72eb276b6a3b8714737b066b21d165d3cc03df657ba882fb79d72c4c02"
+    },
+    "pen_qg_emplacement_court": {
+      "id": 1884759715,
+      "duree_ms": 4012,
+      "voix_ms": 3662,
+      "fichier": "voix/pen_qg_emplacement_court.wav",
+      "ton": "sobre",
+      "texte_dit": "Module en attente : nettoyez son emplacement au Q G.",
+      "empreinte_texte": "7fd553789c2bb4545dd5a63635f93200f95d6dd2c95f0f9ee5e7826d8e02d12f"
+    },
+    "pen_qg_prefabrique": {
+      "id": 782330226,
+      "duree_ms": 7701,
+      "voix_ms": 7351,
+      "fichier": "voix/pen_qg_prefabrique.wav",
+      "ton": "humour",
+      "texte_dit": "Le hall est monté. Votre Q G passe du statut de capsule à celui de préfabriqué. C'est une promotion, pour le Q G.",
+      "empreinte_texte": "eedd43784b4bd6ad2e1411149bbb2ff53181270e25a017aca519a591f3f1b819"
     },
     "pen_recrue_arrive": {
       "id": 1998462331,
-      "duree_ms": 6753,
-      "voix_ms": 6403,
+      "duree_ms": 6751,
+      "voix_ms": 6401,
       "fichier": "voix/pen_recrue_arrive.wav",
       "ton": "humour",
       "texte_dit": "Une nouvelle recrue rejoint l'équipe. Les objectifs ont été ajustés à la hausse, par souci d'équité.",
-      "empreinte_texte": "3aded1ea8c24419714fa1c66b756d0b1e68c01034aa4bd9ccecbf3dbc5de0a19"
+      "empreinte_texte": "95f3e3c07b8e61a3ffdf68c38618535831e5650c4fb687a828c9690b806dc8c5"
     },
     "pen_recrue_part": {
       "id": 517153793,
-      "duree_ms": 5218,
-      "voix_ms": 4868,
+      "duree_ms": 4738,
+      "voix_ms": 4388,
       "fichier": "voix/pen_recrue_part.wav",
       "ton": "humour",
       "texte_dit": "Une recrue a quitté le chantier. Ses mètres carrés restent acquis à l'entreprise.",
-      "empreinte_texte": "83123fa3df1ba2c6267602e87e3834d4a1d52c7eb4841263af250a8f077ae09e"
+      "empreinte_texte": "0fb0f1e2e91d450479361206b474d1446da9b04e8a068482b7bde73f2349224f"
     },
     "pen_relance_achat": {
       "id": 3502143845,
-      "duree_ms": 9976,
-      "voix_ms": 9626,
+      "duree_ms": 13183,
+      "voix_ms": 12833,
       "fichier": "voix/pen_relance_achat.wav",
       "ton": "sobre",
-      "texte_dit": "Rappel : ouvrez la Matrice depuis votre visière, elle indique ce qui manque. S'il manque des Crédits, nettoyez, puis videz votre réserve au dépôt.",
-      "empreinte_texte": "765185346b9084fd8e24c1d8fc5127a83f20c25fe2904516cf44f82427a92544"
+      "texte_dit": "Rappel : on achète au mur d'équipement du Q G, et la Matrice, sur votre visière, indique ce qui manque. S'il manque des Crédits, nettoyez, videz votre réserve dans la trémie, puis attendez la livraison sur Terre.",
+      "empreinte_texte": "7a16d4d0baf97b3ebaf93a34f425b8d44942c9aa9eee309beba7c7200957cfbf"
     },
     "pen_relance_depot": {
       "id": 3895684562,
-      "duree_ms": 8335,
-      "voix_ms": 7985,
+      "duree_ms": 8338,
+      "voix_ms": 7988,
       "fichier": "voix/pen_relance_depot.wav",
       "ton": "sobre",
-      "texte_dit": "Rappel : le dépôt est indiqué par le marqueur de votre visière. Approchez-vous et interagissez pour vider votre réserve.",
-      "empreinte_texte": "4005014efdb9afb83ad63da447dfd5fcda090d905144e05dd28272a945135177"
+      "texte_dit": "Rappel : la trémie du Q G est indiquée par le marqueur de votre visière. Approchez-vous et interagissez pour y vider votre réserve.",
+      "empreinte_texte": "44fb22aa3bba6b8b274de23789f0b5bc273fff02ac0b5c71997f9ff96bb6e278"
     },
     "pen_relance_premier_m2": {
       "id": 2788680474,
-      "duree_ms": 8453,
-      "voix_ms": 8103,
+      "duree_ms": 7329,
+      "voix_ms": 6979,
       "fichier": "voix/pen_relance_premier_m2.wav",
       "ton": "sobre",
-      "texte_dit": "Rappel : maintenez l'action principale et avancez sur le sol clair. Le sillon plus sombre derrière vous, c'est du propre.",
-      "empreinte_texte": "b41e8e2c99d44f259a0b65e6c32bba15601c6f13712bba686f60deafc89bd5ee"
+      "texte_dit": "Rappel : maintenez l'action principale et avancez. Le sillon plus clair derrière vous, c'est du propre.",
+      "empreinte_texte": "7682786ac536f322e3a8fe4ce076b1f0aa869b72935ba399844ac0955b4010c9"
     },
     "pen_relance_scan": {
       "id": 2456002401,
-      "duree_ms": 6894,
-      "voix_ms": 6544,
+      "duree_ms": 6685,
+      "voix_ms": 6335,
       "fichier": "voix/pen_relance_scan.wav",
       "ton": "sobre",
       "texte_dit": "Rappel : suivez le marqueur jusqu'à la Base Tranquillité, approchez-vous d'un objet balisé et scannez-le.",
-      "empreinte_texte": "fec319c43ed2a7d8aaba11b32e579ecf92f296021623c71073cec775cf66bebd"
+      "empreinte_texte": "7759648495fb957de4d56c348bb1fb5b5b25abbf02860f7c47f6ac46879580b2"
     },
     "pen_relance_surface": {
       "id": 2999467571,
-      "duree_ms": 8158,
-      "voix_ms": 7808,
+      "duree_ms": 7739,
+      "voix_ms": 7389,
       "fichier": "voix/pen_relance_surface.wav",
       "ton": "sobre",
       "texte_dit": "Rappel : chaque mètre carré compte pour toute l'équipe. Le compteur d'équipe, sur votre visière, montre ce qui reste.",
-      "empreinte_texte": "2b370f3c6036a401c9620f59d9103beeedeace87605f9599d201fa2abfb329f1"
+      "empreinte_texte": "613f4c6daacb2cd89fb7f8469359415bb995101187d326d56582b319916132e5"
     },
     "pen_reserve_pleine": {
       "id": 4078121795,
-      "duree_ms": 5391,
-      "voix_ms": 5041,
+      "duree_ms": 5974,
+      "voix_ms": 5624,
       "fichier": "voix/pen_reserve_pleine.wav",
       "ton": "sobre",
-      "texte_dit": "Votre réserve est pleine : l'outil ne ramasse plus rien. Videz-la au dépôt.",
-      "empreinte_texte": "289e249940464fdae7f3d37f8dcd78d839de969ced7d7ff0ceb6f05ecde7decc"
+      "texte_dit": "Votre réserve est pleine : l'outil ne ramasse plus rien. Videz-la dans la trémie la plus proche.",
+      "empreinte_texte": "8f5d64ccad3ecc59a8b7f34563396e8598c66207b26220f652136883f1ba4836"
     },
     "pen_reserve_pleine_court": {
       "id": 3463299495,
-      "duree_ms": 3745,
-      "voix_ms": 3395,
+      "duree_ms": 3062,
+      "voix_ms": 2712,
       "fichier": "voix/pen_reserve_pleine_court.wav",
       "ton": "sobre",
-      "texte_dit": "Réserve pleine. Direction le dépôt.",
-      "empreinte_texte": "9db04ffee309eb73613aba87e0fd6a4970194171325104dabbab49b80af93bb0"
+      "texte_dit": "Réserve pleine. Direction la trémie.",
+      "empreinte_texte": "b31c70d64fcb0e0897cd65acca9d54498231fdfb5bea78e68661489279c524bf"
     },
     "pen_scan_premier": {
       "id": 2343033287,
-      "duree_ms": 5114,
-      "voix_ms": 4764,
+      "duree_ms": 5350,
+      "voix_ms": 5000,
       "fichier": "voix/pen_scan_premier.wav",
       "ton": "sobre",
       "texte_dit": "Objet scanné et versé au codex. Premier Dossier Patrimoine de l'équipe.",
-      "empreinte_texte": "2827a20488942dc753668f94f4eee306f5d1c690e9dd6f29ed94557e29599994"
+      "empreinte_texte": "c2c259d2e063b9e2b9e09bb1f7d2a42c7074d78023a681ffec542d74276ced0d"
     },
     "pen_silo_engorge": {
       "id": 113400994,
-      "duree_ms": 8858,
-      "voix_ms": 8508,
+      "duree_ms": 10059,
+      "voix_ms": 9709,
       "fichier": "voix/pen_silo_engorge.wav",
       "ton": "sobre",
-      "texte_dit": "Le silo est plein et la fusée n'est pas encore revenue. Patientez, ou achetez une fusée plus grande : la direction appelle ça investir .",
-      "empreinte_texte": "dc9445a5e7147b23bd2c9705e112d1a106217542ea6d2c0a16550aa25a39f9fd"
+      "texte_dit": "Le silo déborde : la fusée ne suffit plus à tout emporter. Patientez, ou achetez une fusée plus grande au mur d'équipement : la direction appelle ça investir .",
+      "empreinte_texte": "2456b1b412f2791f921cb9bf7a0bd33787ed289cd02e38f376592991b445937b"
     },
     "pen_site_base": {
       "id": 2602716598,
-      "duree_ms": 12268,
-      "voix_ms": 11918,
+      "duree_ms": 12889,
+      "voix_ms": 12539,
       "fichier": "voix/pen_site_base.wav",
       "ton": "sobre",
       "texte_dit": "Vous entrez à la Base Tranquillité. Ici, le vingt juillet mille neuf cent soixante-neuf, Neil Armstrong et Buzz Aldrin ont posé le module lunaire Eagle. Les outils se coupent dans le balisage.",
-      "empreinte_texte": "69053efc6fda6dbd39bfd69df89df7ab365c1b8a4005f375b117d6f1638c495e"
+      "empreinte_texte": "3f07c3e2435355ffe1120716e532b518d33ef986254d22ebddc5dba8951951be"
     },
     "pen_vente": {
       "id": 14555961,
-      "duree_ms": 6773,
-      "voix_ms": 6423,
+      "duree_ms": 6210,
+      "voix_ms": 5860,
       "fichier": "voix/pen_vente.wav",
       "ton": "humour",
       "texte_dit": "Vente enregistrée. Les crédits Albédo sont versés au compte de l'équipe, déduction faite des frais de versement.",
-      "empreinte_texte": "81de85438d9327bf98b0a0494ffb9f6702a3a47b9f584fa5183ef17df85b08ce"
+      "empreinte_texte": "8f1092784c7dd98aa4a4f1c5bdf4d90435f3c5d3ce7ac3133b5c41fb64a35360"
     },
     "pen_vente_2": {
       "id": 2633232096,
-      "duree_ms": 6309,
-      "voix_ms": 5959,
+      "duree_ms": 6739,
+      "voix_ms": 6389,
       "fichier": "voix/pen_vente_2.wav",
       "ton": "humour",
       "texte_dit": "Nouvelle vente. Le cours de la poussière lunaire reste stable : le Groupe Albédo en est l'unique acheteur.",
-      "empreinte_texte": "e2913b8bb63c81114a7b92627255fe3a445b9883ceefe66a1f6bc1153f163557"
+      "empreinte_texte": "2bd4dd8ee5db970bf086569dae4c22616c25a7e67f313c07bfc2a74ee134022c"
     },
     "pen_vente_3": {
       "id": 2650009715,
-      "duree_ms": 7372,
-      "voix_ms": 7022,
+      "duree_ms": 6761,
+      "voix_ms": 6411,
       "fichier": "voix/pen_vente_3.wav",
       "ton": "humour",
       "texte_dit": "Vente conclue. Le service comptable vous remercie, et vous rappelle que la gratitude n'est pas convertible en Crédits.",
-      "empreinte_texte": "1b961630fd8487df46abdbc3844dcb895df8ee747ef4977401e70c4f2dbe746b"
+      "empreinte_texte": "d7c3cc458c99522d6fd2b968b61ec1061ae93cc81c8ddc95eb132868717ea740"
     },
     "pen_zone_interdite": {
       "id": 3381489734,
-      "duree_ms": 6433,
-      "voix_ms": 6083,
+      "duree_ms": 6039,
+      "voix_ms": 5689,
       "fichier": "voix/pen_zone_interdite.wav",
       "ton": "sobre",
       "texte_dit": "Zone patrimoniale balisée : votre outil s'est coupé. On nettoie autour, jamais dedans.",
-      "empreinte_texte": "cf3a4519744c6cc7b3fb563ff31c77dadd822aff6a7f6ff0bdfd7aacf9d9f241"
+      "empreinte_texte": "196574e5c58d39678d4bcc1637a2a3dd6d85d634c572fed6398b4b21088beeda"
     }
   }
 }

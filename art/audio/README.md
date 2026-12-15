@@ -5,22 +5,28 @@ Tous les fichiers de ce dossier sont **générés par script** (`python -I tools
 | Dossier | Contenu | Licence |
 |---|---|---|
 | `sfx/` | 29 sons : pas, atterrissages, outils, caisse du dépôt, respiration, ventilation, bips du casque, bips Quindar | `projet` : création originale, synthèse par `tools/audio/make_sfx.py`, sans échantillon externe |
-| `voix/` | une voix par ligne de P.É.N.É.L.O.P.E. | `voix_pico` : générée avec SVOX Pico, voir ci-dessous |
+| `voix/` | une voix par ligne de P.É.N.É.L.O.P.E. | `voix_piper` : générée avec Piper, voix fr-siwis-medium, voir ci-dessous |
 | `voix/prononciation.json` | réécritures avant synthèse | projet |
 | `voix/lignes_gdd.json` | exemples de lignes du GDD §1.4, repli tant que E0-6 n'a rien livré | projet |
 
-## Moteur de la voix : SVOX Pico (vérifié le 5 décembre 2026)
+## Moteur de la voix : Piper, voix fr-siwis-medium (choisi le 15 décembre 2026)
 
-- **Ce que c'est** : le moteur de synthèse vocale d'Android (SVOX AG, publié par l'Android Open Source Project en 2009), voix française fr-FR. Source : <https://android.googlesource.com/platform/external/svox/>. Installé ici par le paquet Ubuntu 24.04 `libttspico-utils` 1.0+git20130326-14.1build1 (archive Ubuntu, 4,6 Mo téléchargés).
-- **Licence** : Apache License 2.0 (<https://www.apache.org/licenses/LICENSE-2.0>), qui autorise l'usage commercial. Fichier de copyright Debian/Ubuntu (`/usr/share/doc/libttspico0t64/copyright`) : `Files: *` sous Apache-2.0 (SVOX AG 2008-2009, The Android Open Source Project 2009).
-- **Nuance** : pour les données de langue (`pico/lang/*`), le même fichier note qu'elles « se disent Apache-2.0 mais le code source n'est pas inclus », et les déclare redistribuables ; c'est pour cela que Debian classe le paquet dans non-free. Cela touche la liberté de modifier les voix, pas le droit d'utiliser le moteur commercialement.
-- **Ce qui part dans le jeu** : seulement les fichiers `.wav` produits. La licence Apache couvre le logiciel, pas ce qu'il produit ; le moteur n'est ni livré avec le jeu ni lié à lui.
-- **Mention conseillée au générique** (Proposition, pas une obligation de la licence) : « Voix de P.É.N.É.L.O.P.E. : synthèse SVOX Pico, Apache License 2.0 ».
+Choisi par Adrien après écoute d'un comparatif (Pico actuel, Pico + radio légère, Piper + radio légère, Piper sans effet) : la voix Pico passée dans l'ancien filtre radio se comprenait mal.
+
+- **Moteur** : Piper (<https://github.com/rhasspy/piper>), paquet PyPI `piper-tts` 1.9.1. Licence **GPL-3.0** : c'est un outil de fabrication, lancé hors du jeu ; il n'est ni livré avec le jeu ni lié à lui. Seuls les `.wav` produits partent dans le jeu.
+- **Voix** : `fr_FR-siwis-medium`, téléchargée depuis la publication GitHub `rhasspy/piper` v0.0.2 (`voice-fr-siwis-medium.tar.gz`), contrôlée par SHA-256 dans `tools/audio/make_voice.py`. Hugging Face n'est pas joignable depuis le cloud du projet, d'où cette source.
+- **Licence de la voix** : modèle entraîné sur le corpus **SIWIS** (Yamagishi et al.), **CC BY 4.0**, qui autorise l'usage commercial **à condition de créditer**.
+- **Crédit à mettre au générique (obligatoire)** : « Voix de P.É.N.É.L.O.P.E. : synthèse Piper, voix fr_FR-siwis-medium entraînée sur le corpus SIWIS (CC BY 4.0) ».
+- **Limite connue** : ce modèle ancien n'a pas le tilde des nasales dans sa table de phonèmes (avertissement « Missing phoneme from id map: ̃ ») ; les sons « an », « on », « in » sont un peu aplatis. Si un mot gêne à l'écoute, le corriger dans `voix/prononciation.json`.
+
+## Ancien moteur : SVOX Pico (5 au 15 décembre 2026)
+
+Le script garde Pico en repli (`ENGINE_KIND = "pico"` dans `make_voice.py`, paquet Ubuntu `libttspico-utils`, Apache-2.0 pour le code ; données de langue sans sources, rangées en non-free par Debian). Abandonné pour l'intelligibilité.
 
 ## Moteurs écartés
 
 - **Coqui XTTS** : licence CPML, usage non commercial seulement.
-- **Kokoro-82M** : poids Apache 2.0, voix française `ff_siwis` (base SIWIS, CC BY 4.0, d'après la fiche du modèle). Compatible avec l'usage commercial, plus naturelle, mais Hugging Face n'est pas joignable depuis le cloud du projet ; à réessayer depuis le PC si la voix Pico déplaît.
+- **Kokoro-82M** : poids Apache 2.0, voix française `ff_siwis` (base SIWIS, CC BY 4.0, d'après la fiche du modèle). Compatible avec l'usage commercial et proche de Piper (même base SIWIS), mais Hugging Face n'est pas joignable depuis le cloud du projet.
 - **eSpeak NG** : GPL-3.0 (sans effet sur les fichiers produits), mais voix trop robotique.
 
 ## Bips Quindar

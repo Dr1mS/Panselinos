@@ -81,6 +81,13 @@ def build(data):
             flags.append("une fois")
         if line.get("rearmement_s"):
             flags.append(f"au plus 1 fois / {line['rearmement_s']} s")
+        for champ, mot in (("si", "si"), ("sauf", "sauf")):
+            valeur = line.get(champ)
+            if valeur:
+                flags.append(mot + " " + ", ".join(valeur if isinstance(valeur, list) else [valeur]))
+        if "apres" in line:
+            a = line["apres"]
+            flags.append(f"après {a.get('nombre', 1)} × {a['evenement']}")
         if flags:
             quand += " (" + ", ".join(flags) + ")"
         statut = "GDD" if line["statut"] == "gdd" else "Proposition"

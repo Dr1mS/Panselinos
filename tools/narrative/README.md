@@ -1,6 +1,6 @@
 # Lot E0-6 : P.É.N.É.L.O.P.E. et objectifs
 
-*Vertical slice de l'ère 0, lot E0-6 (5 décembre 2026). Branche `lot/e0-6-penelope`, partie des contrats v1 du lot E0-0.*
+*Vertical slice de l'ère 0, lot E0-6 (5 décembre 2026). Branche `lot/e0-6-penelope`, partie des contrats v1 du lot E0-0. Repris le 15 décembre 2026 par le lot E0-23 (textes et voix du hub) : voir la section « Hub (lot E0-23) ».*
 
 **Objectif jouable** : le joueur sait toujours quoi faire maintenant, et l'IA d'entreprise commente ses progrès avec le ton du GDD (§1.4). Leçon de MoonScape : les joueurs ne savaient pas quoi faire, donc le guidage est clair et sobre (une chaîne d'objectifs courte, une seule ligne à la fois, des relances seulement quand l'équipe ne progresse plus).
 
@@ -9,7 +9,7 @@ Ce qui vient du GDD v0.10 : le ton et les trois exemples de lignes repris tels q
 ## Ce que fait le lot
 
 - **Chaîne d'objectifs** (Proposition : les contrats du siège servent de tutoriel, sans tutoriel séparé) : 9 contrats, du premier m² au déblocage de l'autolaveuse (fin de la slice). Chacun a une condition de fin vérifiable et un marqueur (un point du monde ou l'écran de la Matrice). L'hôte fait autorité sur la chaîne (GDD §4.1) ; les conditions ne lisent que des faits que l'hôte connaît (événements de portée Host, surface de l'équipe). Un contrat déjà rempli quand il commence (balayette achetée en avance, par exemple) se termine tout de suite, sans annonce.
-- **Lignes de P.É.N.É.L.O.P.E.** : 45 lignes en français (3 du GDD, 42 propositions). Sous-titre (E0-7), voix synthétique générée par E0-9 depuis les mêmes lignes, bips radio.
+- **Lignes de P.É.N.É.L.O.P.E.** : 65 lignes en français (3 du GDD, 62 propositions), dont 20 pour le hub (lot E0-23). Sous-titre (E0-7), voix synthétique générée par E0-9 depuis les mêmes lignes, bips radio.
 - **Sélecteur** (sur chaque machine, pour son joueur) :
   - une seule ligne à la fois, **au moins 20 s entre deux débuts de ligne**, 1 s de silence après chaque ligne ;
   - file par priorité (objectif, aide, commentaire, ambiance), puis ordre d'arrivée ; une ligne périmée est abandonnée (45 s pour une aide ou un commentaire) ; une annonce d'objectif reste valable tant que son objectif est courant ;
@@ -66,6 +66,21 @@ puis relire le diff de `session_2h_4j.attendu` : c'est la suite des lignes qu'un
 - `lignes` : `cle` (`pen_...`, LineId = KeyToId(cle)), `statut`, `ton` (`sobre` ou `humour`), `priorite`, `une_fois`, `rearmement_s`, `duree_file_s`, `groupe`, `texte` (sous-titre), `texte_dit` (forme dite, si elle diffère), `quand` : liste de déclencheurs `{"evenement": nom, "ref", "valeur", "valeur_min", "qui": "equipe" | "moi" | "autres"}`, `{"relance": [objectifs]}`, `{"approche_site": clé, "rayon_m": N}` ou `{"silence": true}`.
 - Les noms d'événements sont ceux de `kGameEventInfos` (contrat 6). `ref` est une clé lisible : outil (`balayette`), machine (`autolaveuse`), produit (`poussiere_brute`), ou une clé de site, d'objet, de nœud de Matrice ou d'objectif (KeyToId). Un champ inconnu fait échouer le chargement (sauf ceux qui commencent par `_`).
 - La voix (E0-9) lit `cle`, `texte`, `texte_dit` et `ton` de chaque ligne ; les objectifs n'ont pas de champ `texte` et ne sont pas dits.
+
+## Hub (lot E0-23)
+
+Le hub de l'ère 0 (vente par fusée payée à la livraison sur Terre, trémie et silo, achats au mur d'équipement, capsules de la station, QG qui grandit) change ce que P.É.N.É.L.O.P.E. doit dire. Source : plan du hub (validé par Adrien le 15 décembre 2026), GDD v0.11 §3.9, lots E0-16 à E0-21. Tout est **Proposition**, à relire dans `relecture_lignes.md`.
+
+- **Objectifs 2 et 3 réécrits** : « Videz votre réserve dans la trémie du QG », « Achetez la balayette au mur d'équipement ». Les conditions ne changent pas (`depot_vide` est toujours émis par la trémie, `outil_debloque` à l'achat).
+- **Lignes réécrites** : trémie au lieu du dépôt (contrat 2, réserve pleine, relances), mur d'équipement au lieu de la visière (contrats 3 et 5, relance d'achat), livraison par capsule (outils commandés), sillon **clair** derrière l'outil (sol nettoyé blanc-gris, décidé le 15 décembre), rapports de débit recalés sur `Data/Balance/ere0.json` (balayette 12,5 fois la brosse, balai-brosse presque 2,5 fois la balayette, aspirateur 50 brosses).
+- **14 répliques d'E0-21** fusionnées (`hub_ere0.json` supprimé) : fusée pleine, décollage (jour et nuit), livraison sur Terre, silo engorgé, fusées débloquées, capsule posée, auréole et grondement. La réplique de la capsule « en approche » est devenue « posée » : à l'achat, la ligne de l'outil passe d'abord et l'écart de 20 s la faisait toujours arriver après l'atterrissage.
+- **6 répliques du QG** (proposées par E0-18) : emplacement à nettoyer (et sa forme courte), préfabriqué, Base, dépôt avancé, agence complète.
+- **Ventes** : avec le hub, `vente` et `fusee_livree` arrivent ensemble à la livraison. Les six variantes forment un seul groupe `livraison`, déclenché par `fusee_livree` : une livraison n'est commentée qu'une fois. En mode sans silo (vente au dépôt), les ventes ne sont plus commentées (`pen_depot_premier` reste).
+- **Conditions d'état** (nouveaux champs d'une ligne, vérifiés à la mise en file, et au moment de parler pour l'ambiance) :
+  - `"si"` / `"sauf"` : une clé de drapeau ou une liste de clés (a-z, 0-9, _) qui doivent être levées / baissées. Les drapeaux sont posés par la colle avec `NarrativeDirector::SetFlag` (un drapeau jamais posé est baissé). Seul drapeau utilisé : `nuit_pas_de_tir` (voir `INTEGRATION.md`).
+  - `"apres": { "evenement": nom, "nombre": N }` : la ligne attend que N événements de ce type aient été reçus (comptés avant l'événement en cours).
+- **Journal de 2 h** : `make_journal.py` simule désormais le hub (vidages dans la trémie, silo, fusées de 250 g à 40 kg, vente à la livraison 90 s après le décollage, capsules, modules du QG, dépôt avancé). Ses heures restent celles d'une partie de 2 h ; l'ère 0 dure environ 1 h depuis la PR 22 (à rejouer avec un journal d'une heure quand le simulateur en fournira un).
+- **Voix** : les lignes nouvelles ou changées sont revoisées par `python3 -I tools/audio/regenerer.py` (SVOX Pico, lot E0-9) ; « QG » est dit « Q G » (`art/audio/voix/prononciation.json`).
 
 ## Ce que le lot attend des autres
 

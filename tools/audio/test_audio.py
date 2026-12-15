@@ -104,7 +104,8 @@ class Signals(unittest.TestCase):
         spec = np.abs(np.fft.rfft(y1)) ** 2
         f = np.fft.rfftfreq(y1.size, 1.0 / sr)
         self.assertLess(spec[f < 150].sum() / spec.sum(), 0.01)
-        self.assertLess(spec[f > 5000].sum() / spec.sum(), 0.02)
+        # Filtre v2 (lot E0-23) : bande 200-4 500 Hz, ordre 3 ; presque rien au-delà de 7 kHz.
+        self.assertLess(spec[f > 7000].sum() / spec.sum(), 0.02)
 
 
 class Text(unittest.TestCase):

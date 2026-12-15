@@ -48,9 +48,9 @@
       "dossiers": ["tools/progsim/", "PanselinosPOC/Data/Balance/", "docs/equilibrage/"]
     },
     "E0-6": {
-      "nom": "P.É.N.É.L.O.P.E. et objectifs",
-      "modules": ["Narrative"],
-      "dossiers": ["PanselinosPOC/Data/Narrative/", "tools/narrative/"]
+      "nom": "P.É.N.É.L.O.P.E. et objectifs (Narrative/ repris par E0-23)",
+      "modules": [],
+      "dossiers": []
     },
     "E0-7": {
       "nom": "Visière et Matrice à l'écran (UI/ et tools/ui/ repris par E0-20)",
@@ -131,6 +131,12 @@
       "branches": ["claude/project-thread-wrgcda"],
       "modules": ["HubArt"],
       "dossiers": ["PanselinosPOC/Data/HubArt/", "art/hub/", "tools/hubart/"]
+    },
+    "E0-23": {
+      "nom": "Textes et voix du hub (reprend Narrative/ d'E0-6, Proposition)",
+      "branches": ["claude/project-thread-9aitjz", "lot/e0-23-*"],
+      "modules": ["Narrative"],
+      "dossiers": ["PanselinosPOC/Data/Narrative/", "tools/narrative/"]
     }
   }
 }
