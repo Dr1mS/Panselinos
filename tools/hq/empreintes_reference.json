@@ -1,0 +1,5 @@
+{
+  "_note": "Lot E0-18 (QG évolutif) : partie type de l'ère 0 (test_hq.cpp, Scenario), mesurée le 2026-12-15 sous g++ 13 et clang 18, en C++17, C++20 et clang -ffast-math : mêmes valeurs partout.",
+  "qg_evolutif/etat": "d5a3c6b300039807",
+  "qg_evolutif/evenements": "6e15e176fb7f5b38"
+}
