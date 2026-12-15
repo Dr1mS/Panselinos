@@ -19,7 +19,7 @@ Dépendances du module déjà présentes : Slate, SlateCore, CesiumRuntime (géo
 ## Étapes sur le PC
 
 1. Compiler. `check_msvc.ps1` d'abord : il doit afficher
-   `EMPREINTE carte=97a5984462b1eea3`, `EMPREINTE fin_ere0=dd14d89a420ad5a7` et `OK`,
+   `EMPREINTE carte=8cea951d8cbee9f1`, `EMPREINTE fin_ere0=f21747e992230683` et `OK`,
    en `/fp:precise` comme en `/fp:fast`.
 2. Lancer la carte de la slice, appuyer sur **M** (ou **,**) : la carte de poche
    s'ouvre à 3 km, on peut continuer à marcher ; molette pour zoomer. Les deux
@@ -50,19 +50,14 @@ Dépendances du module déjà présentes : Slate, SlateCore, CesiumRuntime (géo
 
 ## Coop (E0-10)
 
-La carte d'un joueur se nourrit de l'hôte : sans transport, chaque joueur relit son
-propre masque autour de lui (repli : il ne voit que ce qu'il a eu sous les pieds).
-Demande : un type de message de plus (proposé : `MsgType 80`, « couverture de la
-carte »), fiable, de l'hôte vers tous les joueurs :
-
-```cpp
-// Hôte : deltas toutes les 1,5 s (quelques centaines d'octets en jeu).
-Map->CoverageSender = [Host](const TArray<uint8>& Payload) { Host->BroadcastReliable(80, Payload); };
-// Joueur qui arrive : état complet (18 Kio en fin d'ère 0), dans la foulée des tuiles du masque.
-TArray<uint8> Full; Map->ExportCoverage(Full); Host->SendReliable(NewPlayer, 80, Full);
-// Joueur : tout paquet 80.
-Map->ReceiveCoverage(Payload);
-```
+Branché (voir `tools/coop/CARTE.md`) : message `MapCoverage = 80` de la coop, de
+l'hôte vers tous les joueurs. `APanCleaningNet` relie `UPanMapSubsystem` à la
+session : état complet à l'arrivée (`HostCores::ExportMapCoverage`, juste après
+`Ready`, 13 Kio en fin d'ère 0), pixels changés toutes les 1,5 s
+(`CoverageSender` → `HostSession::BroadcastMapCoverage`, 6 Kio au plus par envoi),
+réception par `IClientListener::OnMapCoverage` → `ReceiveCoverage`. Tout se fusionne
+au maximum : un joueur relit aussi son propre masque autour de lui, pour voir son
+travail sans attendre l'hôte.
 
 Le format est versionné et vérifié (`MapCoverage::Import` refuse un paquet tronqué
 ou incohérent sans rien modifier).

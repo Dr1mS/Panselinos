@@ -93,6 +93,10 @@ namespace Pan::Coop
 		/** Facultatif (sol proche, PR 17) : instantané des empreintes d'une tuile, envoyé juste après
 		 *  chaque TileData de cette tuile (FootprintStore::ExportTile ; faux = rien à envoyer). */
 		std::function<bool(MaskTileId, std::vector<uint8_t>&)> ExportFootprintTile;
+		/** Facultatif (carte, lot E0-19) : état complet de la couverture de la carte
+		 *  (MapCoverage::ExportAll), envoyé à chaque joueur qui arrive, juste après Ready.
+		 *  Faux ou vide : rien n'est envoyé. Les deltas passent par BroadcastMapCoverage. */
+		std::function<bool(std::vector<uint8_t>&)> ExportMapCoverage;
 	};
 
 	struct HostStats
@@ -111,6 +115,8 @@ namespace Pan::Coop
 		uint64_t Spoofed = 0;            // commande au nom d'un autre joueur (ignorée)
 		uint64_t BadMessages = 0;        // message illisible ou hors séquence d'arrivée
 		uint64_t EconomyResyncs = 0;
+		uint64_t MapMessagesSent = 0;    // couverture de la carte (tous joueurs : état complet et deltas)
+		uint64_t MapBytesSent = 0;
 	};
 
 	/** Joueur connu de la partie (sauvegardé). */
@@ -186,6 +192,11 @@ namespace Pan::Coop
 		 *  règle d'intérêt que ReplStroke : sans les passages de la tuile, elle ne s'effacerait plus chez
 		 *  eux), sur le canal ordonné des passages (même ordre d'application que chez l'hôte). */
 		void BroadcastFootprint(MaskTileId Tile, const std::vector<uint8_t>& Payload);
+		/** Couverture de la carte (lot E0-19) : delta de MapCoverage::TakeDelta, envoyé à tous les
+		 *  joueurs arrivés, sur le canal ordonné (sans intérêt : chacun voit toute la carte). Un
+		 *  joueur qui arrive reçoit l'état complet (HostCores::ExportMapCoverage) : un delta déjà
+		 *  compris dedans ne change rien (fusion au maximum). Vide : rien n'est envoyé. */
+		void BroadcastMapCoverage(const std::vector<uint8_t>& Payload);
 		const HostStats& Stats() const;
 
 		// Sauvegarde ----------------------------------------------------------
