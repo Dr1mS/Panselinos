@@ -183,7 +183,12 @@ namespace Pan::ProgSim
 			Stat Fin = StatOf(*Ref, [](const RunResult& X) { return X.FinalMs; });
 			int64_t Gdd = 10 * 1000000;
 			O << "## Débit de l'équipe en fin d'ère 0 et cible de 10 m²/s du GDD\n\n";
-			O << "Le GDD (§3.4.2) vise ~10 m²/s pour l'équipe en ère 0 ; 4 aspirateurs sans amélioration font 3,2 m²/s. Réponse par défaut validée : la Matrice comble l'écart.\n\n";
+			{
+				const C::ToolSpec& Vac = Bal.Tool(C::ToolId::BackpackVacuum).Base;
+				O << "Le GDD (§3.4.2) vise ~10 m²/s pour l'équipe en ère 0 ; 4 aspirateurs sans amélioration font "
+				  << Fmt("%.1f", 4.0 * double(Vac.ThroughputMm2PerS()) / 1e6)
+				  << " m²/s à leur vitesse de tête (au GDD §3.4.1 : 3,2 m²/s ; depuis le 15 décembre 2026, la tête nettoie en pleine largeur jusqu'à la marche).\n\n";
+			}
 			O << "- Débit nominal (largeur × vitesse des outils tenus, Matrice comprise) au moment de l'achat de l'autolaveuse : **" << M2PerS(Nom.Median) << "** (médiane), soit "
 			  << Fmt("%.0f", 100.0 * double(Nom.Median) / double(Gdd)) << " % de la cible.\n";
 			O << "- Débit réellement tenu sur les 10 dernières minutes (efficacité des joueurs, marche au dépôt) : **" << M2PerS(Eff.Median) << "**.\n";
@@ -215,16 +220,17 @@ namespace Pan::ProgSim
 		O << "\nPoussière : " << Bal.DustDensityGPerM2 << " g/m² ; prix de la poussière brute : " << Bal.RawDustPriceCreditsPerKg << " CA/kg, soit "
 		  << Fmt("%.1f", double(Bal.DustDensityGPerM2 * Bal.RawDustPriceCreditsPerKg) / 1000.0) << " CA par m² nettoyé.\n\n";
 
-		O << "## Bots\n\n| Profil | Accueil | Efficacité | Marche | Flânerie | Scan d'Apollo 11 | Achats |\n|---|---|---|---|---|---|---|\n";
+		O << "## Bots\n\n| Profil | Accueil | Efficacité | Marche | Allure en nettoyant | Flânerie | Scan d'Apollo 11 | Achats |\n|---|---|---|---|---|---|---|---|\n";
 		for (const BotProfile& P : Cfg.Profiles)
 		{
 			const char* Pol = P.Policy == PurchasePolicy::Cheapest ? "le moins cher d'abord" : P.Policy == PurchasePolicy::BestRatio ? "meilleur gain par Crédit, épargne" : P.Policy == PurchasePolicy::RequiredOnly ? "prérequis de l'autolaveuse seulement" : "aucun";
 			std::string Pause = P.PauseEveryMs > 0 ? FormatMinutes(P.PauseMs) + " toutes les " + FormatMinutes(P.PauseEveryMs) : "non";
 			if (P.bIdle)
-				O << "| " << P.Label << " | ne joue pas | | | | | |\n";
+				O << "| " << P.Label << " | ne joue pas | | | | | | |\n";
 			else
 				O << "| " << P.Label << " | " << FormatMinutes(P.OnboardingMs) << " | " << Fmt("%.0f", double(P.Efficiency) / 10.0) << " % | " << Fmt("%.1f", double(P.WalkSpeedMmPerS) / 1000.0)
-				  << " m/s | " << Pause << " | " << (P.ScanAtMs >= 0 ? "après " + FormatMinutes(P.ScanAtMs) : "non") << " | " << Pol << " |\n";
+				  << " m/s | " << (P.CleanSpeedMaxMmPerS > 0 ? Fmt("%.1f", double(P.CleanSpeedMaxMmPerS) / 1000.0) + " m/s au plus" : std::string("vitesse de tête"))
+				  << " | " << Pause << " | " << (P.ScanAtMs >= 0 ? "après " + FormatMinutes(P.ScanAtMs) : "non") << " | " << Pol << " |\n";
 		}
 		O << "\nMonde : premier coin nettoyé à " << Cfg.World.FrontStartMm / 1000 << " m du dépôt, " << Cfg.World.DepotInteractionMs / 1000 << " s au dépôt, Apollo 11 à "
 		  << Cfg.World.ScanDistanceMm / 1000 << " m du dépôt, certification toutes les " << Cfg.World.CertificationPeriodMs / 1000 << " s ; aléa par graine : efficacité ± "

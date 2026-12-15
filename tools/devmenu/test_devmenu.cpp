@@ -1,6 +1,7 @@
 // Pansélinos - tests du lot E0-13 (menu de test, Proposition) : cœur sans réseau.
 // Paquets, bornes, achats et fonds par l'économie (E0-4), réserves (E0-3),
 // sol à neuf (E0-1), Soleil, points de téléportation, modèle du menu.
+#include <cstdlib>
 #include "DevMenu/PanDevMenuCore.h"
 #include "DevMenu/PanDevMenuModel.h"
 
@@ -13,6 +14,7 @@
 #include "coop_scenario.h"
 
 #include <cmath>
+#include <cstdlib>
 #include <cstdio>
 #include <fstream>
 #include <set>
@@ -138,12 +140,16 @@ namespace
 			Cat.SetUnlocked(P.Carrier, true);
 			ApplyOverrides(Cat, { ToolOverride{ P.Carrier, P.WidthMm, P.HeadSpeedMmPerS } });
 			const ToolSpec S = Cat.Effective(P.Carrier);
-			Check(S.WidthMm == P.WidthMm && S.HeadSpeedMmPerS == P.HeadSpeedMmPerS, "aperçu : largeur et vitesse exactes");
+			// À un millième de la base près : le multiplicateur est en millièmes, et la
+			// tête de base (3,5 m/s depuis le 15 décembre 2026) ne divise pas tous les aperçus.
+			const ToolSpec& B0 = D.Tools.Base(P.Carrier);
+			Check(std::abs(int64_t(S.WidthMm) - int64_t(P.WidthMm)) <= (int64_t(B0.WidthMm) + 999) / 1000
+				&& std::abs(int64_t(S.HeadSpeedMmPerS) - int64_t(P.HeadSpeedMmPerS)) <= (int64_t(B0.HeadSpeedMmPerS) + 999) / 1000, "aperçu : largeur et vitesse au millième près");
 			Check(S.ReserveCapacityG == D.Tools.Base(P.Carrier).ReserveCapacityG, "aperçu : réserve inchangée");
 		}
 		const ToolSpec Base = D.Tools.Base(ToolId::BackpackVacuum);
 		const ToolModifiers M = ModifiersFor(Base, 1500, 2000, 2000);
-		Check(M.Width == 1500 && M.HeadSpeed == 2500 && M.ReserveCapacity == 2000, "multiplicateurs de l'autolaveuse");
+		Check(M.Width == Permil((1500 * 1000 + Base.WidthMm / 2) / Base.WidthMm) && M.HeadSpeed == Permil((2000 * 1000 + Base.HeadSpeedMmPerS / 2) / Base.HeadSpeedMmPerS) && M.ReserveCapacity == 2000, "multiplicateurs de l'autolaveuse");
 		// Débit du GDD §3.4.1 : 3 m²/s.
 		Check(int64_t(kToolPresets[0].WidthMm) * kToolPresets[0].HeadSpeedMmPerS == 3000000, "autolaveuse : 3 m²/s");
 		Check(int64_t(kToolPresets[1].WidthMm) * kToolPresets[1].HeadSpeedMmPerS == 12000000, "rover-balayeur : 12 m²/s");

@@ -5,9 +5,11 @@
 // temps fixe et en entiers seulement (même résultat sur chaque compilateur).
 //
 // Modèle (Proposition, rien de tout cela n'est dans le GDD) :
-// - un bot nettoie à la largeur × vitesse de son outil (Data/Balance/ere0.json,
-//   multiplicateurs de la Matrice), multipliées par son efficacité (recouvrement
-//   des passages, demi-tours, cailloux) ;
+// - un bot nettoie à la largeur de son outil × la plus petite de deux vitesses :
+//   celle de la tête (Data/Balance/ere0.json, multiplicateurs de la Matrice ;
+//   la tête nettoie en pleine largeur jusqu'à cette vitesse, décision du
+//   15 décembre 2026) et l'allure du bot en nettoyant (profils.json) ; le tout
+//   multiplié par son efficacité (recouvrement des passages, demi-tours, cailloux) ;
 // - la poussière remplit sa réserve ; réserve pleine, l'outil cesse de ramasser
 //   et le bot marche au dépôt, vend (Crédits = grammes × prix), achète dans la
 //   Matrice selon sa politique, prend le meilleur outil débloqué et retourne au
@@ -41,6 +43,7 @@ namespace Pan::ProgSim
 		int64_t OnboardingMs = 0;        // accueil, prise en main, marche jusqu'au premier coin à nettoyer
 		C::Permil Efficiency = 1000;     // part du débit nominal tenue en nettoyant
 		int64_t WalkSpeedMmPerS = 3000;  // marche entre front et dépôt
+		int64_t CleanSpeedMaxMmPerS = 0; // allure la plus rapide en nettoyant (0 : celle de la tête de l'outil)
 		int64_t PauseEveryMs = 0;        // flânerie : une pause toutes les N ms de jeu...
 		int64_t PauseMs = 0;             // ... de cette durée (0 : jamais)
 		int64_t ScanAtMs = -1;           // part scanner Apollo 11 après cet instant (-1 : jamais)

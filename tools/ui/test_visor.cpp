@@ -271,13 +271,13 @@ static std::string SpacesOnly(const std::string& In)
 		const Vz::VisorFrame* F = &V.Frame();
 		CHECK(F->Wallet.bVisible);
 		CHECK_TEXT(F->Wallet.Credits, "0 CA");
-		CHECK_TEXT(F->Wallet.NextPurchase, "Prochain achat : Balayette · il manque 15 CA");
-		CHECK_TEXT(F->Objective.Marker, "Il manque 15 CA pour Balayette : nettoyez, puis videz la réserve au dépôt");
+		CHECK_TEXT(F->Wallet.NextPurchase, "Prochain achat : Balayette · il manque 150 CA");
+		CHECK_TEXT(F->Objective.Marker, "Il manque 150 CA pour Balayette : nettoyez, puis videz la réserve au dépôt");
 		CHECK(!F->Objective.bProgressBar);
 
-		// Vente de 200 g de poussière : la balayette devient payable.
+		// Vente de 2 kg de poussière : la balayette devient payable.
 		uint32_t Seq = 1;
-		CHECK(Sell(E, Seq, 200).IsAccepted());
+		CHECK(Sell(E, Seq, 2000).IsAccepted());
 		FillFromEconomy(E, In);
 		In.NowMs = 2000;
 		V.Update(In);
@@ -296,13 +296,13 @@ static std::string SpacesOnly(const std::string& In)
 		CHECK(F->Matrix.Highlighted >= 0 && F->Matrix.Highlighted == F->Matrix.Selected);
 		CHECK(F->Matrix.bCanBuySelected);
 		CHECK_TEXT(F->KeyHint, "Tab : fermer");
-		CHECK_TEXT(F->Matrix.Balance, "Solde de l'équipe : 20 CA");
+		CHECK_TEXT(F->Matrix.Balance, "Solde de l'équipe : 200 CA");
 		CHECK(F->Matrix.Tools.size() == 4 && F->Matrix.Tools[0].bUnlocked && !F->Matrix.Tools[1].bUnlocked);
 		const uint64_t SigBefore = F->Matrix.Signature;
 		const Vz::MatrixRow& Sel = F->Matrix.Rows[size_t(F->Matrix.Selected)];
 		CHECK_TEXT(Sel.Name, "Balayette");
-		CHECK_TEXT(Sel.Effect, "Débit : 0,050 m²/s");
-		CHECK_TEXT(Sel.Cost, "15 CA");
+		CHECK_TEXT(Sel.Effect, "Débit : 0,88 m²/s");
+		CHECK_TEXT(Sel.Cost, "150 CA");
 
 		Ct::TxRequest Req;
 		CHECK(V.ConfirmPurchase(Seq, Req));
@@ -336,9 +336,8 @@ static std::string SpacesOnly(const std::string& In)
 				CHECK_TEXT(R.Status, "Acquis");
 			}
 			if (R.Node == NodeId("aspirateur_dorsal")) CHECK_TEXT(R.Status, "Nécessite : Balai-brosse industriel");
-			if (R.Node == NodeId("balayette_poils_1")) CHECK_TEXT(R.Effect, "Débit : 0,050 m²/s → 0,075 m²/s");
-			if (R.Node == NodeId("balayette_bac")) CHECK_TEXT(R.Effect, "Réserve : 500 g → 1,0 kg");
-			if (R.Node == NodeId("autolaveuse")) CHECK_TEXT(R.Cost, N("60 000 CA + 1 000 PC"));
+			if (R.Node == NodeId("balayette_bac")) CHECK_TEXT(R.Effect, "Réserve : 6,0 kg → 12,0 kg");
+			if (R.Node == NodeId("autolaveuse")) CHECK_TEXT(R.Cost, N("160 000 CA + 1 000 PC"));
 		}
 		CHECK(bFoundPurchased);
 		CHECK(F->Matrix.Highlighted >= 0);
@@ -347,14 +346,14 @@ static std::string SpacesOnly(const std::string& In)
 		CHECK(V.CanEquip(Ct::ToolId::HandBroom) && !V.CanEquip(Ct::ToolId::PushBroom));
 
 		// Une autre ligne : sélection, puis achat refusé faute de fonds (bouton inactif).
-		CHECK(V.SelectNode(NodeId("balayette_poils_1")));
+		CHECK(V.SelectNode(NodeId("balayette_bac")));
 		CHECK(!V.SelectNode(12345));
 		In.NowMs = 2400;
 		V.Update(In);
 		F = &V.Frame();
-		CHECK(F->Matrix.Rows[size_t(F->Matrix.Selected)].Node == NodeId("balayette_poils_1"));
+		CHECK(F->Matrix.Rows[size_t(F->Matrix.Selected)].Node == NodeId("balayette_bac"));
 		CHECK(!F->Matrix.bCanBuySelected);
-		CHECK_TEXT(F->Matrix.SelectedStatus, "Il manque 145 CA");
+		CHECK_TEXT(F->Matrix.SelectedStatus, "Il manque 350 CA");
 		CHECK(!V.ConfirmPurchase(Seq, Again));
 
 		// Ordre d'affichage : par outil, le déblocage d'abord, l'autolaveuse à la fin.

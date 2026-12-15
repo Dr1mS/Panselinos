@@ -45,6 +45,28 @@ namespace Pan::CleaningTools
 		FollowAim = 1,
 	};
 
+	/** FollowAim : ce que fait la tête quand le geste (marche, caméra) va plus
+	 *  vite que l'outil (ToolSpec::HeadSpeedMmPerS × PassesPerRow, le plafond que
+	 *  l'hôte applique aussi, ToolHost::LimitsFor). */
+	enum class FollowFast : uint8_t
+	{
+		/** Décision d'Adrien du 15 décembre 2026 (« le grand balai ne nettoie pas
+		 *  toujours à sa taille, surtout quand on se déplace » ; option « pleine
+		 *  largeur à toute vitesse ») : le trait garde toujours la largeur de
+		 *  l'outil. Plus vite que l'outil, la tête traîne derrière le curseur à
+		 *  la vitesse de l'outil ; au-delà de LeashMm, elle est tirée sans frotter.
+		 *  Débit = largeur × min(vitesse du geste, vitesse de l'outil). La vitesse
+		 *  de l'outil (head_speed_mm_s de Data/Balance/) devient donc la vitesse
+		 *  de geste à pleine largeur ; le fil « Raccourcir l'ère 0 » la relève au
+		 *  niveau de la marche (3,5 m/s). */
+		FullWidth = 0,
+		/** Comportement du 6 décembre : la tête colle au curseur et le trait
+		 *  s'amincit pour tenir largeur × vitesse de l'outil, MinWidthMm au plus
+		 *  fin. En marchant à 3,5 m/s, le balai-brosse de 60 cm à 0,5 m/s ne
+		 *  laissait que 8,5 cm. */
+		Thin = 1,
+	};
+
 	/** Réglages de la tête d'un outil. Ce sont des réglages de ressenti, pas
 	 *  d'équilibrage : ils ne changent pas le débit (largeur × vitesse). */
 	struct ToolHeadParams
@@ -80,6 +102,12 @@ namespace Pan::CleaningTools
 		/** FollowAim : le passage en cours est envoyé dès que le geste tourne de
 		 *  plus que cet angle (degrés), pour que le trait suive la courbe. */
 		uint32_t BendDeg = 12;
+		/** FollowAim : conduite au-delà de la vitesse de l'outil (voir FollowFast). */
+		FollowFast Fast = FollowFast::FullWidth;
+		/** FollowFast::FullWidth : la tête ne traîne jamais plus loin que cela
+		 *  derrière le curseur ; au-delà, elle est tirée sans frotter (sprint, coup
+		 *  de caméra ample). Proposition. */
+		LengthMm LeashMm = 1000;
 	};
 
 	/** Réglages par défaut de chaque outil de l'ère 0 (Proposition). */
@@ -124,7 +152,8 @@ namespace Pan::CleaningTools
 
 		bool HasRow() const { return bHasRow; }
 		/** Position de la tête (pour l'animation de la colle). FollowAim : sous le
-		 *  curseur, même levée (survol avant le clic). */
+		 *  curseur, même levée (survol avant le clic) ; posée, elle peut traîner
+		 *  derrière lui (FollowFast::FullWidth). */
 		Vec3d HeadPosition() const;
 		/** FollowAim : la tête est posée au sol (action tenue, curseur à portée). */
 		bool IsHeadDown() const { return bHeadDown; }
@@ -179,5 +208,15 @@ namespace Pan::CleaningTools
 		LengthMm FollowWidthMm = 0;     // largeur de l'outil
 		LengthMm FollowMinWidthMm = 2;
 		int64_t FollowSpeedUmPerMs = 0; // plafond de vitesse à pleine largeur
+		// Jonction avec le passage précédent (FullWidth). Deux rectangles
+		// enchaînés qui tournent d'un angle θ laissent un coin sale côté
+		// extérieur : au total, un disque de la largeur de l'outil par tour
+		// complet, soit ~5 % d'un cercle de 1,5 m au balai-brosse (bord en dents
+		// de scie). Le passage suivant repart donc en arrière de
+		// (largeur / 2) × |sin θ|, ce qui couvre ce coin.
+		bool bFollowFull = false;       // FollowFast::FullWidth à la dernière trame
+		Vec3d FollowAimPrev;            // curseur à la trame précédente (détection des sauts)
+		bool bJoin = false;             // le passage précédent vient de partir, tête posée
+		Vec3d JoinDir;                  // sens (unitaire) du passage précédent
 	};
 }

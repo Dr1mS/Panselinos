@@ -4,7 +4,34 @@
 
 **Branche.** `lot/e0-5-equilibrage`, partie de `claude/project-thread-krksq5` (contrats E0-0 v1, PR #1), vers `main` par PR. Le fil POC intègre.
 
-**Résultat** (détail et preuves dans le rapport généré [ere0.md](ere0.md)) : à 4 joueurs appliqués, premier m² vers 4 min 40 s, parking de 10³ m² vers 54 min, autolaveuse achetée vers 2 h 02, jamais plus de 21 min sans déblocage. Les 12 critères du lot sont tenus sur 20 parties par scénario.
+**Résultat** (détail et preuves dans le rapport généré [ere0.md](ere0.md)) : à 4 joueurs appliqués, premier m² vers 1 min 47 s, parking de 10³ m² vers 12 min, autolaveuse achetée vers **1 h 00** (59 min à 1 h 02), jamais plus de 24 min sans déblocage. Les 12 critères du lot sont tenus sur 20 parties par scénario. Avant la révision du 15 décembre 2026 : 4 min 40 s, 54 min et 2 h 02.
+
+## Révision du 15 décembre 2026 : ère 0 raccourcie vers 1 h
+
+Adrien trouvait l'ère 0 trop longue (2 h 02 à 4 joueurs). Il a décidé deux changements le 15 décembre 2026 :
+
+1. **La brosse à dents enlève toute la couche en un passage** (`layer_quarters_per_pass` : 4). Retour sur la décision du 6 décembre (4 passages d'un quart).
+2. **Les outils nettoient toute leur largeur à toute vitesse, même en marchant à 3,5 m/s** (option B du fil « Corriger la largeur du grand balai », PR #21). Le trait ne s'amincit plus : la tête traîne derrière le curseur à `head_speed_mm_s`, toujours en pleine largeur. Le débit en jeu est donc largeur × min(vitesse du geste, `head_speed_mm_s`).
+
+**Durée cible décidée par Adrien le 15 décembre 2026 : ~1 h pour une équipe normale de 4 (profil « appliqué »)**, même si les joueurs les plus rapides finissent plus tôt.
+
+Ce que la révision change (tout est **Proposition**, sauf les deux décisions ci-dessus) :
+
+- **Vitesse de tête : 3 500 mm/s pour les 4 outils** (la marche, `MoonCharacter::WalkSpeed`). C'est le plafond de la pleine largeur : en marchant, on nettoie sans trou ; en courant (9 m/s), on laisse des trous. Les largeurs restent celles du GDD §3.4.1. Débits nominaux à la marche : 0,07, 0,875, 2,1 et 3,5 m²/s (le GDD disait 0,002, 0,05, 0,3 et 0,8).
+- **Le simulateur fait marcher les bots en nettoyant** : débit = largeur × min(vitesse de tête, allure du bot) × efficacité. Allures (`nettoyage_max_mm_s` dans `profils.json`) : 3,5 m/s pour l'appliqué, 3 m/s pour le flâneur, 9 m/s pour l'optimiseur (il courrait si l'outil le permettait ; à 3,5 m/s de tête, il nettoie comme les autres).
+- **Les trois améliorations de vitesse sont retirées** (`balayette_poils_1`, `balayette_poils_2`, `aspirateur_turbine`) : au-delà de la marche, elles ne servaient qu'à courir en nettoyant, ce qui faisait exploser le débit et privait l'autolaveuse de son intérêt. Leurs textes restent dans la visière (E0-7), inutilisés.
+- **Les suceurs de l'aspirateur passent de ×1,5 à ×1,25** (2 paliers : 1,56 m de large au lieu de 2,25 m), pour finir l'ère 0 vers 22 m²/s nominaux et ~12 m²/s tenus (GDD §3.4.2 : ~10 m²/s).
+- **Réserves ×7,5 à ×13** (300 g, 6 kg, 20 kg, 40 kg) : à ce débit, l'ancienne réserve de la brosse (40 g) se remplissait en 8 s. Une réserve se remplit toujours en 1 à 3 min ; la marche au dépôt reste sous 20 % du temps (15 % mesuré). La densité reste 100 g/m² pour ne pas toucher aux cœurs E0-1, E0-3 et E0-4.
+- **Coûts revus** pour que les achats s'étalent sur l'heure : balayette 150 CA, bac 400, balai-brosse 9 000, sac 3 500, tête large 5 000, aspirateur 35 000, cyclone 8 000, filtres Apollo 6 000 + 1 DP, suceurs 12 000 puis 18 000 (palier ×1,5), autolaveuse 160 000 CA + 1 000 PC. Les Points de Certification (le stade, 10⁴ m²) ne bornent plus personne : l'équipe a nettoyé ~27 000 m² en achetant l'autolaveuse.
+- **Seuils des critères revus** (`PsSim.cpp`, `RunStudy`) : premier m² entre 1 et 5 min, parking entre 8 et 20 min, autolaveuse des appliqués entre 55 et 65 min, autres équipes de 4 entre 40 et 180 min.
+
+**Écarts avec le GDD à trancher par Adrien** :
+
+- **Gate VS (§8.2) : « premier véhicule en 1 à 3 h ».** Avec 1 h pour une équipe appliquée, les optimiseurs achètent l'autolaveuse vers 46 min. Adrien a choisi le 15 décembre de viser 1 h pour l'équipe normale : le seuil des autres équipes est abaissé à 40 min, et le §8.2 du GDD est à mettre à jour.
+- **Jalons du §3.5** : le premier m² tombe vers 1 min 45 au lieu de 5 min (la brosse à 3,5 m/s nettoie 35 fois plus vite qu'au GDD), le parking vers 12 min au lieu de 1 h, le stade vers 38 min au lieu de 3 h. Le tableau du §3.5 est à recalculer avec le simulateur quand l'ère 1 sera chiffrée.
+- **Tableau du §3.4.1** : la colonne « vitesse » devient la vitesse de tête jusqu'à laquelle l'outil nettoie en pleine largeur ; elle vaut au moins la marche pour les outils à main.
+
+**Impact sur l'ère 1** (découpage du 6 décembre, Proposition non validée) : voir la section du même nom plus bas.
 
 ## Fichiers
 
@@ -37,15 +64,15 @@ python3 -I tools/progsim/regenerer_rapport.py
 
 Autres usages : `build/progsim/progsim --partie appliques_4 3` (déroulé d'une partie, graine 3), `--equilibrage <autre.json>` pour essayer d'autres chiffres sans toucher au fichier du jeu, `build/progsim/progsim_e04 --economie e04` pour jouer avec le cœur de E0-4.
 
-**Reproductible.** Le simulateur ne calcule qu'en entiers, à pas fixe de 100 ms, avec un générateur à graine (SplitMix64). L'étude complète (9 scénarios × 20 graines) donne la même empreinte en g++ 13 et clang 18, Release et Debug, C++17 et C++20 (`-DPAN_CXX_STANDARD=20`, la norme d'Unreal 5) : `0503717a6bf45cc0` pour les données livrées. Vérifié le 5 décembre 2026 avec le cœur de E0-4 (branche `lot/e0-4-economie`) copié dans le dépôt : même empreinte qu'avec le bouchon, et le chargeur de E0-4 (`economie_catalogue`) accepte `ere0.json`. Une partie de 2 h à 4 joueurs prend environ 15 ms ; l'étude entière, environ 2 s.
+**Reproductible.** Le simulateur ne calcule qu'en entiers, à pas fixe de 100 ms, avec un générateur à graine (SplitMix64). L'étude complète (9 scénarios × 20 graines) donne la même empreinte en g++ 13 et clang 18, Release et Debug, C++17 et C++20 (`-DPAN_CXX_STANDARD=20`, la norme d'Unreal 5) : `ead5ccc980d0c2c4` pour les données livrées le 15 décembre 2026 (g++ 13 et clang 18 vérifiés ; avant : `0503717a6bf45cc0`). Vérifié le 5 décembre 2026 avec le cœur de E0-4 (branche `lot/e0-4-economie`) copié dans le dépôt : même empreinte qu'avec le bouchon, et le chargeur de E0-4 (`economie_catalogue`) accepte `ere0.json`. Une partie d'une heure à 4 joueurs prend environ 4 ms ; l'étude entière, environ 2 s.
 
 ## Le modèle (Proposition)
 
 Rien de ce modèle n'est dans le GDD ; il est volontairement simple, et la télémétrie de playtest (E0-11) dira où il se trompe.
 
-- Un bot nettoie à largeur × vitesse de tête de son outil (multiplicateurs de la Matrice compris), multipliées par son **efficacité** : recouvrement des passages, demi-tours, cailloux.
+- Un bot nettoie à la largeur de son outil × la plus petite de deux vitesses : la vitesse de tête (multiplicateurs de la Matrice compris) et son allure en nettoyant (`nettoyage_max_mm_s`), le tout multiplié par son **efficacité** : recouvrement des passages, demi-tours, cailloux.
 - La poussière remplit sa réserve. Réserve pleine, l'outil cesse de ramasser (comme le veut E0-3) et le bot marche au dépôt, vend tout, achète selon sa politique, prend le meilleur outil débloqué et retourne au front.
-- Le front est le bord d'un disque nettoyé centré sur le dépôt : la marche s'allonge à mesure que l'équipe nettoie (25 m au départ, ~90 m à 13 000 m²).
+- Le front est le bord d'un disque nettoyé centré sur le dépôt : la marche s'allonge à mesure que l'équipe nettoie (25 m au départ, ~120 m à 27 000 m²).
 - L'hôte certifie la surface toutes les 10 s (Points de Certification). Un joueur va scanner Apollo 11, à 300 m du dépôt, et rapporte le premier Dossier Patrimoine.
 - Achats immédiats, sans capsule ; seule la poussière brute se vend (réponses par défaut validées).
 
@@ -53,26 +80,32 @@ Profils de bots (`profils.json`) : **appliqué** (suit les objectifs, 70 % d'eff
 
 ## Choix d'équilibrage (réversibles, faits seul, l'utilisateur étant absent)
 
-Les largeurs et vitesses de base sont celles du GDD (§3.4.1). Tout le reste est une **Proposition** du lot.
+Les largeurs de base sont celles du GDD (§3.4.1) ; les vitesses de tête valent la marche depuis le 15 décembre 2026 (voir plus haut). Tout le reste est une **Proposition** du lot.
 
-1. **Poussière 100 g/m², vendue 100 CA/kg, soit 10 CA par m² nettoyé.** Un chiffre rond que le joueur peut convertir de tête (« 1 m² = 10 Crédits »). La densité est basse pour que la réserve d'un aspirateur reste portable (8 kg pour 80 m²).
-2. **Réserves : 40 g, 500 g, 3 kg, 8 kg** (0,4, 5, 30 et 80 m² nettoyés). Choisies pour qu'une réserve se remplisse en 2 à 5 min avec chaque outil : un aller-retour au dépôt rythme la boucle courte (GDD §3.2) sans dépasser 20 % du temps passé à marcher (seuil du document de gameplay ; mesuré : 14 à 18 %). La brosse se remplit vers 5 min : le premier dépôt suit de peu le premier m².
-3. **La Matrice compte 14 nœuds** : 3 outils, 9 améliorations facultatives, 1 nœud de patrimoine, l'autolaveuse. Les améliorations multiplient par ×1,5 (largeur, vitesse) ou ×2 (réserve) ; deux améliorations de même nature forment des paliers dont le coût croît de ×1,5 (GDD §3.5, règle 4). Lecture retenue de cette règle : « gains ×2 à ×10 par technologie » vaut pour les changements d'outil (×6, ×2,7, puis ×3,75 pour l'autolaveuse ; le ×25 de la brosse à la balayette vient du tableau du GDD) ; les paliers d'une même technologie gagnent moins.
-4. **L'autolaveuse coûte 60 000 CA et 1 000 Points de Certification**, soit 10⁴ m² nettoyés : la surface du stade. Les Crédits fixent l'heure d'achat (~2 h) ; les Points garantissent qu'une équipe ne passe pas à l'ère 1 sans avoir nettoyé un stade, quelle que soit sa façon de jouer (ce sont eux qui bornent l'équipe économe).
+1. **Poussière 100 g/m², vendue 100 CA/kg, soit 10 CA par m² nettoyé.** Un chiffre rond que le joueur peut convertir de tête (« 1 m² = 10 Crédits »).
+2. **Réserves : 300 g, 6 kg, 20 kg, 40 kg** (3, 60, 200 et 400 m² nettoyés ; révision du 15 décembre, avant : 40 g, 500 g, 3 kg, 8 kg). Choisies pour qu'une réserve se remplisse en 1 à 3 min à la marche : un aller-retour au dépôt rythme la boucle courte (GDD §3.2) sans dépasser 20 % du temps passé à marcher (seuil du document de gameplay ; mesuré : 12 à 18 %, 23 % pour l'équipe économe qui n'achète aucune réserve). Les masses sont lourdes sur Terre (40 kg) mais pèsent six fois moins sur la Lune.
+3. **La Matrice compte 11 nœuds** : 3 outils, 6 améliorations facultatives, 1 nœud de patrimoine, l'autolaveuse. Les améliorations multiplient la largeur (×1,5 pour le balai, ×1,25 deux fois pour l'aspirateur) ou la réserve (×2, ×1,5 pour les filtres Apollo) ; les deux suceurs forment des paliers dont le coût croît de ×1,5 (GDD §3.5, règle 4). Lecture retenue de cette règle : « gains ×2 à ×10 par technologie » vaut pour les changements d'outil (×12,5 de la brosse à la balayette, ×2,4, puis ×1,67 pour l'aspirateur, qui gagne surtout par sa réserve ; tous à la marche) ; les paliers d'une même technologie gagnent moins. L'aspirateur sous ×2 est un effet direct de la pleine largeur à la marche : seules les largeurs du GDD séparent encore les outils.
+4. **L'autolaveuse coûte 160 000 CA et 1 000 Points de Certification**, soit 10⁴ m² nettoyés : la surface du stade. Les Crédits fixent l'heure d'achat (~1 h). Les Points garantissent qu'une équipe ne passe pas à l'ère 1 sans avoir nettoyé un stade ; depuis la révision du 15 décembre, toutes les équipes simulées l'ont déjà fait quand elles ont les Crédits.
 5. **Le patrimoine n'est jamais obligatoire.** Le nœud `filtres_apollo` (réserve de l'aspirateur ×1,5, payé avec le Dossier d'Apollo 11) récompense le scan sans bloquer une équipe qui l'ignore. La clé de l'objet scanné par le bouchon (`apollo11_etage_descente`) est provisoire : la vraie vient de `Data/Heritage/` (E0-8).
-6. **« Déblocage significatif »** (règle 1) : chaque achat de la Matrice compte, car aucun ne vaut moins de ×1,5 sur un outil. Le plus long creux est la fin de la phase balayette (~20 min) et la dernière marche vers l'autolaveuse (~19 min) ; E0-6 peut les meubler par des objectifs du siège.
+6. **« Déblocage significatif »** (règle 1) : chaque achat de la Matrice compte (au moins ×1,25 sur un outil). Le plus long creux est la dernière marche vers l'autolaveuse (~20 min, de 39 min à 59 min) ; E0-6 peut la meubler par des objectifs du siège.
 
-## Question 10 m²/s du GDD contre 3,2 m²/s
+## Question 10 m²/s du GDD
 
-Réponse par défaut appliquée : la Matrice comble l'écart. Les améliorations de l'aspirateur (suceur ×1,5 deux fois, turbine ×1,5) portent 4 aspirateurs à **10,8 m²/s nominaux** au moment de l'achat de l'autolaveuse. Le débit réellement tenu sur les 10 dernières minutes est d'environ **5 m²/s** : efficacité des joueurs et marche au dépôt. Si le GDD entend 10 m²/s tenus et non nominaux, il faudrait encore ×2 sur l'aspirateur.
+Depuis le 15 décembre 2026, 4 aspirateurs sans amélioration font déjà 14 m²/s nominaux à la marche (3,2 m²/s au GDD). Avec les deux suceurs (×1,25), l'équipe finit l'ère 0 à **21,9 m²/s nominaux** et environ **12 m²/s tenus** sur les 10 dernières minutes (efficacité des joueurs, marche au dépôt) : la cible de ~10 m²/s du GDD §3.4.2 est atteinte en débit tenu.
 
-Constat du simulateur : l'optimiseur n'achète pas la turbine (16 000 CA pour ×1,5) ; elle ne se rembourse pas avant l'autolaveuse. Les équipes appliquées l'achètent quand même, et elle reste utile en ère 1 si l'aspirateur y garde un rôle.
+## Écart avec les jalons du §3.5 (à trancher par Adrien)
 
-## Écart avec le jalon du stade (à trancher par Adrien)
+Le GDD (§3.5) place le premier m² à 5 min, le parking (10³ m²) à 1 h au passage de l'ère 0 à l'ère 1, et le stade (10⁴ m²) à 3 h en ère 1. Depuis le 15 décembre 2026, à 4 joueurs appliqués : **premier m² vers 1 min 45, parking vers 12 min, stade vers 38 min, autolaveuse vers 1 h avec ~27 000 m² nettoyés.** Le tableau était déjà incohérent avec ses propres débits (4 autolaveuses à 3 m²/s nettoient 10⁴ m² en moins d'un quart d'heure).
 
-Le GDD (§3.5) place le parking (10³ m²) à 1 h au passage de l'ère 0 à l'ère 1, et le stade (10⁴ m²) à 3 h en ère 1. Avec une ère 0 de 2 h qui finit à ~10 m²/s, l'équipe a nettoyé ~13 000 m² en achetant l'autolaveuse : **le stade tombe vers 1 h 50, en ère 0, une heure plus tôt que le tableau.** Le tableau du GDD est d'ailleurs incohérent avec ses propres débits : 4 autolaveuses à 3 m²/s nettoient 10⁴ m² en moins d'un quart d'heure, donc le stade ne peut pas arriver une heure après le début de l'ère 1.
+Ce lot ne change rien au GDD. Il propose de recalculer les jalons du tableau §3.5 avec le simulateur quand l'ère 1 sera chiffrée.
 
-Ce lot ne change rien au GDD. Il propose de recalculer les jalons du tableau §3.5 au-delà du parking avec le simulateur, quand l'ère 1 sera chiffrée. Le critère de la slice (autolaveuse entre 1 et 3 h, cible 2 h) est tenu.
+## Impact sur l'ère 1 (Proposition)
+
+Le découpage de l'ère 1 (6 décembre, non validé) part d'une autolaveuse achetée vers 2 h et d'un rythme calé sur cette heure (recharge 2:20, solaire 2:45, rover de transport 3:15, routes 3:30, jetpack 3:45, rover-balayeur 4:15, 2e dépôt 5:00, navette 5:15, nuit annoncée 5:30, moissonneuse 5:45).
+
+1. **Horaires** : l'ère 1 commence une heure plus tôt. Si sa durée ne change pas, tout le rythme recule d'une heure (moissonneuse vers 4 h 45). Le simulateur de l'ère 1 (E1-7) doit partir d'une autolaveuse achetée vers 1 h avec ~27 000 m² nettoyés.
+2. **Règle 4 (gains ×2 à ×10 par technologie) : l'autolaveuse du GDD ne la tient plus.** À 1,5 m × 2 m/s, elle fait 3 m²/s, alors qu'un joueur appliqué fait déjà 5,5 m²/s nominaux avec son aspirateur amélioré (1,56 m × 3,5 m/s). Elle serait un recul (×0,55). Le découpage signalait déjà le problème (3 contre ~2,7 m²/s) ; la marche pleine largeur l'aggrave. Proposition : appliquer la même logique aux machines (pleine largeur à leur vitesse de conduite) et relever les vitesses de tête du §3.4.1, par exemple **autolaveuse 1,5 m × 7,5 m/s = 11,25 m²/s** (×2 par joueur), **rover-balayeur 3 m × 8 m/s = 24 m²/s** (×2,1). Quatre rovers-balayeurs feraient ~96 m²/s, soit les ~10² m²/s visés par le GDD §3.4.2 pour l'ère 1. À chiffrer par E1-7.
+3. **Stade** : le constat du découpage (stade atteint en ère 0) se renforce ; la cible proposée de 2 à 5 × 10⁵ m² en fin d'ère 1 tient toujours.
 
 ## Ce que le lot attend des autres
 
@@ -86,6 +119,8 @@ Ce lot ne change rien au GDD. Il propose de recalculer les jalons du tableau §3
 Aucun changement de contrat n'est demandé.
 
 ## Limites connues
+
+- La révision du 15 décembre suppose que les joueurs nettoient en marchant, sans laisser de bande sale entre deux passages (l'efficacité de 60 à 85 % couvre recouvrements et demi-tours). Le playtest dira si 3,5 m/s se tient en visant le sol ; sinon, baisser `nettoyage_max_mm_s` des profils ou l'efficacité, et relancer.
 
 - Le front en disque autour du dépôt est l'hypothèse la plus favorable : des joueurs qui nettoient loin du dépôt marchent plus.
 - Les efficacités des profils sont des estimations ; ce sont les premiers chiffres à recaler avec la télémétrie.

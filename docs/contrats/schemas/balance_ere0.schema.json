@@ -31,7 +31,7 @@
           "key": { "enum": ["brosse_a_dents", "balayette", "balai_brosse", "aspirateur_dorsal"] },
           "width_mm": { "type": "integer", "minimum": 1 },
           "head_speed_mm_s": { "type": "integer", "minimum": 1 },
-          "layer_quarters_per_pass": { "type": "integer", "minimum": 1, "maximum": 4, "description": "Quarts de la couche de 1 cm enlevés par passage (4 par défaut = couche entière ; brosse à dents : 1, décision du 6 décembre 2026)." },
+          "layer_quarters_per_pass": { "type": "integer", "minimum": 1, "maximum": 4, "description": "Quarts de la couche de 1 cm enlevés par passage (4 par défaut = couche entière ; brosse à dents : 1 du 6 au 15 décembre 2026, puis 4 : couche entière en un passage, décision du 15 décembre 2026)." },
           "reserve_capacity_g": { "type": "integer", "minimum": 1 },
           "unlocked_at_start": { "type": "boolean" }
         }

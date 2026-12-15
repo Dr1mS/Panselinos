@@ -100,6 +100,18 @@
       "branches": ["claude/project-thread-gggro2", "lot/e0-16-*"],
       "modules": ["Launch"],
       "dossiers": ["PanselinosPOC/Data/Launch/", "tools/launch/"]
+    },
+    "E0-18": {
+      "nom": "QG évolutif (hub de l'ère 0, Proposition)",
+      "branches": ["claude/project-thread-aeojfe"],
+      "modules": ["Hq"],
+      "dossiers": ["PanselinosPOC/Data/Hq/", "tools/hq/"]
+    },
+    "E0-19": {
+      "nom": "Carte et globe (Proposition)",
+      "branches": ["claude/project-thread-cqe9d3"],
+      "modules": ["Map"],
+      "dossiers": ["tools/map/"]
     }
   }
 }
