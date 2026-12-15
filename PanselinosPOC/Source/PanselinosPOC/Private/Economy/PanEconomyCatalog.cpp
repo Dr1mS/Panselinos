@@ -113,7 +113,6 @@ namespace Pan::Economy
 			if (K == "width") { Out = ToolStat::Width; return true; }
 			if (K == "head_speed") { Out = ToolStat::HeadSpeed; return true; }
 			if (K == "reserve_capacity") { Out = ToolStat::ReserveCapacity; return true; }
-			if (K == "transit_speed") { Out = ToolStat::TransitSpeed; return true; }
 			return false;
 		}
 

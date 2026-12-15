@@ -1,4 +1,4 @@
 {
   "_note": "Lot E0-13 (menu de test, Proposition) : économie et hôte des outils après les commandes du test devmenu_coeur (crédits, réserves, aperçu de l'autolaveuse), mesurée le 2026-12-06 avec g++ 13 (C++17 et C++20), clang 18 (C++20) et clang 18 en fast-math. Dépend de Data/Balance/ere0.json : un rééquilibrage de E0-5 la change (dernière fois le 2026-12-15 par E0-17, prix recalés pour le hub ; g++ 13 et clang 18). devmenu_coop (avec la coop) n'a pas de référence : elle suit les cœurs E0-1, E0-3 et E0-10 ; la CI la compare seulement d'un compilateur à l'autre.",
-  "devmenu_coeur/devmenu_hote": "359c839991e8ef25"
+  "devmenu_coeur/devmenu_hote": "42b00ec32808ec75"
 }

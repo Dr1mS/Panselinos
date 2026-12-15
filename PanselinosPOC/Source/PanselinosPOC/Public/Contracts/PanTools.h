@@ -57,10 +57,6 @@ namespace Pan::Contracts
 		Width = 0,
 		HeadSpeed = 1,
 		ReserveCapacity = 2,
-		/** Allure du joueur quand l'outil ne nettoie pas (aller au dépôt, revenir au front) :
-		 *  des bonds plus longs, outil rangé. Ne touche pas au débit de nettoyage.
-		 *  Proposition E0-17 (15 déc.), donnée « transit_speed ». */
-		TransitSpeed = 3,
 	};
 
 	/** Multiplicateurs cumulés d'un outil, issus des achats de la Matrice (E0-4). */
@@ -69,20 +65,17 @@ namespace Pan::Contracts
 		Permil Width = kPermilOne;
 		Permil HeadSpeed = kPermilOne;
 		Permil ReserveCapacity = kPermilOne;
-		Permil TransitSpeed = kPermilOne;
 
 		constexpr Permil Get(ToolStat Stat) const
 		{
-			return Stat == ToolStat::Width ? Width : Stat == ToolStat::HeadSpeed ? HeadSpeed
-				: Stat == ToolStat::ReserveCapacity ? ReserveCapacity : TransitSpeed;
+			return Stat == ToolStat::Width ? Width : Stat == ToolStat::HeadSpeed ? HeadSpeed : ReserveCapacity;
 		}
 		/** Multiplie la caractéristique (achats successifs : produit des facteurs). */
 		constexpr void Compose(ToolStat Stat, Permil Factor)
 		{
 			if (Stat == ToolStat::Width) Width = ComposePermil(Width, Factor);
 			else if (Stat == ToolStat::HeadSpeed) HeadSpeed = ComposePermil(HeadSpeed, Factor);
-			else if (Stat == ToolStat::ReserveCapacity) ReserveCapacity = ComposePermil(ReserveCapacity, Factor);
-			else TransitSpeed = ComposePermil(TransitSpeed, Factor);
+			else ReserveCapacity = ComposePermil(ReserveCapacity, Factor);
 		}
 	};
 

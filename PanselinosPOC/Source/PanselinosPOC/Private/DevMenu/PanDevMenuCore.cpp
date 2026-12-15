@@ -279,9 +279,7 @@ namespace Pan::DevMenu
 		{
 			if (!Catalog.Balance().IsKnown(O.Tool)) continue;
 			const ToolModifiers Current = Catalog.Modifiers(O.Tool);
-			ToolModifiers M = ModifiersFor(Catalog.Balance().Base(O.Tool), O.WidthMm, O.HeadSpeedMmPerS, Current.ReserveCapacity);
-			M.TransitSpeed = Current.TransitSpeed;  // l'allure outil rangé (Matrice) n'est pas réglée par le menu
-			Catalog.SetModifiers(O.Tool, M);
+			Catalog.SetModifiers(O.Tool, ModifiersFor(Catalog.Balance().Base(O.Tool), O.WidthMm, O.HeadSpeedMmPerS, Current.ReserveCapacity));
 		}
 	}
 

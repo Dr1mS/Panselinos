@@ -1,4 +1,4 @@
 {
   "_note": "Lot E0-16 (fusée et silo) : partie simulée de 30 min à 3 joueurs (silo, pas de tir, économie réelle avec Data/Balance/ere0.json et Data/Launch/ere0.json), mesurée le 2026-12-15 avec g++ 13 et clang 18 (C++17 et C++20) et clang 18 en fast-math. MSVC à vérifier par le fil POC. Recalée le 2026-12-15 par E0-17 (charges 250 g / 10 / 25 / 40 kg, fusée choisie selon le silo, prix de la Matrice) ; avant : 1868953b47a89553. Change si Data/Balance/ere0.json ou Data/Launch/ere0.json change.",
-  "fusee_silo/launch": "6fdb6d4356e9c25a"
+  "fusee_silo/launch": "372fadc4fdf2a09f"
 }

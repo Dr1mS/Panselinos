@@ -336,8 +336,8 @@ static std::string SpacesOnly(const std::string& In)
 				CHECK_TEXT(R.Status, "Acquis");
 			}
 			if (R.Node == NodeId("aspirateur_dorsal")) CHECK_TEXT(R.Status, "Nécessite : Balai-brosse industriel");
-			if (R.Node == NodeId("balayette_bac")) CHECK_TEXT(R.Effect, "Réserve : 6,0 kg → 12,0 kg, allure outil rangé ×1,25");
-			if (R.Node == NodeId("autolaveuse")) CHECK_TEXT(R.Cost, N("140 000 CA + 1 000 PC"));
+			if (R.Node == NodeId("balayette_bac")) CHECK_TEXT(R.Effect, "Réserve : 6,0 kg → 12,0 kg");
+			if (R.Node == NodeId("autolaveuse")) CHECK_TEXT(R.Cost, N("130 000 CA + 1 000 PC"));
 		}
 		CHECK(bFoundPurchased);
 		CHECK(F->Matrix.Highlighted >= 0);

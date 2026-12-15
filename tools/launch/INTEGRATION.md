@@ -6,7 +6,7 @@ Le cœur est en C++17 pur, testé hors moteur dans le cloud. Rien n'a été comp
 
 - Les fichiers `Public/Launch/` et `Private/Launch/` sont dans le module `PanselinosPOC` : aucun changement de `Build.cs`.
 - `PanLaunchBalance.cpp` inclut `../Economy/PanJsonLite.h` (lecteur JSON du lot E0-4, même module, lecture seule).
-- MSVC : `cmake -S tools/launch -B build/launch -G "Visual Studio 17 2022"` puis `ctest -C Release` ; l'empreinte attendue est `launch=6fdb6d4356e9c25a` (`tools/launch/empreintes_reference.json`), en `/fp:precise` et en `-DPAN_FAST_FP=ON`.
+- MSVC : `cmake -S tools/launch -B build/launch -G "Visual Studio 17 2022"` puis `ctest -C Release` ; l'empreinte attendue est `launch=372fadc4fdf2a09f` (`tools/launch/empreintes_reference.json`), en `/fp:precise` et en `-DPAN_FAST_FP=ON`.
 
 ## 2. Décisions à prendre à l'intégration
 
@@ -28,7 +28,7 @@ Le cœur est en C++17 pur, testé hors moteur dans le cloud. Rien n'a été comp
 
 | Lot | À faire |
 |---|---|
-| E0-17 équilibrage | **Fait (15 déc.)** : charges 250 g / 10 / 25 / 40 kg, nœuds à 150 / 2 000 / 8 000 CA dans `Data/Balance/ere0.json`, joueur seul payé vers 4 min 30 au simulateur, empreinte `launch` 6fdb6d4356e9c25a. À refaire après tout changement de la Matrice. |
+| E0-17 équilibrage | **Fait (15 déc.)** : charges 250 g / 10 / 25 / 40 kg, nœuds à 150 / 2 000 / 8 000 CA dans `Data/Balance/ere0.json`, joueur seul payé vers 4 min 30 au simulateur, empreinte `launch` 372fadc4fdf2a09f. À refaire après tout changement de la Matrice. |
 | E0-18 QG évolutif | Un pas de tir par dépôt avancé, `Channel` distinct ; second pas de tir du QG = second `LaunchPad` sur le même silo. |
 | E0-20 visière | Livraison en route (`InFlight`, `ArrivalMs`), jauge de la fusée, silo engorgé ; repère de la fusée en vol sur la boussole. Le toast « vente » existant part à l'arrivée (`vente` est émis par la Vérité à la livraison). |
 | E0-21 art et son | Fusée par type (`PadView::Rocket`), jauge sur la coque, trémie qui coule pendant `Loading`, compte à rebours, décollage et traînée vers la Terre (point fixe du ciel), éclat sur la Terre à `fusee_livree`, sons de décollage et de livraison. |

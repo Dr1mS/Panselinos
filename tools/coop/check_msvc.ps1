@@ -1,5 +1,5 @@
 # Pansélinos - lot E0-10 (coop) : tests sous MSVC, en /fp:precise puis en /fp:fast /arch:AVX2,
-# sans exceptions ni RTTI comme Unreal. Les deux doivent afficher « EMPREINTE coop=4054983d64e518e8 »,
+# sans exceptions ni RTTI comme Unreal. Les deux doivent afficher « EMPREINTE coop=a56febb5f1d36634 »,
 # « EMPREINTE coop_carte=ffd412b8c1a32cab » et « OK ».
 #   powershell -ExecutionPolicy Bypass -File tools/coop/check_msvc.ps1
 $ErrorActionPreference = "Stop"

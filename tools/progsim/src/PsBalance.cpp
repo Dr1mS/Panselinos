@@ -132,7 +132,6 @@ namespace Pan::ProgSim
 					if (Stat == "width") Fx.Stat = C::ToolStat::Width;
 					else if (Stat == "head_speed") Fx.Stat = C::ToolStat::HeadSpeed;
 					else if (Stat == "reserve_capacity") Fx.Stat = C::ToolStat::ReserveCapacity;
-					else if (Stat == "transit_speed") Fx.Stat = C::ToolStat::TransitSpeed;
 					else return Bad(Node.Key + " : caractéristique inconnue " + Stat);
 					if (E["factor_permil"].Int <= C::kPermilOne)
 						return Bad(Node.Key + " : factor_permil doit dépasser 1000");

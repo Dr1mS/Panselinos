@@ -87,15 +87,8 @@ namespace Pan::ProgSim
 		struct RateContext
 		{
 			const Balance* Bal = nullptr;
-			int64_t WalkRoundTripMs = 0;  // aller-retour au dépôt à l'allure de marche
-			int64_t DepotMs = 0;          // interaction au dépôt
+			int64_t TransitMs = 0;  // aller-retour au dépôt + interaction
 		};
-
-		/** Durée d'un trajet à l'allure outil rangé (stat TransitSpeed de la Matrice). */
-		int64_t TransitWalkMs(int64_t WalkMs, C::Permil TransitSpeed)
-		{
-			return WalkMs * C::kPermilOne / std::max<int64_t>(1, TransitSpeed);
-		}
 
 		/** Vitesse de nettoyage d'un bot : la tête nettoie en pleine largeur jusqu'à
 		 *  sa vitesse (head_speed, décision du 15 décembre 2026, option B), et le bot
@@ -124,14 +117,13 @@ namespace Pan::ProgSim
 		}
 
 		/** Débit effectif (mm²/s) en comptant les allers-retours au dépôt. */
-		int64_t EffectiveRate(const C::ToolSpec& Spec, C::Permil TransitSpeed, C::Permil Eff, int64_t CapMmPerS, const RateContext& Ctx)
+		int64_t EffectiveRate(const C::ToolSpec& Spec, C::Permil Eff, int64_t CapMmPerS, const RateContext& Ctx)
 		{
-			const int64_t TransitMs = TransitWalkMs(Ctx.WalkRoundTripMs, TransitSpeed) + Ctx.DepotMs;
 			int64_t Clean = CleanRateMm2PerS(Spec, Eff, CapMmPerS);
 			if (Clean <= 0)
 				return 0;
 			int64_t FillMs = FullMm2(Spec, Ctx.Bal->DustDensityGPerM2) * 1000 / Clean;
-			return Clean * FillMs / std::max<int64_t>(1, FillMs + TransitMs);
+			return Clean * FillMs / std::max<int64_t>(1, FillMs + Ctx.TransitMs);
 		}
 
 		constexpr int kMachineSlots = 8;
@@ -194,8 +186,7 @@ namespace Pan::ProgSim
 			{
 				if (!H.Unlocked[int(T) - 1])
 					continue;
-				const C::ToolModifiers& M = H.Mods[int(T) - 1];
-				int64_t R = EffectiveRate(C::ApplyModifiers(Bal.Tool(T).Base, M), M.TransitSpeed, Eff, CapMmPerS, Ctx);
+				int64_t R = EffectiveRate(C::ApplyModifiers(Bal.Tool(T).Base, H.Mods[int(T) - 1]), Eff, CapMmPerS, Ctx);
 				if (R > BestRate)
 				{
 					BestRate = R;
@@ -520,16 +511,11 @@ namespace Pan::ProgSim
 			int64_t Cm2 = TeamMm2 / 100;
 			return W.FrontStartMm + 10 * ISqrt(Cm2 * 1000000 / 3141593);
 		};
-		// Trajet dépôt ↔ front : outil rangé, à l'allure de la Matrice (Proposition E0-17).
-		auto WalkMsFor = [&](const Bot& B) {
-			const int64_t Base = FrontDistanceMm() * 1000 / B.Prof->WalkSpeedMmPerS;
-			return B.Tool == C::ToolId::None ? Base : TransitWalkMs(Base, Eco->GetToolModifiers(B.Tool).TransitSpeed);
-		};
+		auto WalkMsFor = [&](const Bot& B) { return FrontDistanceMm() * 1000 / B.Prof->WalkSpeedMmPerS; };
 		auto Context = [&](const Bot& B) {
 			RateContext Ctx;
 			Ctx.Bal = &Bal;
-			Ctx.WalkRoundTripMs = 2 * (FrontDistanceMm() * 1000 / B.Prof->WalkSpeedMmPerS);
-			Ctx.DepotMs = W.DepotInteractionMs;
+			Ctx.TransitMs = 2 * WalkMsFor(B) + W.DepotInteractionMs;
 			return Ctx;
 		};
 		auto Spec = [&](C::ToolId T) { return C::ApplyModifiers(Bal.Tool(T).Base, Eco->GetToolModifiers(T)); };

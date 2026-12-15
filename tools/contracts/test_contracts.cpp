@@ -291,13 +291,6 @@ namespace
 		const ToolSpec Eff = ApplyModifiers(Base, M);
 		CHECK(Eff.WidthMm == 3000 && Eff.HeadSpeedMmPerS == 800 && Eff.ReserveCapacityG == 60000);
 		CHECK(Eff.Tool == ToolId::BackpackVacuum);
-
-		// Allure outil rangé (Proposition E0-17) : composée à part, sans toucher au débit.
-		M.Compose(ToolStat::TransitSpeed, 1250);
-		M.Compose(ToolStat::TransitSpeed, 1200);
-		CHECK(M.Get(ToolStat::TransitSpeed) == 1500 && M.Get(ToolStat::ReserveCapacity) == 3000);
-		const ToolSpec Eff2 = ApplyModifiers(Base, M);
-		CHECK(Eff2.WidthMm == Eff.WidthMm && Eff2.HeadSpeedMmPerS == Eff.HeadSpeedMmPerS && Eff2.ReserveCapacityG == Eff.ReserveCapacityG);
 	}
 
 	void TestEvents()

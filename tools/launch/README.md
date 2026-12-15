@@ -64,7 +64,7 @@ puis le simulateur (`tools/progsim`, cas du joueur seul) et mettre à jour l'emp
 - 4 joueurs à la balayette avec la Navette-cargo : une fusée toutes les **29,6 s** en moyenne (plan : « toutes les 30 s environ »).
 - 4 balayettes avec le seul Colis : le pas de tir tourne à son maximum, le silo s'engorge et `silo_engorge` part une fois ; après l'achat de la Navette-cargo, le silo est rattrapé.
 - Masse conservée (réserves + silo + à bord + en vol + livré = ramassé), y compris après un saut d'horloge d'une heure.
-- Même empreinte `6fdb6d4356e9c25a` sous g++ 13 et clang 18, en C++17 et C++20, et clang en fast-math. MSVC : à vérifier sur le PC.
+- Même empreinte `372fadc4fdf2a09f` sous g++ 13 et clang 18, en C++17 et C++20, et clang en fast-math. MSVC : à vérifier sur le PC.
 
 ## Tester
 
