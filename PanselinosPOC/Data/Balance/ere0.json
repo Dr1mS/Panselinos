@@ -15,18 +15,18 @@
   "heritage": { "dossiers_per_scan": 1 },
   "matrix": [
     { "key": "balayette", "cost": { "credits": 110 }, "requires": [], "effects": [ { "kind": "unlock_tool", "tool": "balayette" } ] },
-    { "key": "balayette_bac", "cost": { "credits": 300 }, "requires": ["balayette"], "effects": [ { "kind": "tool_modifier", "tool": "balayette", "stat": "reserve_capacity", "factor_permil": 2000 } ] },
+    { "key": "balayette_bac", "cost": { "credits": 150 }, "requires": ["balayette"], "effects": [ { "kind": "tool_modifier", "tool": "balayette", "stat": "reserve_capacity", "factor_permil": 2000 } ] },
     { "key": "balai_brosse", "cost": { "credits": 6800 }, "requires": ["balayette"], "effects": [ { "kind": "unlock_tool", "tool": "balai_brosse" } ] },
     { "key": "balai_large", "cost": { "credits": 3800 }, "requires": ["balai_brosse"], "effects": [ { "kind": "tool_modifier", "tool": "balai_brosse", "stat": "width", "factor_permil": 1500 } ] },
-    { "key": "balai_sac", "cost": { "credits": 2600 }, "requires": ["balai_brosse"], "effects": [ { "kind": "tool_modifier", "tool": "balai_brosse", "stat": "reserve_capacity", "factor_permil": 2000 } ] },
+    { "key": "balai_sac", "cost": { "credits": 1300 }, "requires": ["balai_brosse"], "effects": [ { "kind": "tool_modifier", "tool": "balai_brosse", "stat": "reserve_capacity", "factor_permil": 2000 } ] },
     { "key": "aspirateur_dorsal", "cost": { "credits": 26000 }, "requires": ["balai_brosse"], "effects": [ { "kind": "unlock_tool", "tool": "aspirateur_dorsal" } ] },
     { "key": "aspirateur_suceur_1", "cost": { "credits": 9000 }, "requires": ["aspirateur_dorsal"], "effects": [ { "kind": "tool_modifier", "tool": "aspirateur_dorsal", "stat": "width", "factor_permil": 1250 } ] },
     { "key": "aspirateur_suceur_2", "cost": { "credits": 13500 }, "requires": ["aspirateur_suceur_1"], "effects": [ { "kind": "tool_modifier", "tool": "aspirateur_dorsal", "stat": "width", "factor_permil": 1250 } ] },
-    { "key": "aspirateur_cyclone", "cost": { "credits": 6000 }, "requires": ["aspirateur_dorsal"], "effects": [ { "kind": "tool_modifier", "tool": "aspirateur_dorsal", "stat": "reserve_capacity", "factor_permil": 2000 } ] },
-    { "key": "filtres_apollo", "cost": { "credits": 4500, "heritage": 1 }, "requires": ["aspirateur_dorsal"], "effects": [ { "kind": "tool_modifier", "tool": "aspirateur_dorsal", "stat": "reserve_capacity", "factor_permil": 1500 } ] },
+    { "key": "aspirateur_cyclone", "cost": { "credits": 3000 }, "requires": ["aspirateur_dorsal"], "effects": [ { "kind": "tool_modifier", "tool": "aspirateur_dorsal", "stat": "reserve_capacity", "factor_permil": 2000 } ] },
+    { "key": "filtres_apollo", "cost": { "credits": 2250, "heritage": 1 }, "requires": ["aspirateur_dorsal"], "effects": [ { "kind": "tool_modifier", "tool": "aspirateur_dorsal", "stat": "reserve_capacity", "factor_permil": 1500 } ] },
     { "key": "fusee_navette_cargo", "cost": { "credits": 150 }, "requires": ["balayette"], "effects": [ { "kind": "unlock_machine", "machine": "fusee_navette_cargo" } ] },
     { "key": "fusee_cargo", "cost": { "credits": 2000 }, "requires": ["balai_brosse", "fusee_navette_cargo"], "effects": [ { "kind": "unlock_machine", "machine": "fusee_cargo" } ] },
     { "key": "fusee_gros_porteur", "cost": { "credits": 8000 }, "requires": ["aspirateur_dorsal", "fusee_cargo"], "effects": [ { "kind": "unlock_machine", "machine": "fusee_gros_porteur" } ] },
-    { "key": "autolaveuse", "cost": { "credits": 120000, "certification": 1000 }, "requires": ["aspirateur_dorsal"], "effects": [ { "kind": "unlock_machine", "machine": "autolaveuse" } ] }
+    { "key": "autolaveuse", "cost": { "credits": 130000, "certification": 1000 }, "requires": ["aspirateur_dorsal"], "effects": [ { "kind": "unlock_machine", "machine": "autolaveuse" } ] }
   ]
 }
