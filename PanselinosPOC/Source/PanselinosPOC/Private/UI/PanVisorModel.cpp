@@ -278,7 +278,8 @@ namespace Pan::Visor
 		case Ct::MatrixEffectKind::ToolModifier:
 		{
 			const char* Stat = E->Stat == Ct::ToolStat::Width ? "stat.largeur"
-				: E->Stat == Ct::ToolStat::HeadSpeed ? "stat.vitesse" : "stat.reserve";
+				: E->Stat == Ct::ToolStat::HeadSpeed ? "stat.vitesse"
+				: E->Stat == Ct::ToolStat::ReserveCapacity ? "stat.reserve" : "stat.allure";
 			return Ui("matrice.modif", { ToolName(E->Tool), Ui(Stat), FactorText(E->Factor) });
 		}
 		}
@@ -968,8 +969,21 @@ namespace Pan::Visor
 					if (E->Stat == Ct::ToolStat::ReserveCapacity)
 					{
 						const Ct::ToolSpec Before = SpecAfterPrerequisites(LastMatrix, N, C->Effective, E->Tool);
-						R.Effect = Ui("matrice.reserve_gain", { MassText(Before.ReserveCapacityG),
-							MassText(Ct::MulPermil(Before.ReserveCapacityG, E->Factor)) });
+						// Second effet éventuel : allure outil rangé (Proposition E0-17).
+						const Ct::MatrixEffect* Allure = nullptr;
+						for (const Ct::MatrixEffect& X : N.Effects)
+							if (X.Kind == Ct::MatrixEffectKind::ToolModifier && X.Stat == Ct::ToolStat::TransitSpeed)
+								Allure = &X;
+						if (Allure)
+							R.Effect = Ui("matrice.reserve_allure_gain", { MassText(Before.ReserveCapacityG),
+								MassText(Ct::MulPermil(Before.ReserveCapacityG, E->Factor)), FactorText(Allure->Factor) });
+						else
+							R.Effect = Ui("matrice.reserve_gain", { MassText(Before.ReserveCapacityG),
+								MassText(Ct::MulPermil(Before.ReserveCapacityG, E->Factor)) });
+					}
+					else if (E->Stat == Ct::ToolStat::TransitSpeed)
+					{
+						R.Effect = Ui("matrice.modif", { ToolName(E->Tool), Ui("stat.allure"), FactorText(E->Factor) });
 					}
 					else
 					{
