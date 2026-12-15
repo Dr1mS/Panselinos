@@ -100,6 +100,12 @@
       "branches": ["claude/project-thread-aeojfe"],
       "modules": ["Hq"],
       "dossiers": ["PanselinosPOC/Data/Hq/", "tools/hq/"]
+    },
+    "E0-19": {
+      "nom": "Carte et globe (Proposition)",
+      "branches": ["claude/project-thread-cqe9d3"],
+      "modules": ["Map"],
+      "dossiers": ["tools/map/"]
     }
   }
 }
