@@ -337,7 +337,7 @@ static std::string SpacesOnly(const std::string& In)
 			}
 			if (R.Node == NodeId("aspirateur_dorsal")) CHECK_TEXT(R.Status, "Nécessite : Balai-brosse industriel");
 			if (R.Node == NodeId("balayette_bac")) CHECK_TEXT(R.Effect, "Réserve : 6,0 kg → 12,0 kg");
-			if (R.Node == NodeId("autolaveuse")) CHECK_TEXT(R.Cost, N("120 000 CA + 1 000 PC"));
+			if (R.Node == NodeId("autolaveuse")) CHECK_TEXT(R.Cost, N("130 000 CA + 1 000 PC"));
 		}
 		CHECK(bFoundPurchased);
 		CHECK(F->Matrix.Highlighted >= 0);
@@ -353,7 +353,7 @@ static std::string SpacesOnly(const std::string& In)
 		F = &V.Frame();
 		CHECK(F->Matrix.Rows[size_t(F->Matrix.Selected)].Node == NodeId("balayette_bac"));
 		CHECK(!F->Matrix.bCanBuySelected);
-		CHECK_TEXT(F->Matrix.SelectedStatus, "Il manque 210 CA");
+		CHECK_TEXT(F->Matrix.SelectedStatus, "Il manque 60 CA");
 		CHECK(!V.ConfirmPurchase(Seq, Again));
 
 		// Ordre d'affichage : par outil, le déblocage d'abord, l'autolaveuse à la fin.
