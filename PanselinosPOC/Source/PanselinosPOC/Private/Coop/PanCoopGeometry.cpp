@@ -38,6 +38,11 @@ namespace Pan::Coop::Geometry
 		return A <= ReachM && B <= ReachM;
 	}
 
+	bool WithinDistance(const Vec3d& Feet, const Vec3d& Point, double ReachM)
+	{
+		return Pan::Contracts::DistanceM(Feet, Point) <= ReachM;
+	}
+
 	bool StrokeMayTouch(const CleanStroke& Stroke, const Vec3d& Center, double HalfDiagM, double MarginM)
 	{
 		const double Length = Pan::Contracts::DistanceM(Stroke.From, Stroke.To);

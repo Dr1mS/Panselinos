@@ -5,6 +5,8 @@
 #include "Cleanliness/PanCleanliness.h"
 #include "Depot/PanDepot.h"
 #include "Economy/PanEconomyAuthority.h"
+#include "Economy/PanHqTreasury.h"
+#include "Hq/PanHq.h"
 
 #include "PanCoopGeometry.h"
 
@@ -72,7 +74,16 @@ namespace Pan::Coop
 		HostStats Stats;
 		std::vector<Pan::Cleanliness::CellDelta> DeltaScratch;
 
-		Impl(const HostCores& InCores, const HostConfig& InConfig) : Cores(InCores), Config(InConfig) {}
+		// QG évolutif (lot E0-22) : trésorerie de l'économie, dernière empreinte diffusée.
+		std::unique_ptr<Pan::Economy::HqTreasury> Treasury;
+		uint64_t HqHashSent = 0;
+		bool bHqSent = false;
+		GameTimeMs NextHqCheckMs = 0;
+
+		Impl(const HostCores& InCores, const HostConfig& InConfig) : Cores(InCores), Config(InConfig)
+		{
+			if (Cores.Hq && Cores.Economy) Treasury = std::make_unique<Pan::Economy::HqTreasury>(*Cores.Economy);
+		}
 
 		// Joueurs ---------------------------------------------------------------
 
@@ -342,6 +353,107 @@ namespace Pan::Coop
 			return M;
 		}
 
+		// QG évolutif (lot E0-22) ---------------------------------------------------
+
+		/** Diffuse l'instantané du QG à tous les joueurs arrivés s'il a changé. */
+		void FlushHq(GameTimeMs Now, bool bForce)
+		{
+			if (!Cores.Hq) return;
+			if (!bForce && Now < NextHqCheckMs) return;
+			NextHqCheckMs = Now + Config.HqSnapshotPeriodMs;
+			const uint64_t Hash = Cores.Hq->StateHash();
+			if (bHqSent && Hash == HqHashSent) return;
+			BlobMsg M;
+			Cores.Hq->WriteSnapshot(M.Bytes);
+			HqHashSent = Hash;
+			bHqSent = true;
+			for (const auto& Entry : Conns)
+			{
+				if (!Entry.second.bArrived || Entry.second.bClose) continue;
+				++Stats.HqSnapshotsSent;
+				Stats.HqBytesSent += M.Bytes.size();
+			}
+			SendToArrived(MsgType::HqSnapshot, M);
+		}
+
+		BuildResultMsg HandleBuild(PlayerId Player, Conn* Origin, const BuildMsg& Request, GameTimeMs Now)
+		{
+			++Stats.BuildsReceived;
+			NoteTxSeq(Player, Request.Id.Seq);
+			BuildResultMsg M;
+			M.Id = Request.Id;
+			M.Kind = Request.Kind;
+			const auto Kind = static_cast<Pan::Hq::BuildKind>(Request.Kind);
+			const bool bKnownKind = Kind == Pan::Hq::BuildKind::ForwardDepot || Kind == Pan::Hq::BuildKind::Changing;
+			if (!Cores.Hq || !Treasury || !bKnownKind || (Kind == Pan::Hq::BuildKind::ForwardDepot && !Cores.HqProbe))
+			{
+				M.Status = BuildStatusWire::NoHq;
+			}
+			else
+			{
+				const size_t LedgerBefore = Cores.Economy->GetLedger().size();
+				Pan::Hq::BuildResult R;
+				bool bRun = true;
+				if (Kind == Pan::Hq::BuildKind::ForwardDepot)
+				{
+					// La balise se plante aux pieds du joueur (mur d'équipement d'E0-20) : on
+					// vérifie la portée depuis la dernière position connue, comme un passage.
+					const auto It = Positions.find(Player);
+					const bool bKnown = It != Positions.end() && !It->second.empty();
+					if (!bKnown || !Geometry::WithinDistance(It->second.back().Feet, Request.Where, Config.ReachM))
+					{
+						M.Status = BuildStatusWire::OutOfReach;
+						bRun = false;
+					}
+					else
+					{
+						Pan::Hq::BeaconRequest B;
+						B.Id = Request.Id;
+						B.Where = Request.Where;
+						B.TimeMs = Request.TimeMs;
+						R = Cores.Hq->PlaceBeacon(B, *Cores.HqProbe, *Treasury);
+					}
+				}
+				else
+				{
+					Pan::Hq::ChangingRequest C;
+					C.Id = Request.Id;
+					C.Hq = Request.Hq;
+					C.TimeMs = Request.TimeMs;
+					R = Cores.Hq->BuyChanging(C, *Treasury);
+				}
+				if (bRun)
+				{
+					M.Status = static_cast<BuildStatusWire>(R.Status);
+					M.Tx = static_cast<uint8_t>(R.Tx);
+					M.bReplayed = R.bReplayed;
+					M.Capsule = R.Capsule;
+					M.DepotRank = R.DepotRank;
+					M.Depot = R.Depot;
+					M.MeasuredPermil = R.MeasuredPermil;
+					M.NearestM = R.NearestM;
+					// Rang du débit : celui de la commande au registre (nouveau ou rejoué).
+					const std::vector<TxRecord>& Ledger = Cores.Economy->GetLedger();
+					for (size_t I = Ledger.size(); I > 0; --I)
+					{
+						const TxRecord& T = Ledger[I - 1];
+						if (T.Request.Id == Request.Id && T.Request.Kind == TxKind::Build)
+						{
+							M.LedgerIndex = T.LedgerIndex;
+							break;
+						}
+					}
+					if (R.IsAccepted() && !R.bReplayed && Ledger.size() > LedgerBefore) ++Stats.BuildsAccepted;
+				}
+			}
+			// Débit (registre) puis nouvel état du QG, puis l'issue au joueur : quand il la lit,
+			// son portefeuille et sa copie du QG sont déjà à jour.
+			FlushLedger();
+			FlushHq(Now, true);
+			if (Origin) Origin->Ch.Send(MsgType::BuildResult, M);
+			return M;
+		}
+
 		// Tuiles ------------------------------------------------------------------
 
 		void ServeTiles(Conn& C, GameTimeMs Now)
@@ -492,6 +604,18 @@ namespace Pan::Coop
 
 			C.Ch.Send(MsgType::Reserve, ReserveMsg{ Cores.Tools->ReserveOf(R.Player).AmountG() });
 
+			// QG évolutif (lot E0-22) : état complet avant Ready. Les instantanés suivants
+			// partent à tous (FlushHq) ; l'empreinte diffusée ne change pas pour les autres.
+			if (Cores.Hq)
+			{
+				FlushHq(Now, true);  // les autres d'abord, si le QG a changé depuis le dernier envoi
+				BlobMsg Hq;
+				Cores.Hq->WriteSnapshot(Hq.Bytes);
+				++Stats.HqSnapshotsSent;
+				Stats.HqBytesSent += Hq.Bytes.size();
+				C.Ch.Send(MsgType::HqSnapshot, Hq);
+			}
+
 			C.bArrived = true;
 			Present.insert(R.Player);
 			ReadyMsg Ready;
@@ -568,6 +692,18 @@ namespace Pan::Coop
 					return;
 				}
 				HandleUnload(C.Player, &C, Request);
+				return;
+			}
+			case MsgType::Build:
+			{
+				BuildMsg Request;
+				if (!DecodePayload(Payload, Request)) break;
+				if (Request.Id.Player != C.Player)
+				{
+					++Stats.Spoofed;
+					return;
+				}
+				HandleBuild(C.Player, &C, Request, Now);
 				return;
 			}
 			case MsgType::TileRequest:
@@ -763,6 +899,19 @@ namespace Pan::Coop
 		return P->HandleUnload(P->LocalPlayer, nullptr, Request);
 	}
 
+	BuildResultMsg HostSession::SubmitLocalBuild(const BuildMsg& Request, GameTimeMs Now)
+	{
+		if (P->LocalPlayer == kNoPlayer || Request.Id.Player != P->LocalPlayer)
+		{
+			BuildResultMsg R;
+			R.Id = Request.Id;
+			R.Kind = Request.Kind;
+			R.Status = BuildStatusWire::Malformed;
+			return R;
+		}
+		return P->HandleBuild(P->LocalPlayer, nullptr, Request, Now);
+	}
+
 	void HostSession::SetPlayerPosition(PlayerId Player, const Vec3d& Feet, GameTimeMs Now)
 	{
 		std::deque<Sample>& H = P->Positions[Player];
@@ -787,6 +936,7 @@ namespace Pan::Coop
 	{
 		P->FlushLedger();
 		P->FlushCells(Now, false);
+		P->FlushHq(Now, false);
 		for (auto& Entry : P->Conns)
 		{
 			Conn& C = Entry.second;
