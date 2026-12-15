@@ -94,6 +94,12 @@
       "branches": ["claude/project-thread-lj1mw3"],
       "modules": ["GroundDetail"],
       "dossiers": ["PanselinosPOC/Shaders/GroundDetail/", "tools/grounddetail/"]
+    },
+    "E0-16": {
+      "nom": "Fusée et silo du hub (Proposition)",
+      "branches": ["claude/project-thread-gggro2", "lot/e0-16-*"],
+      "modules": ["Launch"],
+      "dossiers": ["PanselinosPOC/Data/Launch/", "tools/launch/"]
     }
   }
 }
