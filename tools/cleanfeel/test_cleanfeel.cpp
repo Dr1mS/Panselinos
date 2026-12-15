@@ -511,11 +511,15 @@ namespace
 			C.QuartersPerPass[int(ToolId::Toothbrush)] = 1;
 			return C;
 		}
-		FollowRun(ToolId Tool, LengthMm Width, SpeedMmPerS Speed, uint32_t Passes) : M(Cfg())
+		/** Fast : Thin pour les essais du 6 décembre (trait aminci), FullWidth pour
+		 *  la décision du 15 décembre (pleine largeur, la tête traîne). */
+		FollowRun(ToolId Tool, LengthMm Width, SpeedMmPerS Speed, uint32_t Passes,
+			Pan::CleaningTools::FollowFast Fast = Pan::CleaningTools::FollowFast::Thin) : M(Cfg())
 		{
 			M.UpdateResidency({ PanTest::At(L, 1.0, 0.0) });
 			Params = Pan::CleaningTools::DefaultHeadParams(Tool);
 			Params.Mode = Pan::CleaningTools::HeadMode::FollowAim;
+			Params.Fast = Fast;
 			Params.PassesPerRow = Passes;
 			Spec.Tool = Tool;
 			Spec.WidthMm = Width;
@@ -525,6 +529,7 @@ namespace
 			Lim.MaxWidthMm = Width;
 			Lim.MaxHeadSpeedMmPerS = Speed * SpeedMmPerS(Passes);  // comme ToolHost::LimitsFor
 		}
+		uint32_t DtMs = 16;
 		void Frame(bool bAction, double FeetX, double AimX, double AimY)
 		{
 			Pan::CleaningTools::ToolHeadInput In;
@@ -534,7 +539,7 @@ namespace
 			In.bHasAim = true;
 			In.Aim = PanTest::At(L, AimX, AimY);
 			std::vector<Pan::CleaningTools::HeadStroke> Out;
-			Head.Tick(In, Spec, Params, 16, Out);
+			Head.Tick(In, Spec, Params, DtMs, Out);
 			for (const auto& H : Out)
 			{
 				CleanStroke S;
@@ -546,7 +551,7 @@ namespace
 				S.Up = H.Up;
 				S.WidthMm = H.WidthMm;
 				S.DurationMs = H.DurationMs;
-				S.TimeMs = int64_t(Seq) * 16;
+				S.TimeMs = int64_t(Seq) * DtMs;
 				const CleanResult R = M.ApplyStroke(S, Lim);
 				++Strokes;
 				if (!R.IsAccepted()) ++Refused;
@@ -633,8 +638,9 @@ namespace
 			CHECK(R.MinWidthMm >= 2);
 		}
 		// Saut du curseur (plus de 1,5 m d'un coup) : la tête se lève, pas de trait.
+		for (const auto Fast : { Pan::CleaningTools::FollowFast::Thin, Pan::CleaningTools::FollowFast::FullWidth })
 		{
-			FollowRun R(ToolId::HandBroom, 250, 200, 1);
+			FollowRun R(ToolId::HandBroom, 250, 2000, 1, Fast);
 			for (int F = 0; F < 30; ++F) R.Frame(true, 0.0, -0.9 + 0.004 * F, 0.0);
 			for (int F = 0; F < 30; ++F) R.Frame(true, 0.0, 1.2, 0.6);
 			CHECK(R.MaxLenM < 0.5);
@@ -653,6 +659,111 @@ namespace
 
 namespace
 {
+	/** Pleine largeur (décision d'Adrien du 15 décembre 2026, après « le grand
+	 *  balai ne nettoie pas toujours à sa taille, surtout quand on se
+	 *  déplace »). Avant : en marchant à 3,5 m/s, le balai-brosse de 60 cm à
+	 *  0,5 m/s laissait un trait de 8,5 cm (14 % de sa largeur). */
+	void TestFollowFullWidth()
+	{
+		using Pan::CleaningTools::FollowFast;
+		// Grand balai de 60 cm, vitesse de geste 3,5 m/s (head_speed_mm_s relevé
+		// par le fil « Raccourcir l'ère 0 »), en marchant tout droit, curseur 2 m
+		// devant. Jusqu'à 3,5 m/s : traînée continue de 60 cm. Au sprint (9 m/s) :
+		// toujours 60 cm de large, la tête traîne puis est tirée (trous), l'aire
+		// reste largeur × 3,5 m/s. Rien n'est refusé par l'hôte.
+		for (const double Walk : { 0.3, 1.0, 3.5, 9.0 })
+		{
+			FollowRun R(ToolId::PushBroom, 600, 3500, 1, FollowFast::FullWidth);
+			const int Frames = 250;  // 4 s
+			for (int F = 0; F < Frames; ++F)
+			{
+				const double X = Walk * double(F) * 0.016;
+				R.Frame(true, X, X + 2.0, 0.0);
+			}
+			const double Expected = 0.6 * std::min(Walk, 3.5) * double(Frames - 1) * 0.016;
+			std::printf("pleine largeur, grand balai en marchant 4 s à %.1f m/s : %.2f m² (attendu %.2f), trait de %d mm, %d refusés\n",
+				Walk, double(R.Cm2) / 1e4, Expected, int(R.MinWidthMm), R.Refused);
+			CHECK(R.Refused == 0);
+			CHECK(R.MinWidthMm == 600);
+			CHECK(R.MaxAreaRatio <= 1.15 + 1e-3);
+			if (Walk <= 3.5) CHECK(double(R.Cm2) / 1e4 > 0.97 * Expected && double(R.Cm2) / 1e4 < 1.03 * Expected);
+			else CHECK(double(R.Cm2) / 1e4 > 0.75 * Expected && double(R.Cm2) / 1e4 < 1.03 * Expected);
+		}
+		// Valeurs d'avant le rééquilibrage (0,5 m/s) : en marchant à 3,5 m/s, le
+		// trait reste à 60 cm (avant : 8,5 cm) ; la tête traîne, l'aire reste
+		// celle de l'outil.
+		{
+			FollowRun R(ToolId::PushBroom, 600, 500, 1, FollowFast::FullWidth);
+			for (int F = 0; F < 250; ++F) { const double X = 3.5 * double(F) * 0.016; R.Frame(true, X, X + 2.0, 0.0); }
+			std::printf("pleine largeur, grand balai à 0,5 m/s en marchant à 3,5 m/s : %.2f m², trait de %d mm, %d refusés\n",
+				double(R.Cm2) / 1e4, int(R.MinWidthMm), R.Refused);
+			CHECK(R.Refused == 0 && R.MinWidthMm == 600);
+		}
+		// Virages : cercle de 1,5 m de rayon à 0,45 m/s, debout. Les jonctions
+		// couvrent le coin extérieur : l'anneau entier (2πRw) est nettoyé, à toute
+		// fréquence d'images (trait aminci du 6 décembre : 94,4 %, bord en dents de scie).
+		for (const uint32_t Fps : { 30u, 60u, 144u })
+		{
+			for (const FollowFast Fast : { FollowFast::Thin, FollowFast::FullWidth })
+			{
+				FollowRun R(ToolId::PushBroom, 600, 500, 1, Fast);
+				R.DtMs = 1000 / Fps;
+				const double Radius = 1.5, Speed = 0.45;
+				const int Frames = int(2.0 * 3.14159265358979 * Radius / Speed * 1000.0 / double(R.DtMs));
+				for (int F = 0; F <= Frames; ++F)
+				{
+					const double A = Speed * double(F) * double(R.DtMs) * 1e-3 / Radius;
+					R.Frame(true, 0.0, Radius * std::cos(A), Radius * std::sin(A));
+				}
+				const double Ring = 2.0 * 3.14159265358979 * Radius * 0.6;
+				const double Ratio = double(R.Cm2) / 1e4 / Ring;
+				std::printf("%s, cercle de 1,5 m au grand balai à %u i/s : %.1f %% de l'anneau, %d refusés\n",
+					Fast == FollowFast::Thin ? "trait aminci" : "pleine largeur", Fps, 100.0 * Ratio, R.Refused);
+				CHECK(R.Refused == 0);
+				// Jonctions : recul pris en partie sur la tolérance de E0-1 (1,25), au plus 1,15.
+				CHECK(R.MaxAreaRatio <= 1.15 + 1e-3);
+				if (Fast == FollowFast::FullWidth) CHECK(Ratio > 0.99 && Ratio < 1.01);
+			}
+		}
+		// Coups de caméra à la brosse (arc de 70 cm, 3,5 m/s puis 14 m/s au plus
+		// vite) : pleine largeur, la tête traîne, rien de refusé, débit tenu.
+		for (const double Turns : { 1.0, 4.0 })
+		{
+			FollowRun R(ToolId::Toothbrush, 20, 100, 4, FollowFast::FullWidth);
+			for (int F = 0; F < 62 * 4; ++F)
+			{
+				const double Ph = double(F) * 0.016;
+				const double A = 0.25 * 3.14159265358979 * (1.0 - std::cos(Ph * 2.0 * 3.14159265358979 * Turns));
+				R.Frame(true, 0.0, 0.7 * std::cos(A), 0.7 * std::sin(A));
+			}
+			const double CapM2 = 0.02 * 0.4 * 4.0 / 4.0;  // 2 cm × 40 cm/s × 4 s, en quarts de couche
+			std::printf("pleine largeur, caméra balayée %.0f fois par seconde à la brosse : %d passages, %d refusés, trait de %d mm, %.4f m² (plafond %.4f), débit au plus %.2f × l'outil\n",
+				Turns, R.Strokes, R.Refused, int(R.MinWidthMm), double(R.Cm2) / 1e4, CapM2, R.MaxAreaRatio);
+			CHECK(R.Refused == 0 && R.Strokes > 20);
+			CHECK(R.MinWidthMm == 20);
+			CHECK(R.MaxAreaRatio <= 1.15 + 1e-3);
+			// Les jonctions repassent un quart de couche sur du déjà entamé : un peu
+			// plus que largeur × vitesse × durée dans les virages serrés.
+			CHECK(double(R.Cm2) / 1e4 <= 1.05 * CapM2);
+		}
+		// Laisse : le curseur file à 25 m/s, la tête (20 cm/s) ne traîne jamais à
+		// plus de 1 m derrière lui.
+		{
+			FollowRun R(ToolId::HandBroom, 250, 200, 1, FollowFast::FullWidth);
+			double MaxLag = 0.0;
+			for (int F = 0; F < 40; ++F)
+			{
+				const double AimX = -1.0 + 0.4 * double(F % 6);
+				R.Frame(true, 0.0, AimX, 0.0);
+				MaxLag = std::max(MaxLag, PanTest::Dist(R.Head.HeadPosition(), PanTest::At(R.L, AimX, 0.0)));
+			}
+			CHECK(R.Refused == 0);
+			CHECK(R.Strokes == 0 || R.MinWidthMm == 250);
+			CHECK(MaxLag <= 1.0 + 1e-6);
+			CHECK(R.MaxAreaRatio <= 1.15 + 1e-3);
+		}
+	}
+
 	/** Fenêtre refaite par morceaux = fenêtre neuve, à travers prédictions,
 	 *  confirmations, refus, brouillons et un recentrage. */
 	void TestIncrementalWindow()
@@ -753,6 +864,9 @@ namespace
 		Pan::CleaningTools::ToolHead Head;
 		Pan::CleaningTools::ToolHeadParams Params = Pan::CleaningTools::DefaultHeadParams(Tool);
 		Params.Mode = Pan::CleaningTools::HeadMode::FollowAim;
+		// Mesure du rendu (curseur -> creux), pas de la tête : en pleine largeur,
+		// la tête traîne exprès derrière un geste plus rapide que l'outil.
+		Params.Fast = Pan::CleaningTools::FollowFast::Thin;
 		Params.PassesPerRow = Passes;
 		ToolSpec Spec;
 		Spec.Tool = Tool;
@@ -957,6 +1071,7 @@ int main()
 	TestContact();
 	TestChain();
 	TestFollow();
+	TestFollowFullWidth();
 	TestIncrementalWindow();
 	TestLatency();
 	TestHover();
