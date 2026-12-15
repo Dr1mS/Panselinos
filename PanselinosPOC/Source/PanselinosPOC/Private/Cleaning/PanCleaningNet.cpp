@@ -434,7 +434,7 @@ bool APanCleaningNet::WireLocalTools(UPanCleaningToolComponent* Tools)
 	TWeakObjectPtr<UPanCleaningToolComponent> WeakTools(Tools);
 	Coop->Tools = Tools;
 	Coop->Feel = UPanCleanFeelSubsystem::Get(GetWorld());
-	Tools->SetEconomy(Era0->GetEconomy());
+	Tools->SetEconomy(Era0->GetToolEconomy());  // outils livrés à l'atterrissage de leur capsule (QG E0-18)
 
 	if (HasAuthority())
 	{

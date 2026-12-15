@@ -305,6 +305,14 @@ void UPanSoundComponent::Execute()
 	}
 }
 
+void UPanSoundComponent::ExecuteExternal(const std::vector<Pan::Audio::SoundCommand>& Commands)
+{
+	for (const Pan::Audio::SoundCommand& Command : Commands)
+	{
+		ExecuteOne(Command);
+	}
+}
+
 void UPanSoundComponent::ExecuteOne(const SoundCommand& Command)
 {
 	const float Gain = static_cast<float>(Command.Gain) / 1000.0f;

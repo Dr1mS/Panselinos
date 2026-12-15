@@ -36,6 +36,7 @@ UPanMapComponent::UPanMapComponent()
 	PrimaryComponentTick.TickGroup = TG_PostUpdateWork;
 }
 
+UPanMapComponent::UPanMapComponent(FVTableHelper& Helper) : Super(Helper) {}
 UPanMapComponent::~UPanMapComponent() = default;
 
 UPanMapComponent* UPanMapComponent::EnsureOn(APlayerController* PC)

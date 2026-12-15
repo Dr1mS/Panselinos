@@ -32,6 +32,10 @@
 #include "PanPlayerController.h"
 #include "Cleaning/PanCleaningNet.h"
 #include "UnrealClient.h"
+#include "Hub/PanHubActor.h"
+#include "Map/PanMapComponent.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogPanNet, Log, All);
 
@@ -155,7 +159,7 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 			// C : hors de la zone patrimoniale (75 m autour du module), où les outils se coupent.
 			if (Scenario == TEXT("C")) { Lon = SiteLon + LonOffsetDeg(100.0, SiteLat); }
 			// S : partie solo de l'ère 0 (E0-12), depuis le point de départ des joueurs.
-			if (Scenario == TEXT("S") || Scenario == TEXT("F") || Scenario == TEXT("P")) { Lat = FPanMoon::StartLat; Lon = FPanMoon::StartLon; }
+			if (Scenario == TEXT("S") || Scenario == TEXT("F") || Scenario == TEXT("P") || Scenario == TEXT("H")) { Lat = FPanMoon::StartLat; Lon = FPanMoon::StartLon; }
 		}
 		else
 		{
@@ -216,6 +220,15 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 			PC->bBenchClean = true;
 			Me->SetBenchPitch(-25.f);
 			Enter(EPhase::Walk);
+			break;
+		}
+		if (Scenario == TEXT("H") && PhaseTime > HoldSeconds && Me)
+		{
+			// H : hub de l'ère 0 (vague 3) : QG, achat au mur, capsule, fusée, carte, visière ; captures.
+			SessionStartedAt = TotalTime;
+			SessionStep = 0;
+			SessionStepAt = TotalTime;
+			Enter(EPhase::Visit);
 			break;
 		}
 		if (Scenario == TEXT("P") && PhaseTime > HoldSeconds && Me)
@@ -416,6 +429,11 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 					Finish(TEXT("mesure de performances terminée"));
 				}
 			}
+			break;
+		}
+		if (Scenario == TEXT("H"))
+		{
+			TickHubScenario(PC, Me, DeltaTime);
 			break;
 		}
 		if (Scenario == TEXT("P"))
@@ -995,5 +1013,259 @@ void UPanNetBenchSubsystem::Finish(const FString& Reason)
 	if (APlayerController* PC = GetWorld()->GetFirstPlayerController())
 	{
 		PC->ConsoleCommand(TEXT("quit"));
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Scénario H : le hub de l'ère 0 (intégration vague 3), captures dans Saved/Measurements/hub_*.png.
+// ---------------------------------------------------------------------------
+
+void UPanNetBenchSubsystem::TickHubScenario(APanPlayerController* PC, AMoonCharacter* Me, float DeltaTime)
+{
+	UWorld* World = GetWorld();
+	APanHubActor* Hub = APanHubActor::Get(World);
+	UPanEra0Subsystem* Era0 = UPanEra0Subsystem::Get(World);
+	Pan::Economy::EconomyAuthority* Eco = Era0 ? Era0->GetEconomy() : nullptr;
+	APanVisorHUD* Visor = PC ? Cast<APanVisorHUD>(PC->GetHUD()) : nullptr;
+	if (!Me || !PC || !Hub || !Era0) return;
+	const double StepT = TotalTime - SessionStepAt;
+	const FPanHubStats St = Hub->GetStats();
+	auto Shot = [&](const TCHAR* Name)
+	{
+		FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Measurements") / FString::Printf(TEXT("hub_%s.png"), Name)), true, false);
+		UE_LOG(LogPanNet, Display, TEXT("Hub : capture %s"), Name);
+	};
+	auto Report = [&](const TCHAR* What)
+	{
+		const int64 Credits = Eco ? int64(Eco->GetWallet().Balances.Values[0]) : -1;
+		UE_LOG(LogPanNet, Display, TEXT("Hub (%.0f s) : %s ; QG étape %d, pas de tir phase %d, silo %lld g, fusée %lld / %lld g, %d partie(s), %d payée(s), %lld CA gagnés, capsules %d en descente / %d posées, modules %d construits / %d réservés, %d sprites, %lld CA"),
+			TotalTime - SessionStartedAt, What, St.Stage, St.PadPhase, St.SiloG, St.LoadedG, St.PayloadG, St.FlightsLaunched, St.FlightsPaid, St.CreditsEarned,
+			St.CapsulesDescending, St.CapsulesLanded, St.ModulesBuilt, St.ModulesReserved, St.Sprites, Credits);
+	};
+	// Place le joueur à (est, nord) du hub et le tourne vers (est, nord) cible, tangage en degrés.
+	auto GoTo = [&](double E, double N)
+	{
+		const FVector Llh = FPanMoon::UnrealToLlh(Georeference, Hub->HubToUnreal(E, N, 0.0));
+		PC->TeleportOnFoot(Llh.Y, Llh.X);
+	};
+	// Vue d'ensemble : une caméra posée en (E, N, H) du hub qui regarde (TE, TN, TH) ; Player() rend la vue.
+	auto Overview = [&](double E, double N, double H, double TE, double TN, double TH, float Fov)
+	{
+		if (!HubCamera.IsValid())
+		{
+			FActorSpawnParameters P;
+			P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			HubCamera = World->SpawnActor<ACameraActor>(ACameraActor::StaticClass(), FTransform::Identity, P);
+			if (HubCamera.IsValid()) HubCamera->GetCameraComponent()->bConstrainAspectRatio = false;
+		}
+		if (!HubCamera.IsValid()) return;
+		const FVector From = Hub->HubToUnreal(E, N, H);
+		const FVector Dir = (Hub->HubToUnreal(TE, TN, TH) - From).GetSafeNormal();
+		HubCamera->SetActorLocationAndRotation(From, FRotationMatrix::MakeFromXZ(Dir, Hub->GetUpVector()).Rotator());
+		HubCamera->GetCameraComponent()->SetFieldOfView(Fov);
+		if (PC->GetViewTarget() != HubCamera.Get()) PC->SetViewTarget(HubCamera.Get());
+	};
+	auto Player = [&]()
+	{
+		if (PC->GetViewTarget() != Me) PC->SetViewTarget(Me);
+	};
+	auto Look = [&](double E, double N, float Pitch)
+	{
+		const FVector Up = -Me->GetGravityDirection();
+		const FVector Fwd = FVector::VectorPlaneProject(Hub->HubToUnreal(E, N, 0.0) - Me->GetActorLocation(), Up).GetSafeNormal();
+		if (Fwd.IsNearlyZero()) return;
+		Me->PanSetHeading(Fwd);
+		const FRotator R = FRotationMatrix::MakeFromXZ(Fwd, Up).Rotator();
+		Me->SetActorRotation(R);
+		PC->SetControlRotation(R);
+		Me->SetBenchPitch(Pitch);
+	};
+
+	switch (SessionStep)
+	{
+	case 0:  // le hub est prêt : Crédits de test, on va au mur (capsule de l'équipe, 8 m à l'ouest, 6 m au nord)
+		if (Hub->IsReady() && St.bReady && StepT > 2.0)
+		{
+			if (Eco) Eco->SubmitAsHost(Pan::Contracts::TxKind::Sale, uint32(Pan::Contracts::ProductId::RawDust), 2000000, Era0->NowMs());
+			Report(TEXT("hub prêt, Crédits de test versés"));
+			GoTo(-9.0, -9.0);
+			SessionStep = 1; SessionStepAt = TotalTime; SessionTrips = 0;
+		}
+		break;
+	case 1:  // vue du QG d'atterrissage (pas de tir, trémie, silo, capsule de l'équipe)
+		if (StepT > 6.0 && !Me->IsWaitingForGround())
+		{
+			Look(0.0, 10.0, 6.f);
+			if (StepT > 9.0 && SessionTrips == 0)
+			{
+				Shot(TEXT("qg"));
+				Report(TEXT("vue du QG"));
+				SessionTrips = 1;
+			}
+			if (StepT > 9.5 && SessionTrips == 1)
+			{
+				Overview(22.0, -20.0, 17.0, -1.0, 4.0, 2.0, 68.f);
+				SessionTrips = 2;
+			}
+			if (StepT > 11.0 && SessionTrips == 2)
+			{
+				Shot(TEXT("vue_ensemble"));
+				SessionTrips = 3;
+			}
+			if (StepT > 11.5 && SessionTrips == 3)
+			{
+				Player();
+				GoTo(-5.0, 2.5);
+				SessionTrips = 0;
+				SessionStep = 2; SessionStepAt = TotalTime;
+			}
+		}
+		break;
+	case 2:  // au mur d'équipement : E ouvre la Matrice prête à acheter
+		if (StepT > 5.0 && !Me->IsWaitingForGround())
+		{
+			Look(-8.0, 6.0, -5.f);
+			const bool bOk = Visor && Visor->OpenWall();
+			Report(bOk ? TEXT("mur d'équipement ouvert") : TEXT("mur d'équipement HORS DE PORTÉE"));
+			SessionStep = 3; SessionStepAt = TotalTime;
+		}
+		break;
+	case 3:
+		if (StepT > 1.5)
+		{
+			Shot(TEXT("visiere_mur"));
+			if (Visor) Visor->BenchBuy();
+			Report(TEXT("achat au mur demandé"));
+			SessionStep = 4; SessionStepAt = TotalTime;
+		}
+		break;
+	case 4:  // la capsule descend vers l'aire 1 (8 m à l'est, 7 m au nord)
+		if (StepT > 1.0 && Visor && Visor->GetModel() && Visor->GetModel()->IsMatrixOpen()) { Visor->ToggleMatrix(); }
+		if (StepT > 1.5) Look(8.0, 7.0, 35.f);
+		if (StepT > 2.0 && FMath::IsNearlyZero(FMath::Fmod(StepT, 5.0), DeltaTime) ) Report(TEXT("capsule"));
+		// Capsule suivie depuis le sud-ouest de l'aire ; capture quand elle passe sous 30 m.
+		if (SessionTrips <= 1)
+		{
+			FVector C;
+			if (Hub->GetCapsulePosM(C) && C.Z - 0.0 < 30.0)
+			{
+				const FVector Cam(-8.0, -12.0, 2.0);
+				const double Dist = FVector::Dist(C, Cam);
+				Overview(Cam.X, Cam.Y, Cam.Z, C.X, C.Y, C.Z - 4.0, float(FMath::Clamp(2.0 * FMath::RadiansToDegrees(std::atan(14.0 / Dist)), 20.0, 70.0)));
+				if (SessionTrips == 0) { SessionTrips = 1; FeelClock = TotalTime; }
+			}
+		}
+		if (SessionTrips == 1 && TotalTime - FeelClock > 0.3) { Shot(TEXT("capsule_descente")); SessionTrips = 2; }
+		if (St.CapsulesLanded > 0 || StepT > 40.0)
+		{
+			Overview(-8.0, -12.0, 2.5, 8.0, 7.0, 1.5, 60.f);
+			SessionStep = 5; SessionStepAt = TotalTime; SessionTrips = 0;
+		}
+		break;
+	case 5:
+		if (StepT > 2.0)
+		{
+			Shot(TEXT("capsule_posee"));
+			Report(TEXT("capsule posée, hall réservé"));
+			// Fusée : on verse de quoi remplir deux fusées au silo ; décollage vu à 30 m au sud-est de la dalle.
+			Hub->BenchFillSilo(FMath::Max<int64>(St.PayloadG, 250) * 2 + 10);
+			Overview(16.0, -10.0, 1.8, 0.0, 15.0, 4.0, 70.f);
+			SessionStep = 6; SessionStepAt = TotalTime; SessionTrips = 0;
+		}
+		break;
+	case 6:  // remplissage, compte à rebours, décollage
+		if (St.PadPhase == 1 && SessionTrips == 0 && StepT > 4.5) { Shot(TEXT("remplissage")); SessionTrips = 1; Report(TEXT("remplissage")); }
+		if (St.PadPhase == 2 && SessionTrips <= 1) { Shot(TEXT("compte_a_rebours")); SessionTrips = 2; FeelClock = TotalTime; Report(TEXT("compte à rebours")); }
+		if (St.FlightsLaunched > 0 && SessionTrips >= 2)
+		{
+			if (SessionTrips == 2) { FeelClock = TotalTime; SessionTrips = 3; Report(TEXT("décollage")); }
+			const double T = TotalTime - FeelClock;
+			static const double Times[] = { 0.7, 1.5, 3.0, 5.0, 8.0, 14.0 };
+			const int32 K = SessionTrips - 3;
+			if (K < 6 && T >= Times[K])
+			{
+				// Fusée suivie depuis 30 m au sud-est de la dalle ; le champ se resserre avec la distance.
+				FVector Rk(0.0, 15.0, 4.0);
+				Hub->GetFlightPosM(Rk);
+				const double Dist = FVector::Dist(Rk, FVector(16.0, -10.0, 1.8));
+				Overview(16.0, -10.0, 1.8, Rk.X, Rk.Y, FMath::Max(Rk.Z, 4.0), float(FMath::Clamp(2.0 * FMath::RadiansToDegrees(std::atan(25.0 / Dist)), 6.0, 70.0)));
+				Shot(*FString::Printf(TEXT("decollage_%d"), K + 1));
+				++SessionTrips;
+			}
+			if (K >= 6)
+			{
+				Report(TEXT("fusée en vol"));
+				SessionStep = 7; SessionStepAt = TotalTime; SessionTrips = 0;
+			}
+		}
+		if (StepT > 90.0) { Report(TEXT("PAS DE DÉCOLLAGE")); SessionStep = 7; SessionStepAt = TotalTime; }
+		break;
+	case 7:  // carte de poche (M)
+		if (StepT > 0.5 && SessionTrips == 0)
+		{
+			Player();
+			Look(0.0, 15.0, 0.f);
+			if (UPanMapComponent* Map = PC->FindComponentByClass<UPanMapComponent>()) { Map->ToggleMap(); }
+			SessionTrips = 1;
+		}
+		if (StepT > 3.0 && SessionTrips == 1)
+		{
+			Shot(TEXT("carte"));
+			SessionTrips = 2;
+		}
+		if (StepT > 3.5 && StepT < 4.6 && SessionTrips == 2)
+		{
+			if (UPanMapComponent* Map = PC->FindComponentByClass<UPanMapComponent>()) Map->ZoomIn();  // une marche par image
+		}
+		if (StepT > 6.0 && SessionTrips == 2)
+		{
+			Shot(TEXT("carte_zoom"));
+			if (UPanMapComponent* Map = PC->FindComponentByClass<UPanMapComponent>()) { Map->ToggleMap(); }
+			SessionStep = 8; SessionStepAt = TotalTime; SessionTrips = 0;
+		}
+		break;
+	case 8:  // visière : livraison en route, puis Matrice consultée loin du mur (Tab)
+		if (StepT > 2.0 && SessionTrips == 0) { Shot(TEXT("visiere_livraison")); SessionTrips = 1; }
+		if (StepT > 3.0 && SessionTrips == 1)
+		{
+			GoTo(30.0, -30.0);
+			SessionTrips = 2;
+		}
+		if (StepT > 10.0 && SessionTrips == 2)
+		{
+			Look(0.0, 0.0, 0.f);
+			if (Visor && Visor->GetModel() && !Visor->GetModel()->IsMatrixOpen()) Visor->ToggleMatrix();
+			SessionTrips = 3;
+		}
+		if (StepT > 12.0 && SessionTrips == 3)
+		{
+			Shot(TEXT("visiere_matrice_loin"));
+			if (Visor && Visor->GetModel() && Visor->GetModel()->IsMatrixOpen()) Visor->ToggleMatrix();
+			SessionStep = 9; SessionStepAt = TotalTime; SessionTrips = 0;
+		}
+		break;
+	case 9:  // attendre la livraison sur Terre (vol de 90 s)
+		if (St.FlightsPaid > 0 && SessionTrips == 0)
+		{
+			Report(TEXT("livraison payée"));
+			SessionTrips = 1; FeelClock = TotalTime;
+		}
+		if (SessionTrips == 1 && TotalTime - FeelClock > 0.6)
+		{
+			Shot(TEXT("visiere_paye"));
+			SessionStep = 10; SessionStepAt = TotalTime;
+		}
+		if (StepT > 150.0) { Report(TEXT("PAS DE LIVRAISON")); SessionStep = 10; SessionStepAt = TotalTime; }
+		break;
+	case 10:
+		if (StepT > 1.5)
+		{
+			Report(TEXT("fin"));
+			Finish(TEXT("scénario du hub terminé sans plantage"));
+			SessionStep = 11;
+		}
+		break;
+	default:
+		break;
 	}
 }

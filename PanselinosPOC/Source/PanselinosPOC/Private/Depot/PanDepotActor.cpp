@@ -128,6 +128,7 @@ void APanDepotActor::BeginPlay()
 	ToMoonFixed(GetActorLocation(), Cfg.Position);
 	Cfg.InteractRadiusM = InteractRadiusM;
 	Cfg.PricePerKg = UPanCleaningToolComponent::LoadToolBalance().RawDustPricePerKg;
+	Cfg.bSellOnUnload = bSellOnUnload || FParse::Param(FCommandLine::Get(), TEXT("PanDepotVente"));
 	Core = MakeUnique<Pan::Depot::Depot>(Cfg);
 	SnapToGround();
 }
@@ -185,4 +186,13 @@ void APanDepotActor::UpdateBeamWidth()
 	}
 	const double WidthM = FMath::Max(0.5, Pan::Depot::BeamWidthForPixelsM(DistanceM, PC->PlayerCameraManager->GetFOVAngle(), ScreenWidth));
 	Beam->SetRelativeScale3D(FVector(WidthM, WidthM, Pan::Depot::kPylonHeightM));
+}
+
+void APanDepotActor::HideBaseForHub()
+{
+	if (Base)
+	{
+		Base->SetVisibility(false);
+		Base->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
 }

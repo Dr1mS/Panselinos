@@ -71,6 +71,9 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Pan|Son", meta = (ClampMin = "0.0", ClampMax = "2.0"))
 	float MasterVolume = 1.0f;
 
+	/** Ordres venus d'un autre module (sons du hub, E0-21 : poignées à partir de 0x48000000). */
+	void ExecuteExternal(const std::vector<Pan::Audio::SoundCommand>& Commands);
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;

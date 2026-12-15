@@ -14,6 +14,7 @@
 namespace Pan::Contracts { class GameEventBus; class IEconomyAuthority; struct GameEvent; }
 namespace Pan::Economy { class EconomyAuthority; }
 namespace Pan::CleaningTools { class ToolHost; }
+namespace Pan::Hq { class HqAuthority; }
 
 UCLASS()
 class PANSELINOSPOC_API UPanEra0Subsystem : public UWorldSubsystem
@@ -44,9 +45,22 @@ public:
 	/** Hôte / solo : publie session_debut une fois, quand le joueur local est branché. */
 	void StartSessionOnce();
 
+	// ---- Hub (intégration vague 3) ----
+	/** Économie vue par les outils (E0-3) : un outil ou une machine qui arrive en capsule (E0-18)
+	 *  ne sert qu'une fois la capsule posée (IsNodeDelivered). Sans QG : l'économie elle-même. */
+	const Pan::Contracts::IEconomyAuthority* GetToolEconomy() const;
+	/** Le QG de la partie (hôte et solo), posé par APanHubActor ; nul pour le retirer. */
+	void SetHq(const Pan::Hq::HqAuthority* InHq);
+	const Pan::Hq::HqAuthority* GetHq() const { return Hq; }
+	/** Après une livraison (capsule posée) : les outils relisent l'économie. */
+	void ResyncTools();
+
 private:
 	struct FSink;
+	struct FToolEconomyView;
 	TUniquePtr<Pan::Contracts::GameEventBus> Bus;
+	TSharedPtr<FToolEconomyView> ToolEconomy;
+	const Pan::Hq::HqAuthority* Hq = nullptr;
 	TSharedPtr<Pan::Economy::EconomyAuthority> Economy; // partagé : type incomplet ici
 	TSharedPtr<Pan::CleaningTools::ToolHost> Tools;
 	TSharedPtr<FSink> PurchaseSink;

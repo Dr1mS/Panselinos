@@ -39,6 +39,9 @@ protected:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
 
 private:
+	void TickHubScenario(class APanPlayerController* PC, class AMoonCharacter* Me, float DeltaTime);
+	/** Caméra de vue d'ensemble du scénario H (vue large du hub, décollage vu de loin). */
+	TWeakObjectPtr<class ACameraActor> HubCamera;
 	enum class EPhase : uint8 { Connect, Place, Ground, Hold, Walk, Visit, Leave, Done };
 
 	void Log(float DeltaTime);
