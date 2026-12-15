@@ -13,7 +13,7 @@ Adrien trouvait l'ère 0 trop longue (2 h 02 à 4 joueurs). Il a décidé deux c
 1. **La brosse à dents enlève toute la couche en un passage** (`layer_quarters_per_pass` : 4). Retour sur la décision du 6 décembre (4 passages d'un quart).
 2. **Les outils nettoient toute leur largeur à toute vitesse, même en marchant à 3,5 m/s** (option B du fil « Corriger la largeur du grand balai », PR #21). Le trait ne s'amincit plus : la tête traîne derrière le curseur à `head_speed_mm_s`, toujours en pleine largeur. Le débit en jeu est donc largeur × min(vitesse du geste, `head_speed_mm_s`).
 
-Il n'a pas donné de durée cible : **~1 h à 4 joueurs appliqués est une Proposition, à confirmer par Adrien.**
+**Durée cible décidée par Adrien le 15 décembre 2026 : ~1 h pour une équipe normale de 4 (profil « appliqué »)**, même si les joueurs les plus rapides finissent plus tôt.
 
 Ce que la révision change (tout est **Proposition**, sauf les deux décisions ci-dessus) :
 
@@ -27,7 +27,7 @@ Ce que la révision change (tout est **Proposition**, sauf les deux décisions c
 
 **Écarts avec le GDD à trancher par Adrien** :
 
-- **Gate VS (§8.2) : « premier véhicule en 1 à 3 h ».** Avec 1 h pour une équipe appliquée, les optimiseurs achètent l'autolaveuse vers 46 min. Le seuil des autres équipes est abaissé à 40 min, en attendant sa décision. Autre lecture possible : viser 1 h pour les plus rapides (les appliqués finiraient vers 1 h 20, les flâneurs vers 2 h).
+- **Gate VS (§8.2) : « premier véhicule en 1 à 3 h ».** Avec 1 h pour une équipe appliquée, les optimiseurs achètent l'autolaveuse vers 46 min. Adrien a choisi le 15 décembre de viser 1 h pour l'équipe normale : le seuil des autres équipes est abaissé à 40 min, et le §8.2 du GDD est à mettre à jour.
 - **Jalons du §3.5** : le premier m² tombe vers 1 min 45 au lieu de 5 min (la brosse à 3,5 m/s nettoie 35 fois plus vite qu'au GDD), le parking vers 12 min au lieu de 1 h, le stade vers 38 min au lieu de 3 h. Le tableau du §3.5 est à recalculer avec le simulateur quand l'ère 1 sera chiffrée.
 - **Tableau du §3.4.1** : la colonne « vitesse » devient la vitesse de tête jusqu'à laquelle l'outil nettoie en pleine largeur ; elle vaut au moins la marche pour les outils à main.
 

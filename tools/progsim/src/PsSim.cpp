@@ -837,13 +837,13 @@ namespace Pan::ProgSim
 		auto First = [](const RunResult& R) { return R.FirstM2Ms; };
 		auto Parking = [](const RunResult& R) { return R.ParkingMs; };
 		auto Final = [](const RunResult& R) { return R.FinalMs; };
-		// Seuils revus le 15 décembre 2026 (ère 0 raccourcie vers ~1 h, Proposition à
-		// confirmer par Adrien) : outils pleine largeur à la marche, brosse en un passage.
+		// Seuils revus le 15 décembre 2026 (ère 0 raccourcie : ~1 h pour une équipe
+		// appliquée, décidé par Adrien) : outils pleine largeur à la marche, brosse en un passage.
 		Window(St, "appliques_4", "Premier m²", First, 1, 5, "GDD §3.5 : 5 min au plus ; plus tôt depuis le 15 décembre");
 		Window(St, "appliques_4", "Parking de 10³ m²", Parking, 8, 20, "Proposition du 15 décembre ; GDD §3.5 : 1 h, à recaler");
-		Window(St, "appliques_4", "Autolaveuse achetée", Final, 55, 65, "cible ~1 h proposée le 15 décembre, ± 5 min");
+		Window(St, "appliques_4", "Autolaveuse achetée", Final, 55, 65, "cible ~1 h décidée le 15 décembre, ± 5 min");
 		for (const char* Key : { "flaneurs_4", "optimiseurs_4", "mixte_4" })
-			Window(St, Key, "Autolaveuse achetée", Final, 40, 180, "GDD §8.2 : 1 à 3 h ; plancher à 40 min pour une cible de 1 h, à confirmer");
+			Window(St, Key, "Autolaveuse achetée", Final, 40, 180, "GDD §8.2 : 1 à 3 h ; plancher à 40 min, cible de 1 h décidée le 15 décembre");
 
 		for (const char* Key : { "appliques_4", "flaneurs_4", "optimiseurs_4", "mixte_4" })
 		{

@@ -14,10 +14,10 @@
 |---|---|---|---|
 | Premier m², 4 appliqués | entre 1 et 5 min (GDD §3.5 : 5 min au plus ; plus tôt depuis le 15 décembre) | 1 min 42 s à 1 min 59 s (médiane 1 min 47 s) | OK |
 | Parking de 10³ m², 4 appliqués | entre 8 et 20 min (Proposition du 15 décembre ; GDD §3.5 : 1 h, à recaler) | 11 min 54 s à 12 min 36 s (médiane 12 min 04 s) | OK |
-| Autolaveuse achetée, 4 appliqués | entre 55 et 65 min (cible ~1 h proposée le 15 décembre, ± 5 min) | 59 min 01 s à 1h02 (médiane 1h00) | OK |
-| Autolaveuse achetée, 4 flâneurs | entre 40 et 180 min (GDD §8.2 : 1 à 3 h ; plancher à 40 min pour une cible de 1 h, à confirmer) | 1h27 à 1h34 (médiane 1h32) | OK |
-| Autolaveuse achetée, 4 optimiseurs | entre 40 et 180 min (GDD §8.2 : 1 à 3 h ; plancher à 40 min pour une cible de 1 h, à confirmer) | 44 min 52 s à 47 min 22 s (médiane 46 min 04 s) | OK |
-| Autolaveuse achetée, équipe mixte de 4 | entre 40 et 180 min (GDD §8.2 : 1 à 3 h ; plancher à 40 min pour une cible de 1 h, à confirmer) | 58 min 27 s à 1h02 (médiane 59 min 57 s) | OK |
+| Autolaveuse achetée, 4 appliqués | entre 55 et 65 min (cible ~1 h décidée le 15 décembre, ± 5 min) | 59 min 01 s à 1h02 (médiane 1h00) | OK |
+| Autolaveuse achetée, 4 flâneurs | entre 40 et 180 min (GDD §8.2 : 1 à 3 h ; plancher à 40 min, cible de 1 h décidée le 15 décembre) | 1h27 à 1h34 (médiane 1h32) | OK |
+| Autolaveuse achetée, 4 optimiseurs | entre 40 et 180 min (GDD §8.2 : 1 à 3 h ; plancher à 40 min, cible de 1 h décidée le 15 décembre) | 44 min 52 s à 47 min 22 s (médiane 46 min 04 s) | OK |
+| Autolaveuse achetée, équipe mixte de 4 | entre 40 et 180 min (GDD §8.2 : 1 à 3 h ; plancher à 40 min, cible de 1 h décidée le 15 décembre) | 58 min 27 s à 1h02 (médiane 59 min 57 s) | OK |
 | Plus long intervalle sans déblocage, 4 appliqués | 45 min au plus (GDD §3.5, règle 1) | au pire 23 min 30 s (médiane 20 min 47 s) | OK |
 | Plus long intervalle sans déblocage, 4 flâneurs | 45 min au plus (GDD §3.5, règle 1) | au pire 34 min 04 s (médiane 31 min 19 s) | OK |
 | Plus long intervalle sans déblocage, 4 optimiseurs | 45 min au plus (GDD §3.5, règle 1) | au pire 18 min 41 s (médiane 18 min 05 s) | OK |
