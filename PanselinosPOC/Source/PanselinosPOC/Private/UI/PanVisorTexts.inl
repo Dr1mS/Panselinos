@@ -87,7 +87,7 @@ static const Pan::Visor::Detail::TextEntry kVisorTextsFr[] = {
 	{ "matrice.effet.tuyau_vidage", "Vider sa r\303\251serve \303\240 12\302\240m du d\303\251p\303\264t au lieu de 4\302\240m" },
 	{ "matrice.effet.semelles_crantees", "+15\302\240% \303\240 pied, en marchant comme en courant" },
 	{ "matrice.effet.bottes_ressort", "Encore +15\302\240% \303\240 pied" },
-	{ "matrice.effet.servo_genoux", "Encore +9,5\302\240% \303\240 pied : \303\2271,45 en tout" },
+	{ "matrice.effet.servo_genoux", "Encore +9,5\302\240% \303\240 pied : \303\227" "1,45 en tout" },
 	{ "matrice.effet.ressorts_mollet", "Bonds 25\302\240% plus hauts : 3,5\302\240m au lieu de 2,8\302\240m" },
 	{ "matrice.effet.amortisseurs", "On retombe d'un bond sans perdre son \303\251lan" },
 	{ "matrice.effet.longue_detente", "Bonds jusqu'\303\240 4,4\302\240m : de quoi franchir un rebord" },
