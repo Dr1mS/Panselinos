@@ -44,6 +44,15 @@ namespace Pan::Economy
 		std::vector<MatrixEffect> Effects;
 	};
 
+	/** Bâtiment du hub, achat répétable (TxKind::Build, contrats v1.2, lot
+	 *  E0-22). Coût lu dans Data/Balance/hub_ere0.json par LoadBuildCostsFromJson. */
+	struct BuildDef
+	{
+		std::string Key;                     // clé de kEra0BuildKeys (« depot_avance »)
+		BuildId Id = 0;                      // KeyToId(Key)
+		CurrencyAmounts Cost;                // coût positif, débité à chaque achat
+	};
+
 	/** Tout ce que l'économie lit dans Data/Balance/. */
 	struct EconomyCatalog
 	{
@@ -53,6 +62,9 @@ namespace Pan::Economy
 		AreaCm2 CertificationCm2PerPoint = 0;    // 0 : pas de Points de Certification (section absente)
 		Amount DossiersPerScan = 0;              // 0 si la section heritage est absente
 		std::vector<MatrixNodeDef> Nodes;        // dans l'ordre du fichier (ordre d'affichage et de composition)
+		/** Bâtiments du hub (vide tant que hub_ere0.json n'est pas lu : tout
+		 *  TxKind::Build est alors refusé en UnknownTarget). Ordre de kEra0BuildKeys. */
+		std::vector<BuildDef> Builds;
 
 		/** Empreinte de tout ce qui précède (FNV-1a 64 bits sur des entiers) :
 		 *  deux catalogues de même empreinte donnent la même économie. */
@@ -65,6 +77,7 @@ namespace Pan::Economy
 		const MatrixNodeDef* FindNode(MatrixNodeId Id) const;
 		const MatrixNodeDef* FindNode(const std::string& Key) const;
 		const ToolDef* FindTool(ToolId Tool) const;
+		const BuildDef* FindBuild(BuildId Id) const;
 		/** Indice du nœud dans Nodes, -1 si inconnu. */
 		int NodeIndex(MatrixNodeId Id) const;
 	};
@@ -77,4 +90,15 @@ namespace Pan::Economy
 	 *  l'autolaveuse. Les mêmes règles que tools/contracts/check_balance.py,
 	 *  plus le schéma. */
 	bool LoadCatalogFromJson(const std::string& JsonText, EconomyCatalog& Out, std::vector<std::string>& OutErrors);
+
+	/** Lit les coûts des bâtiments du hub dans le texte de
+	 *  Data/Balance/hub_ere0.json (lot E0-17) et les ajoute à un catalogue déjà
+	 *  chargé par LoadCatalogFromJson (ajout du lot E0-22). Pour chaque clé de
+	 *  kEra0BuildKeys : objet « <clé> » avec « cout » { credits, certification,
+	 *  heritage } (entiers >= 0, au moins un non nul). Vérifie aussi
+	 *  contracts_version et qu'aucune clé de bâtiment ne prend le KeyToId d'un
+	 *  nœud ou d'un produit. Les autres champs du fichier (nettoyage des
+	 *  emplacements...) ne sont pas à l'économie : ignorés. Recalcule
+	 *  l'empreinte du catalogue. En cas d'erreur, InOut n'est pas modifié. */
+	bool LoadBuildCostsFromJson(const std::string& HubJsonText, EconomyCatalog& InOut, std::vector<std::string>& OutErrors);
 }
