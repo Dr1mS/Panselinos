@@ -66,7 +66,8 @@ def main(argv):
     if unlocked != {"brosse_a_dents"}:
         errors.append("outils au départ : %s au lieu de la seule brosse à dents (GDD §3.4.1)" % sorted(unlocked))
 
-    final = [k for k, n in nodes.items() if any(e["kind"] == "unlock_machine" for e in n["effects"])]
+    # Seule l'autolaveuse termine la slice (les fusées du hub, lot E0-17, sont facultatives).
+    final = [k for k, n in nodes.items() if any(e["kind"] == "unlock_machine" and e.get("machine") == "autolaveuse" for e in n["effects"])]
     required = set()
     stack = list(final)
     while stack:

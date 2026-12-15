@@ -42,7 +42,8 @@
       "dossiers": ["tools/economy/"]
     },
     "E0-5": {
-      "nom": "Simulateur de progression",
+      "nom": "Simulateur de progression et équilibrage (repris par E0-17 pour le hub)",
+      "branches": ["claude/project-thread-oykmtk", "lot/e0-17-*"],
       "modules": [],
       "dossiers": ["tools/progsim/", "PanselinosPOC/Data/Balance/", "docs/equilibrage/"]
     },
