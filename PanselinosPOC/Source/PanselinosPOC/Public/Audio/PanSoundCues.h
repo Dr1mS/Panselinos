@@ -52,6 +52,15 @@ namespace Pan::Audio
 		QuindarOpen = 19,
 		QuindarClose = 20,
 		Voice = 21,  // un fichier par ligne de P.É.N.É.L.O.P.E. (Data/Audio/voix_penelope.json)
+
+		// Hub de l'ère 0 (lot E0-21, Proposition). Joués par Pan::HubArt::HubAudio.
+		LaunchRumble = 22,      // décollage senti par les pieds, arrivé par le sol (onde sismique)
+		DebrisPatter = 23,      // grenaille d'éjectas sur la combinaison
+		BeepCountdown = 24,     // compte à rebours du pas de tir (3 bips courts, 1 long)
+		BeepDelivery = 25,      // la Terre a reçu la livraison : Crédits versés
+		CapsuleTouchdown = 26,  // capsule de la station posée, sentie par le sol
+		BeepSiloFull = 27,      // silo engorgé
+		ConveyorHum = 28,       // convoyeur de la trémie, senti par la plateforme
 	};
 
 	struct SoundCueInfo
@@ -85,6 +94,13 @@ namespace Pan::Audio
 		{ CueId::QuindarOpen, "radio_quindar_debut", SoundChannel::Radio, 1, false },
 		{ CueId::QuindarClose, "radio_quindar_fin", SoundChannel::Radio, 1, false },
 		{ CueId::Voice, "voix", SoundChannel::Radio, 0, false },
+		{ CueId::LaunchRumble, "fusee_grondement", SoundChannel::Contact, 1, false },
+		{ CueId::DebrisPatter, "fusee_grenaille", SoundChannel::Contact, 1, false },
+		{ CueId::BeepCountdown, "bip_compte_a_rebours", SoundChannel::Helmet, 1, false },
+		{ CueId::BeepDelivery, "bip_livraison", SoundChannel::Helmet, 1, false },
+		{ CueId::CapsuleTouchdown, "capsule_contact", SoundChannel::Contact, 1, false },
+		{ CueId::BeepSiloFull, "bip_silo_plein", SoundChannel::Helmet, 1, false },
+		{ CueId::ConveyorHum, "convoyeur", SoundChannel::Contact, 1, true },
 	};
 
 	constexpr size_t kNumSoundCues = sizeof(kSoundCues) / sizeof(kSoundCues[0]);

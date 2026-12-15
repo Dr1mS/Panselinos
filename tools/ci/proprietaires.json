@@ -119,6 +119,12 @@
       "branches": ["claude/project-thread-ar8m26"],
       "modules": ["UI"],
       "dossiers": ["tools/ui/"]
+    },
+    "E0-21": {
+      "nom": "Art et son du hub (Proposition)",
+      "branches": ["claude/project-thread-wrgcda"],
+      "modules": ["HubArt"],
+      "dossiers": ["PanselinosPOC/Data/HubArt/", "art/hub/", "tools/hubart/"]
     }
   }
 }

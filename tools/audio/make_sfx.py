@@ -43,6 +43,11 @@ CATEGORY_LUFS = {
     "depot": -25.0,
     "respiration": -38.0,
     "ventilation": -42.0,
+    # Hub de l'ère 0 (lot E0-21, Proposition) : la fusée se sent fort par les
+    # pieds, la capsule un peu moins, le convoyeur reste un bruit de fond.
+    "fusee": -22.0,
+    "capsule": -24.0,
+    "convoyeur": -32.0,
 }
 
 # Fréquence de coupure des contacts : le son passe par le corps et la
@@ -281,6 +286,91 @@ def rec_radio_quindar_fin(rng: np.random.Generator) -> np.ndarray:
 
 
 # ---------------------------------------------------------------------------
+# Hub de l'ère 0 (lot E0-21, Proposition). Mêmes règles : la fusée, la capsule
+# et le convoyeur ne s'entendent que par le sol (canal contact, coupé en basses
+# fréquences) ; les bips passent par le haut-parleur du casque.
+# ---------------------------------------------------------------------------
+
+
+def rec_fusee_grondement(rng: np.random.Generator) -> np.ndarray:
+    # Onde transmise par le régolithe : attaque sourde, battements lents, puis
+    # la fusée quitte le sol et le grondement retombe (Pan::HubArt::HubAudio
+    # retarde le départ de distance / 100 m/s et le coupe en fondu).
+    n = int(5.0 * SR)
+    t = _t(n)
+    env = np.clip(t / 0.35, 0.0, 1.0) ** 1.5 * np.exp(-np.maximum(t - 1.2, 0.0) / 1.4)
+    rumble = pa.lowpass(_noise(rng, n), 90.0, SR, 4)
+    beat = 0.75 + 0.25 * np.sin(2.0 * math.pi * 7.0 * t + rng.uniform(0.0, 6.28))
+    hum = sum(a * _tone(n, f) for f, a in ((31.0, 0.5), (47.0, 0.3), (62.0, 0.15)))
+    grit = pa.bandpass(_noise(rng, n), 150.0, 600.0, SR) * np.exp(-t / 0.8)
+    x = (2.0 * rumble + 0.6 * hum) * beat * env + 0.25 * grit * np.clip(t / 0.05, 0.0, 1.0)
+    return pa.fade(pa.lowpass(x, CONTACT_LOWPASS_HZ, SR, 4), SR, 5.0, 600.0)
+
+
+def rec_fusee_grenaille(rng: np.random.Generator) -> np.ndarray:
+    # Grains éjectés qui retombent sur la combinaison et autour : crépitement
+    # dense puis clairsemé, ressenti par la coque, pas entendu dans l'air.
+    n = int(4.0 * SR)
+    t = _t(n)
+    patter = np.zeros(n)
+    for _ in range(900):
+        u = rng.uniform(0.0, 1.0) ** 1.8
+        i = int(u * 3.7 * SR)
+        g = int(rng.uniform(0.002, 0.006) * SR)
+        patter[i:i + g] += rng.uniform(0.1, 0.6) * np.hanning(g)
+    patter = pa.bandpass(patter, 200.0, 1100.0, SR)
+    bed = pa.lowpass(_noise(rng, n), 300.0, SR, 2) * np.exp(-t / 1.0)
+    x = patter + 0.3 * bed
+    return pa.fade(pa.lowpass(x, CONTACT_LOWPASS_HZ, SR, 4), SR, 2.0, 400.0)
+
+
+def rec_bip_compte_a_rebours(rng: np.random.Generator) -> np.ndarray:
+    # 3 s : un bip par seconde, puis quatre bips rapides la dernière seconde
+    # (comme les feux du pas de tir : 1 Hz puis 4 Hz).
+    return _beep_seq([(988.0, 90.0, 910.0), (988.0, 90.0, 910.0),
+                      (1318.5, 70.0, 180.0), (1318.5, 70.0, 180.0), (1318.5, 70.0, 180.0), (1760.0, 160.0, 0.0)])
+
+
+def rec_bip_livraison(rng: np.random.Generator) -> np.ndarray:
+    # Accusé de réception de la Terre : arpège montant, plus long que bip_vente.
+    return _beep_seq([(783.99, 90.0, 20.0), (987.77, 90.0, 20.0), (1174.66, 90.0, 20.0), (1567.98, 320.0, 0.0)])
+
+
+def rec_bip_silo_plein(rng: np.random.Generator) -> np.ndarray:
+    # Silo engorgé : deux notes descendantes répétées, sans agressivité.
+    return _beep_seq([(740.0, 140.0, 60.0), (554.37, 200.0, 160.0), (740.0, 140.0, 60.0), (554.37, 200.0, 0.0)])
+
+
+def rec_capsule_contact(rng: np.random.Generator) -> np.ndarray:
+    # Capsule de la station qui se pose : choc lourd, puis la structure se tasse.
+    n = int(1.6 * SR)
+    thump = _sweep(n, rng.uniform(55.0, 65.0), 28.0, 120.0) * _env_exp(n, 4.0, 180.0)
+    crunch = pa.bandpass(_noise(rng, n), 100.0, 600.0, SR) * _env_exp(n, 6.0, 140.0)
+    settle = sum(a * _tone(n, f) * _env_exp(n, 30.0, tau)
+                 for f, a, tau in ((97.0, 0.35, 380.0), (211.0, 0.25, 300.0), (389.0, 0.15, 220.0)))
+    x = 1.4 * thump + 0.5 * crunch + settle
+    return pa.fade(pa.lowpass(x, 900.0, SR, 4), SR, 0.0, 250.0)
+
+
+def rec_convoyeur(rng: np.random.Generator) -> np.ndarray:
+    # Tapis du convoyeur, senti par les pieds près de ses pieds : rouleaux et
+    # petit claquement régulier des jonctions (boucle de 3 s).
+    loop_len = int(round(3.0 * SR))
+    xf = int(0.1 * SR)
+    n = loop_len + xf
+    t = _t(n)
+    roll = pa.lowpass(_noise(rng, n), 220.0, SR, 4) * (0.85 + 0.15 * np.sin(2.0 * math.pi * 2.0 * t))
+    motor = 0.4 * _tone(n, 100.0) + 0.15 * _tone(n, 200.0)
+    clack = np.zeros(n)
+    for k in range(int(3.1 / 0.5)):
+        i = int(k * 0.5 * SR)
+        g = int(0.02 * SR)
+        clack[i:i + g] += pa.bandpass(_noise(rng, g), 300.0, 900.0, SR) * np.hanning(g)
+    x = roll + motor + 0.5 * clack
+    return pa.make_seamless(pa.lowpass(x, CONTACT_LOWPASS_HZ, SR, 4), SR, loop_len)
+
+
+# ---------------------------------------------------------------------------
 # Banque : doit correspondre à kSoundCues de Public/Audio/PanSoundCues.h
 # (check_audio.py le vérifie). (clé, canal, catégorie, variantes, boucle)
 # ---------------------------------------------------------------------------
@@ -306,6 +396,14 @@ CUES = [
     ("bip_scan", "casque", "bip", 1, False),
     ("radio_quindar_debut", "radio", "quindar", 1, False),
     ("radio_quindar_fin", "radio", "quindar", 1, False),
+    # Hub de l'ère 0 (lot E0-21, Proposition).
+    ("fusee_grondement", "contact", "fusee", 1, False),
+    ("fusee_grenaille", "contact", "fusee", 1, False),
+    ("bip_compte_a_rebours", "casque", "bip", 1, False),
+    ("bip_livraison", "casque", "bip", 1, False),
+    ("capsule_contact", "contact", "capsule", 1, False),
+    ("bip_silo_plein", "casque", "bip", 1, False),
+    ("convoyeur", "contact", "convoyeur", 1, True),
 ]
 
 SFX_LICENCE = "projet"  # voir LICENCES dans make_manifest.py
