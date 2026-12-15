@@ -81,8 +81,8 @@ target_compile_definitions(test_launch PRIVATE
 if(PAN_FAST_FP AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
   message(WARNING "PAN_FAST_FP avec g++ : empreinte de référence non vérifiée")
 else()
-  # Mesurée le 15 décembre 2026 : g++ 13 et clang 18, C++17 et C++20, clang en fast-math.
-  target_compile_definitions(test_launch PRIVATE PAN_LAUNCH_REFERENCE=0x1868953b47a89553ull)
+  # Mesurée le 15 décembre 2026 (charges recalées par E0-17) : g++ 13 et clang 18, C++17 et C++20, clang en fast-math.
+  target_compile_definitions(test_launch PRIVATE PAN_LAUNCH_REFERENCE=0xca6d6d229c128a0bull)
 endif()
 
 add_test(NAME fusee_silo COMMAND test_launch)

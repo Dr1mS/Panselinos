@@ -4,9 +4,9 @@
   "product_id": 1,
   "pad": { "prepare_ms": 9000, "fill_min_ms": 3000, "countdown_ms": 3000, "flight_ms": 90000, "backlog_rockets": 2 },
   "rockets": [
-    { "key": "fusee_colis", "payload_g": 25 },
-    { "key": "fusee_navette_cargo", "machine": "fusee_navette_cargo", "payload_g": 500 },
-    { "key": "fusee_cargo", "machine": "fusee_cargo", "payload_g": 4000 },
-    { "key": "fusee_gros_porteur", "machine": "fusee_gros_porteur", "payload_g": 10000 }
+    { "key": "fusee_colis", "payload_g": 250 },
+    { "key": "fusee_navette_cargo", "machine": "fusee_navette_cargo", "payload_g": 10000 },
+    { "key": "fusee_cargo", "machine": "fusee_cargo", "payload_g": 25000 },
+    { "key": "fusee_gros_porteur", "machine": "fusee_gros_porteur", "payload_g": 40000 }
   ]
 }

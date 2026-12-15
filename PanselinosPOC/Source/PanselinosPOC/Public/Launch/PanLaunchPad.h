@@ -16,12 +16,14 @@
 // Le silo est le stock du dépôt en mode silo (DepotConfig::bSellOnUnload =
 // faux) : vider au dépôt n'y vend plus rien. Rien n'est perdu : tant que le
 // pas de tir prépare la fusée suivante, la poussière attend au silo. Quand le
-// silo dépasse BacklogRockets fusées pleines, « silo_engorge » part une fois
+// silo dépasse BacklogRockets fusées pleines (la plus grosse débloquée), « silo_engorge » part une fois
 // (P.É.N.É.L.O.P.E. invite à acheter la fusée suivante dans la Matrice).
 //
-// La fusée en service est la plus grosse que la Matrice a débloquée, choisie
-// quand le pas de tir commence à la dresser : un achat pendant un remplissage
-// vaut pour la fusée suivante (Proposition).
+// La fusée en service est choisie quand le pas de tir commence à la dresser :
+// la plus grosse que la Matrice a débloquée et que le silo remplit déjà, sinon
+// la plus petite débloquée (le Colis). Acheter une plus grosse fusée ne
+// ralentit donc jamais les paiements d'une équipe qui nettoie peu (lot E0-17,
+// Proposition). Un achat pendant un remplissage vaut pour la fusée suivante.
 //
 // Vente idempotente : la fusée n° k du pas de tir n° c est vendue sous
 // CommandId{ MachineChannel(c), k } (contrats v1.1). Après une reprise de
@@ -147,12 +149,12 @@ namespace Pan::Launch
 		static constexpr size_t kRecentDeliveries = 16;
 
 	private:
-		uint32_t SelectRocket(const IEconomyAuthority& Economy) const;
+		uint32_t SelectRocket(const IEconomyAuthority& Economy, MassG SiloG) const;
 		void Emit(IGameEventSink* Events, GameEventType Type, GameTimeMs TimeMs, int64_t Value, uint64_t Ref) const;
-		void StartPreparing(GameTimeMs T, const IEconomyAuthority& Economy);
+		void StartPreparing(GameTimeMs T, const IEconomyAuthority& Economy, MassG SiloG);
 		void StartLoading(GameTimeMs T);
 		void Deliver(GameTimeMs Now, Depot::Depot& Silo, IEconomyAuthority& Economy, IGameEventSink* Events);
-		void CheckBacklog(GameTimeMs Now, const Depot::Depot& Silo, IGameEventSink* Events);
+		void CheckBacklog(GameTimeMs Now, const Depot::Depot& Silo, const IEconomyAuthority& Economy, IGameEventSink* Events);
 
 		PadConfig Cfg;
 		LaunchBalance Balance;

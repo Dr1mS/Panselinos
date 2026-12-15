@@ -112,7 +112,7 @@ namespace Pan::Contracts
 		{ GameEventType::RocketFull, "fusee_pleine", EventScope::Host, "E0-16", "g à bord", "KeyToId(clé de la fusée)" },
 		{ GameEventType::RocketLaunched, "fusee_decolle", EventScope::Host, "E0-16", "g à bord", "KeyToId(clé de la fusée)" },
 		{ GameEventType::RocketDelivered, "fusee_livree", EventScope::Host, "E0-16", "Crédits Albédo reçus", "g livrés" },
-		{ GameEventType::SiloBacklog, "silo_engorge", EventScope::Host, "E0-16", "g en attente au silo", "KeyToId(clé de la fusée en service)" },
+		{ GameEventType::SiloBacklog, "silo_engorge", EventScope::Host, "E0-16", "g en attente au silo", "KeyToId(clé de la plus grosse fusée débloquée)" },
 
 		{ GameEventType::CellEntered, "cellule_entree", EventScope::Local, "E0-1", "propreté de la cellule (0..255)", "CellId" },
 		{ GameEventType::SiteApproached, "site_proche", EventScope::Local, "E0-8", "-", "SiteId" },

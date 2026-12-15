@@ -10,14 +10,19 @@ namespace Pan::Launch
 	{
 	}
 
-	uint32_t LaunchPad::SelectRocket(const IEconomyAuthority& Economy) const
+	uint32_t LaunchPad::SelectRocket(const IEconomyAuthority& Economy, MassG SiloG) const
 	{
-		uint32_t Best = 0;
+		// La plus grosse fusée débloquée que le silo remplit déjà ; sinon la plus
+		// petite débloquée (lot E0-17, Proposition : acheter une grosse fusée ne
+		// ralentit jamais les paiements d'une équipe qui nettoie peu).
+		uint32_t Smallest = 0, Best = 0;
 		for (const RocketDef& R : Balance.Rockets)  // de la plus petite à la plus grosse
 		{
-			if (R.Machine == MachineId::None || Economy.IsMachineUnlocked(R.Machine)) Best = R.Id;
+			if (R.Machine != MachineId::None && !Economy.IsMachineUnlocked(R.Machine)) continue;
+			if (Smallest == 0) Smallest = R.Id;
+			if (R.PayloadG <= SiloG) Best = R.Id;
 		}
-		return Best;
+		return Best != 0 ? Best : Smallest;
 	}
 
 	void LaunchPad::Emit(IGameEventSink* Events, GameEventType Type, GameTimeMs TimeMs, int64_t Value, uint64_t Ref) const
@@ -34,13 +39,13 @@ namespace Pan::Launch
 		Events->OnGameEvent(E);
 	}
 
-	void LaunchPad::StartPreparing(GameTimeMs T, const IEconomyAuthority& Economy)
+	void LaunchPad::StartPreparing(GameTimeMs T, const IEconomyAuthority& Economy, MassG SiloG)
 	{
 		S.Phase = PadPhase::Preparing;
 		S.PhaseStartMs = T;
 		S.LoadedG = 0;
 		S.FillCarry = 0;
-		S.Rocket = SelectRocket(Economy);
+		S.Rocket = SelectRocket(Economy, SiloG);
 	}
 
 	void LaunchPad::StartLoading(GameTimeMs T)
@@ -57,7 +62,7 @@ namespace Pan::Launch
 		if (!S.bStarted)
 		{
 			S.bStarted = true;
-			S.Rocket = SelectRocket(Economy);
+			S.Rocket = SelectRocket(Economy, Silo.StockG());
 			S.LoadedG = 0;
 			StartLoading(Now);
 		}
@@ -117,12 +122,12 @@ namespace Pan::Launch
 			F.ArrivalMs = End + Balance.FlightMs;
 			S.InFlight.push_back(F);
 			Emit(Events, GameEventType::RocketLaunched, End, F.PayloadG, F.Rocket);
-			StartPreparing(End, Economy);
+			StartPreparing(End, Economy, Silo.StockG());
 		}
 		S.LastMs = Now;
 
 		Deliver(Now, Silo, Economy, Events);
-		CheckBacklog(Now, Silo, Events);
+		CheckBacklog(Now, Silo, Economy, Events);
 	}
 
 	void LaunchPad::Deliver(GameTimeMs Now, Depot::Depot& Silo, IEconomyAuthority& Economy, IGameEventSink* Events)
@@ -166,15 +171,22 @@ namespace Pan::Launch
 		if (Done > 0) S.InFlight.erase(S.InFlight.begin(), S.InFlight.begin() + static_cast<std::ptrdiff_t>(Done));
 	}
 
-	void LaunchPad::CheckBacklog(GameTimeMs Now, const Depot::Depot& Silo, IGameEventSink* Events)
+	void LaunchPad::CheckBacklog(GameTimeMs Now, const Depot::Depot& Silo, const IEconomyAuthority& Economy, IGameEventSink* Events)
 	{
-		const RocketDef* Rocket = Balance.Find(S.Rocket);
+		// Engorgé par rapport à la plus grosse fusée débloquée (lot E0-17) : le
+		// pas de tir peut charger un Colis pendant que le silo monte vers une
+		// Navette-cargo, sans que ce soit un engorgement.
+		const RocketDef* Rocket = nullptr;
+		for (const RocketDef& R : Balance.Rockets)
+		{
+			if (R.Machine == MachineId::None || Economy.IsMachineUnlocked(R.Machine)) Rocket = &R;
+		}
 		if (!Rocket || Balance.BacklogRockets <= 0) return;
 		const MassG Stock = Silo.StockG();
 		if (!S.bBacklog && Stock >= Rocket->PayloadG * Balance.BacklogRockets)
 		{
 			S.bBacklog = true;
-			Emit(Events, GameEventType::SiloBacklog, Now, Stock, S.Rocket);
+			Emit(Events, GameEventType::SiloBacklog, Now, Stock, Rocket->Id);
 		}
 		else if (S.bBacklog && Stock < Rocket->PayloadG)
 		{

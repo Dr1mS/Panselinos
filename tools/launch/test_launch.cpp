@@ -36,6 +36,8 @@ using Pan::CleaningTools::Reserve;
 using Pan::Economy::EconomyAuthority;
 using Pan::Economy::EconomyCatalog;
 using Pan::Economy::EconomyOptions;
+using Pan::Economy::MatrixNodeDef;
+using Pan::Economy::ToolDef;
 
 namespace
 {
@@ -88,19 +90,12 @@ namespace
 		}
 	};
 
-	/** Nœuds de la Matrice qui débloquent les fusées (Proposition, coûts d'exemple :
-	 *  E0-17 les fixe dans Data/Balance/). */
-	const char* kRocketNodes =
-		"\"matrix\": [\n"
-		"    { \"key\": \"fusee_navette_cargo\", \"cost\": { \"credits\": 10 }, \"requires\": [\"balayette\"], \"effects\": [ { \"kind\": \"unlock_machine\", \"machine\": \"fusee_navette_cargo\" } ] },\n"
-		"    { \"key\": \"fusee_cargo\", \"cost\": { \"credits\": 20 }, \"requires\": [\"fusee_navette_cargo\"], \"effects\": [ { \"kind\": \"unlock_machine\", \"machine\": \"fusee_cargo\" } ] },\n"
-		"    { \"key\": \"fusee_gros_porteur\", \"cost\": { \"credits\": 30 }, \"requires\": [\"fusee_cargo\"], \"effects\": [ { \"kind\": \"unlock_machine\", \"machine\": \"fusee_gros_porteur\" } ] },\n";
-
-	bool LoadCatalog(EconomyCatalog& Out, bool bWithRockets)
+	/** Data/Balance/ere0.json tel quel : depuis le lot E0-17, ses nœuds de la
+	 *  Matrice débloquent aussi les fusées (Navette-cargo, Cargo, Gros-porteur). */
+	bool LoadCatalog(EconomyCatalog& Out)
 	{
-		std::string Text = ReadFile(PAN_BALANCE_DATA);
+		const std::string Text = ReadFile(PAN_BALANCE_DATA);
 		if (Text.empty()) return false;
-		if (bWithRockets) Text = ReplaceOnce(Text, "\"matrix\": [\n", kRocketNodes);
 		std::vector<std::string> Errors;
 		const bool bOk = Pan::Economy::LoadCatalogFromJson(Text, Out, Errors);
 		for (const std::string& E : Errors) std::printf("  catalogue : %s\n", E.c_str());
@@ -138,6 +133,23 @@ namespace
 
 	Amount Credits(const IEconomyAuthority& E) { return E.GetWallet().Balances[Currency::Credits]; }
 
+	/** Débit nominal d'un outil de l'équilibrage, en mg/s (largeur × vitesse de tête × poussière). */
+	int64_t ToolRateMgPerS(const EconomyCatalog& Cat, ToolId T)
+	{
+		const ToolDef* D = Cat.FindTool(T);
+		return D ? D->Base.ThroughputMm2PerS() * Cat.DustDensityGPerM2 / 1000 : 0;
+	}
+	MassG ToolReserveG(const EconomyCatalog& Cat, ToolId T)
+	{
+		const ToolDef* D = Cat.FindTool(T);
+		return D ? D->Base.ReserveCapacityG : 0;
+	}
+	Amount NodeCredits(const EconomyCatalog& Cat, const char* Key)
+	{
+		const MatrixNodeDef* N = Cat.FindNode(std::string(Key));
+		return N ? N->Cost[Currency::Credits] : -1;
+	}
+
 	// ------------------------------------------------------------------------
 
 	void TestBalance()
@@ -145,28 +157,30 @@ namespace
 		const LaunchBalance B = LoadLaunch();
 		Check(B.Rockets.size() == 4, "4 fusées");
 		if (B.Rockets.size() != 4) return;
-		Check(B.Rockets[0].Key == "fusee_colis" && B.Rockets[0].Machine == MachineId::None && B.Rockets[0].PayloadG == 25, "Colis 25 g, sans nœud");
-		Check(B.Rockets[1].Machine == MachineId::RocketShuttle && B.Rockets[1].PayloadG == 500, "Navette-cargo 500 g");
-		Check(B.Rockets[2].Machine == MachineId::RocketCargo && B.Rockets[2].PayloadG == 4000, "Cargo 4 kg");
-		Check(B.Rockets[3].Machine == MachineId::RocketHeavy && B.Rockets[3].PayloadG == 10000, "Gros-porteur 10 kg");
+		// Charges recalées par E0-17 sur l'ère 0 en 1 h (PR 22) : règle des 2 minutes,
+		// recalculée par tools/launch/dimensionner.py (test fusee_charges_2_minutes).
+		Check(B.Rockets[0].Key == "fusee_colis" && B.Rockets[0].Machine == MachineId::None && B.Rockets[0].PayloadG == 250, "Colis 250 g, sans nœud");
+		Check(B.Rockets[1].Machine == MachineId::RocketShuttle && B.Rockets[1].PayloadG == 10000, "Navette-cargo 10 kg");
+		Check(B.Rockets[2].Machine == MachineId::RocketCargo && B.Rockets[2].PayloadG == 25000, "Cargo 25 kg");
+		Check(B.Rockets[3].Machine == MachineId::RocketHeavy && B.Rockets[3].PayloadG == 40000, "Gros-porteur 40 kg");
 		Check(B.MinCycleMs() == 15000 && B.FlightMs == 90000, "cycle de 15 s, vol de 90 s (plan du hub)");
-		// Débits maximaux du plan : 1,7 / 33 / 270 / 670 g/s.
-		Check(B.MaxThroughputGPerHour(B.Rockets[0]) == 6000, "Colis : 1,7 g/s");
-		Check(B.MaxThroughputGPerHour(B.Rockets[1]) == 120000, "Navette-cargo : 33 g/s");
-		Check(B.MaxThroughputGPerHour(B.Rockets[2]) == 960000, "Cargo : 270 g/s");
-		Check(B.MaxThroughputGPerHour(B.Rockets[3]) == 2400000, "Gros-porteur : 670 g/s");
+		// Débits maximaux : 17 / 667 / 1 667 / 2 667 g/s.
+		Check(B.MaxThroughputGPerHour(B.Rockets[0]) == 60000, "Colis : 17 g/s");
+		Check(B.MaxThroughputGPerHour(B.Rockets[1]) == 2400000, "Navette-cargo : 667 g/s");
+		Check(B.MaxThroughputGPerHour(B.Rockets[2]) == 6000000, "Cargo : 1 667 g/s");
+		Check(B.MaxThroughputGPerHour(B.Rockets[3]) == 9600000, "Gros-porteur : 2 667 g/s");
 
 		const std::string Good = ReadFile(PAN_LAUNCH_DATA);
 		struct Bad { const char* From; const char* To; const char* Why; };
 		const Bad Cases[] = {
 			{ "\"product_id\": 1", "\"product_id\": 1, \"inconnu\": 2", "champ inconnu refusé" },
 			{ "\"contracts_version\": 1", "\"contracts_version\": 7", "version des contrats vérifiée" },
-			{ "{ \"key\": \"fusee_colis\", \"payload_g\": 25 }", "{ \"key\": \"fusee_colis\", \"machine\": \"fusee_cargo\", \"payload_g\": 25 }", "première fusée sans nœud" },
-			{ "\"payload_g\": 4000", "\"payload_g\": 400", "charges croissantes" },
+			{ "{ \"key\": \"fusee_colis\", \"payload_g\": 250 }", "{ \"key\": \"fusee_colis\", \"machine\": \"fusee_cargo\", \"payload_g\": 250 }", "première fusée sans nœud" },
+			{ "\"payload_g\": 25000", "\"payload_g\": 400", "charges croissantes" },
 			{ "\"machine\": \"fusee_cargo\"", "\"machine\": \"autolaveuse\"", "seules les machines de fusée" },
 			{ "\"machine\": \"fusee_cargo\"", "\"machine\": \"fusee_navette_cargo\"", "une machine par fusée" },
 			{ "\"flight_ms\": 90000", "\"flight_ms\": 0", "vol de durée nulle refusé" },
-			{ "\"payload_g\": 25", "\"payload_g\": 2.5", "charge entière" },
+			{ "\"payload_g\": 250", "\"payload_g\": 2.5", "charge entière" },
 		};
 		for (const Bad& C : Cases)
 		{
@@ -181,7 +195,7 @@ namespace
 	void TestCatalogAcceptsRockets()
 	{
 		EconomyCatalog Cat;
-		Check(LoadCatalog(Cat, true), "la Matrice accepte les nœuds « unlock_machine » des fusées (E0-4, contrats v1.1)");
+		Check(LoadCatalog(Cat), "la Matrice accepte les nœuds « unlock_machine » des fusées (E0-4, contrats v1.1)");
 		EconomyAuthority Eco(Cat);
 		Check(!Eco.IsMachineUnlocked(MachineId::RocketShuttle), "Navette-cargo verrouillée au départ");
 		int Rockets = 0;
@@ -197,7 +211,7 @@ namespace
 	void TestSiloDepot()
 	{
 		EconomyCatalog Cat;
-		if (!LoadCatalog(Cat, false)) { Check(false, "catalogue"); return; }
+		if (!LoadCatalog(Cat)) { Check(false, "catalogue"); return; }
 		EconomyAuthority Eco(Cat);
 		EventLog Log;
 		Depot Silo(SiloConfig(Cat));
@@ -216,7 +230,7 @@ namespace
 	void TestCycle()
 	{
 		EconomyCatalog Cat;
-		if (!LoadCatalog(Cat, true)) { Check(false, "catalogue"); return; }
+		if (!LoadCatalog(Cat)) { Check(false, "catalogue"); return; }
 		EconomyAuthority Eco(Cat);
 		EventLog Log;
 		Eco.SetEventSink(&Log);
@@ -226,16 +240,16 @@ namespace
 
 		P.Tick(0, Silo, Eco, &Log);
 		PadView V = P.View(0, Silo);
-		Check(V.Phase == PadPhase::Loading && V.Rocket == KeyToId("fusee_colis") && V.PayloadG == 25 && V.LoadedG == 0, "au départ : un Colis vide, prêt à remplir");
+		Check(V.Phase == PadPhase::Loading && V.Rocket == KeyToId("fusee_colis") && V.PayloadG == 250 && V.LoadedG == 0, "au départ : un Colis vide, prêt à remplir");
 
 		Reserve R;
-		R.SetCapacity(40);
-		R.Add(40);
+		R.SetCapacity(300);  // une réserve de brosse à dents (Data/Balance/)
+		R.Add(300);
 		Silo.Unload(UnloadRequest{ CommandId{ 1, 1 }, Silo.Config().Depot, 1000 }, Silo.Config().Position, R, Eco, &Log);
 		GameTimeMs Now = 1000;
 		P.Tick(Now, Silo, Eco, &Log);  // horloge de remplissage : 1 s depuis le départ
 		V = P.View(Now, Silo);
-		Check(V.LoadedG > 0 && V.LoadedG < 25, "la jauge monte à vue (pas d'un coup)", std::to_string(V.LoadedG));
+		Check(V.LoadedG > 0 && V.LoadedG < 250, "la jauge monte à vue (pas d'un coup)", std::to_string(V.LoadedG));
 		GameTimeMs FullAt = -1, LaunchAt = -1;
 		for (; Now <= 200000; Now += 100)
 		{
@@ -246,7 +260,7 @@ namespace
 				LaunchAt = Log.First(GameEventType::RocketLaunched)->TimeMs;
 				Check(Credits(Eco) == 0, "pas payé au décollage");
 				V = P.View(Now, Silo);
-				Check(V.Phase == PadPhase::Preparing && V.InFlight.size() == 1 && V.InFlight[0].PayloadG == 25, "décollé : le pas de tir prépare la suivante");
+				Check(V.Phase == PadPhase::Preparing && V.InFlight.size() == 1 && V.InFlight[0].PayloadG == 250, "décollé : le pas de tir prépare la suivante");
 			}
 			if (Log.Count(GameEventType::RocketDelivered) > 0) break;
 		}
@@ -254,16 +268,16 @@ namespace
 		Check(LaunchAt == FullAt + 3000, "compte à rebours de 3 s");
 		const GameEvent* D = Log.First(GameEventType::RocketDelivered);
 		Check(D && D->TimeMs == LaunchAt + 90000, "livrée 90 s après le décollage");
-		// 25 g à 100 CA/kg = 2,5 CA : 2 Crédits, le demi-Crédit reste à la Vérité.
-		Check(D && D->Value == 2 && D->Ref == 25 && Credits(Eco) == 2, "payé à l'arrivée : prix × masse", D ? std::to_string(D->Value) : "");
+		// 250 g à 100 CA/kg = 25 CA.
+		Check(D && D->Value == 25 && D->Ref == 250 && Credits(Eco) == 25, "payé à l'arrivée : prix × masse", D ? std::to_string(D->Value) : "");
 		Check(D && D->Player == kNoPlayer && D->bHasWhere, "événement d'équipe, au pas de tir");
 		const GameEvent* Sale = Log.First(GameEventType::SaleCompleted);
 		Check(Sale && Sale->Player == MachineChannel(0) && IsMachineChannel(Sale->Player), "la vente passe par le canal du pas de tir");
-		Check(Silo.StockG() + P.View(Now, Silo).LoadedG == 15, "les 15 g restants attendent la fusée suivante");
+		Check(Silo.StockG() + P.View(Now, Silo).LoadedG == 50, "les 50 g restants attendent la fusée suivante");
 
-		// Deuxième Colis : 15 g ne suffisent pas, la fusée attend sans partir.
+		// Deuxième Colis : 50 g ne suffisent pas, la fusée attend sans partir.
 		for (Now += 100; Now <= 400000; Now += 1000) P.Tick(Now, Silo, Eco, &Log);
-		Check(Log.Count(GameEventType::RocketLaunched) == 1 && P.View(Now, Silo).LoadedG == 15, "une fusée ne part que pleine");
+		Check(Log.Count(GameEventType::RocketLaunched) == 1 && P.View(Now, Silo).LoadedG == 50, "une fusée ne part que pleine");
 	}
 
 	/** Joue une équipe qui nettoie à Rate g/s chacun et vide sa réserve dès qu'elle est pleine. */
@@ -304,37 +318,47 @@ namespace
 
 	void TestSolo()
 	{
-		// Joueur seul, brosse à dents (0,2 g/s, réserve 40 g, main avant la PR 22).
+		// Joueur seul à la brosse à dents, au débit nominal de Data/Balance/ (sans marche :
+		// le simulateur tools/progsim mesure le cas réel, environ 4 min 30 s depuis l'arrivée).
 		EconomyCatalog Cat;
-		if (!LoadCatalog(Cat, true)) { Check(false, "catalogue"); return; }
+		if (!LoadCatalog(Cat)) { Check(false, "catalogue"); return; }
 		EconomyAuthority Eco(Cat);
 		EventLog Log;
 		Depot Silo(SiloConfig(Cat));
-		LaunchPad P(Pad(0), LoadLaunch());
-		Team Solo(1, 40, 200);
-		GameTimeMs Paid = -1;
+		const LaunchBalance B = LoadLaunch();
+		LaunchPad P(Pad(0), B);
+		const MassG Reserve0 = ToolReserveG(Cat, ToolId::Toothbrush);
+		const int64_t Rate = ToolRateMgPerS(Cat, ToolId::Toothbrush);
+		Team Solo(1, Reserve0, Rate);
+		GameTimeMs Paid = -1, FirstUnload = -1;
 		for (GameTimeMs Now = 0; Now <= 900000 && Paid < 0; Now += 100)
 		{
 			Solo.Step(Now, 100, Silo, Eco, &Log);
+			if (FirstUnload < 0 && Silo.TotalDepositedG() > 0) FirstUnload = Now;
 			P.Tick(Now, Silo, Eco, &Log);
 			if (Credits(Eco) > 0) Paid = Now;
 		}
-		Check(Paid >= 270000 && Paid <= 330000, "joueur seul : payé environ 5 min après son arrivée (réponse n° 4 du plan)", std::to_string(Paid / 1000) + " s");
-		std::printf("  joueur seul à la brosse : premiers Crédits à %lld s\n", static_cast<long long>(Paid / 1000));
+		Check(B.Rockets[0].PayloadG <= Reserve0, "le Colis tient dans une réserve de brosse : payé dès le premier vidage");
+		// Premier vidage, puis remplissage (3 s), compte à rebours (3 s) et vol (90 s).
+		const GameTimeMs Expected = FirstUnload + B.FillMinMs + B.CountdownMs + B.FlightMs;
+		Check(FirstUnload > 0 && Paid >= Expected - 1000 && Paid <= Expected + 1000, "joueur seul : payé une fusée après son premier vidage",
+			std::to_string(FirstUnload / 1000) + " s puis " + std::to_string(Paid / 1000) + " s");
+		std::printf("  joueur seul à la brosse : premier vidage à %lld s, premiers Crédits à %lld s\n", static_cast<long long>(FirstUnload / 1000), static_cast<long long>(Paid / 1000));
 	}
 
 	void TestTeamAndBacklog()
 	{
 		EconomyCatalog Cat;
-		if (!LoadCatalog(Cat, true)) { Check(false, "catalogue"); return; }
+		if (!LoadCatalog(Cat)) { Check(false, "catalogue"); return; }
 		EconomyAuthority Eco(Cat);
 		EventLog Log;
 		Eco.SetEventSink(&Log);
 		const LaunchBalance B = LoadLaunch();
 		Depot Silo(SiloConfig(Cat));
 		LaunchPad P(Pad(0), B);
-		// 4 joueurs à la balayette (5 g/s chacun, réserve 500 g), encore avec le Colis.
-		Team Four(4, 500, 5000);
+		// 4 joueurs à la balayette (débit nominal et réserve de Data/Balance/), encore avec le Colis.
+		const int64_t Rate = ToolRateMgPerS(Cat, ToolId::HandBroom);
+		Team Four(4, ToolReserveG(Cat, ToolId::HandBroom), Rate);
 		GameTimeMs Now = 0;
 		for (; Now <= 600000; Now += 100)
 		{
@@ -343,7 +367,7 @@ namespace
 		}
 		Check(Log.Count(GameEventType::SiloBacklog) == 1, "le Colis ne suit pas 4 balayettes : « silo_engorge », une seule fois");
 		const int ColisLaunches = Log.Count(GameEventType::RocketLaunched);
-		// Premier vidage à 25 s (réserve décalée), puis une fusée toutes les 15 s : ~38.
+		// Premier vidage vers 17 s (réserves décalées), puis une fusée toutes les 15 s : ~38.
 		Check(ColisLaunches >= 36 && ColisLaunches <= 39, "le pas de tir tourne à son débit maximal (une fusée toutes les 15 s)", std::to_string(ColisLaunches));
 
 		// L'équipe achète la balayette puis la Navette-cargo dans la Matrice.
@@ -370,7 +394,7 @@ namespace
 		{
 			Four.Step(Now, 100, Silo, Eco, &Log);
 			P.Tick(Now, Silo, Eco, &Log);
-			if (CaughtUpAt < 0 && Silo.StockG() < 500 && P.View(Now, Silo).Rocket == KeyToId("fusee_navette_cargo")) CaughtUpAt = Now;
+			if (CaughtUpAt < 0 && Silo.StockG() < B.Rockets[1].PayloadG && P.View(Now, Silo).Rocket == KeyToId("fusee_navette_cargo")) CaughtUpAt = Now;
 		}
 		for (size_t I = EventsBefore; I < Log.Events.size(); ++I)
 		{
@@ -390,8 +414,8 @@ namespace
 		Check(FirstShuttle > 0, "la Navette-cargo part après le Colis en cours");
 		Check(CaughtUpAt > 0 && Gaps >= 20, "le silo engorgé est rattrapé", std::to_string(CaughtUpAt));
 		const GameTimeMs MeanGap = Gaps > 0 ? SumGap / Gaps : 0;
-		// 4 × 5 g/s = 20 g/s ; 500 g toutes les 25 s : « une fusée toutes les 30 s environ » (plan).
-		Check(MeanGap >= 23000 && MeanGap <= 30000, "à 4, une Navette-cargo toutes les 25 à 30 s", std::to_string(MeanGap));
+		// 4 × 87,5 g/s = 350 g/s ; 10 kg toutes les 29 s : « une fusée toutes les 30 s environ » (plan).
+		Check(MeanGap >= 25000 && MeanGap <= 33000, "à 4, une Navette-cargo toutes les 25 à 33 s", std::to_string(MeanGap));
 		std::printf("  4 balayettes + Navette-cargo : une fusée toutes les %.1f s en moyenne (écart max %.1f s)\n",
 			double(MeanGap) / 1000.0, double(MaxGap) / 1000.0);
 
@@ -402,9 +426,59 @@ namespace
 		MassG InFlight = 0;
 		for (const Flight& F : V.InFlight) InFlight += F.PayloadG;
 		Check(Four.Collected == InReserves + Silo.StockG() + V.LoadedG + InFlight + V.DeliveredG, "rien n'est perdu");
-		// Achats : balayette 15 CA (Data/Balance/ere0.json) + Navette-cargo 10 CA (nœud d'exemple).
-		Check(V.CreditsEarned == Credits(Eco) + 25, "les Crédits viennent des livraisons (moins les 2 achats)",
+		// Achats : balayette + Navette-cargo, aux prix de Data/Balance/ere0.json.
+		Check(V.CreditsEarned == Credits(Eco) + NodeCredits(Cat, "balayette") + NodeCredits(Cat, "fusee_navette_cargo"), "les Crédits viennent des livraisons (moins les 2 achats)",
 			std::to_string(V.CreditsEarned) + " / " + std::to_string(Credits(Eco)));
+	}
+
+	/** Lot E0-17 : la fusée en service est la plus grosse que le silo remplit déjà,
+	 *  sinon le Colis ; l'engorgement se mesure à la plus grosse fusée débloquée. */
+	void TestRocketChoice()
+	{
+		EconomyCatalog Cat;
+		if (!LoadCatalog(Cat)) { Check(false, "catalogue"); return; }
+		EconomyAuthority Eco(Cat);
+		EventLog Log;
+		Eco.SetEventSink(&Log);
+		const LaunchBalance B = LoadLaunch();
+		Depot Silo(SiloConfig(Cat));
+		Check(Eco.SubmitAsHost(TxKind::Sale, uint32_t(ProductId::RawDust), 100000, 0).IsAccepted(), "Crédits pour le test (100 kg vendus par l'hôte)");
+		uint32_t Tx = 0;
+		for (const char* Key : { "balayette", "fusee_navette_cargo" })
+		{
+			TxRequest Buy;
+			Buy.Kind = TxKind::Purchase;
+			Buy.Quantity = 1;
+			Buy.Id = CommandId{ 1, ++Tx };
+			Buy.Target = KeyToId(Key);
+			Check(Eco.Submit(Buy).IsAccepted(), "achat pour le test", Key);
+		}
+		LaunchPad P(Pad(0), B);
+		auto Deposit = [&](MassG G, GameTimeMs Now) {
+			Reserve R;
+			R.SetCapacity(G);
+			R.Add(G);
+			Silo.Unload(UnloadRequest{ CommandId{ 2, ++Tx }, Silo.Config().Depot, Now }, Silo.Config().Position, R, Eco, &Log);
+		};
+		P.Tick(0, Silo, Eco, &Log);
+		Check(P.View(0, Silo).Rocket == KeyToId("fusee_colis"), "Navette-cargo débloquée mais silo vide : un Colis, payé sans attendre 10 kg");
+		Deposit(300, 0);
+		GameTimeMs Now = 0;
+		for (; Now <= 30000; Now += 100) P.Tick(Now, Silo, Eco, &Log);
+		Check(Log.Count(GameEventType::RocketLaunched) == 1 && Log.Count(GameEventType::SiloBacklog) == 0, "300 g : un Colis part, pas d'engorgement (comparé à la Navette-cargo)");
+		Deposit(12000, Now);
+		const int Before = Log.Count(GameEventType::RocketLaunched);
+		GameTimeMs ShuttleAt = -1;
+		for (; Now <= 60000; Now += 100)
+		{
+			P.Tick(Now, Silo, Eco, &Log);
+			if (ShuttleAt < 0 && P.View(Now, Silo).Rocket == KeyToId("fusee_navette_cargo")) ShuttleAt = Now;
+		}
+		Check(ShuttleAt > 0 && Log.Count(GameEventType::RocketLaunched) > Before, "le silo remplit une Navette-cargo : elle est dressée à la place du Colis");
+		Deposit(30000, Now);
+		P.Tick(Now + 100, Silo, Eco, &Log);
+		const GameEvent* Jam = Log.First(GameEventType::SiloBacklog);
+		Check(Jam && Jam->Ref == KeyToId("fusee_navette_cargo"), "silo engorgé : 2 Navettes-cargo pleines en attente, signalé une fois");
 	}
 
 	/** Économie qui refuse toutes les ventes, ou qui n'est pas l'autorité. */
@@ -431,8 +505,8 @@ namespace
 	void FillAndFly(LaunchPad& P, Depot& Silo, IEconomyAuthority& Eco, EventLog& Log, GameTimeMs Until)
 	{
 		Reserve R;
-		R.SetCapacity(25);
-		R.Add(25);
+		R.SetCapacity(250);  // un Colis
+		R.Add(250);
 		Silo.Unload(UnloadRequest{ CommandId{ 1, 1 }, Silo.Config().Depot, 0 }, Silo.Config().Position, R, Eco, &Log);
 		for (GameTimeMs Now = 0; Now <= Until; Now += 100) P.Tick(Now, Silo, Eco, &Log);
 	}
@@ -440,7 +514,7 @@ namespace
 	void TestIdempotenceAndRefusal()
 	{
 		EconomyCatalog Cat;
-		if (!LoadCatalog(Cat, true)) { Check(false, "catalogue"); return; }
+		if (!LoadCatalog(Cat)) { Check(false, "catalogue"); return; }
 		const LaunchBalance B = LoadLaunch();
 
 		// Reprise : on sauve juste avant l'arrivée, la vente part, on reprend la sauvegarde.
@@ -455,11 +529,11 @@ namespace
 		P.Tick(200000, Silo, Eco, &Log);
 		const Amount After = Credits(Eco);
 		const uint64_t LedgerAfter = Eco.GetWallet().LedgerSize;
-		Check(After == 2 && P.View(200000, Silo).FlightsPaid == 1, "livrée et payée");
+		Check(After == 25 && P.View(200000, Silo).FlightsPaid == 1, "livrée et payée");
 		Check(P.Restore(Saved) && P.StateHash() == HashSaved, "reprise de la sauvegarde");
 		P.Tick(200000, Silo, Eco, &Log);
 		Check(Credits(Eco) == After && Eco.GetWallet().LedgerSize == LedgerAfter, "livraison rejouée : la Vérité renvoie la vente d'origine, rien n'est payé deux fois");
-		Check(P.RecentDeliveries().size() == 1 && P.RecentDeliveries()[0].bPaid && P.RecentDeliveries()[0].Credits == 2, "le rejeu donne la même issue");
+		Check(P.RecentDeliveries().size() == 1 && P.RecentDeliveries()[0].bPaid && P.RecentDeliveries()[0].Credits == 25, "le rejeu donne la même issue");
 		Check(P.RecentDeliveries()[0].Sale.Request.Id == (CommandId{ MachineChannel(0), 1 }), "CommandId { canal du pas de tir, n° du vol }");
 
 		PadSnapshot Broken = Saved;
@@ -473,7 +547,7 @@ namespace
 		LaunchPad P2(Pad(0), B);
 		FillAndFly(P2, Silo2, No, Log2, 100000);
 		Check(Log2.Count(GameEventType::RocketLaunched) == 1 && Log2.Count(GameEventType::RocketDelivered) == 0, "refusée : pas de « fusee_livree »");
-		Check(P2.View(100000, Silo2).InFlight.empty() && Silo2.StockG() + P2.View(100000, Silo2).LoadedG == 25, "refusée : les 25 g reviennent au silo");
+		Check(P2.View(100000, Silo2).InFlight.empty() && Silo2.StockG() + P2.View(100000, Silo2).LoadedG == 250, "refusée : les 250 g reviennent au silo");
 
 		// Cette machine ne tient pas l'économie : la fusée reste en vol, on réessaie.
 		RefusingEconomy Mirror;
@@ -490,14 +564,14 @@ namespace
 	void TestTwoPadsAndJump()
 	{
 		EconomyCatalog Cat;
-		if (!LoadCatalog(Cat, true)) { Check(false, "catalogue"); return; }
+		if (!LoadCatalog(Cat)) { Check(false, "catalogue"); return; }
 		EconomyAuthority Eco(Cat);
 		EventLog Log;
 		Eco.SetEventSink(&Log);
 		const LaunchBalance B = LoadLaunch();
 		Depot Silo(SiloConfig(Cat));
 		LaunchPad A(Pad(0), B), Bp(Pad(1), B);
-		Team Four(4, 500, 5000);
+		Team Four(4, ToolReserveG(Cat, ToolId::HandBroom), ToolRateMgPerS(Cat, ToolId::HandBroom));
 		GameTimeMs Now = 0;
 		for (; Now <= 300000; Now += 100)
 		{
@@ -534,13 +608,13 @@ namespace
 	uint64_t Fingerprint()
 	{
 		EconomyCatalog Cat;
-		if (!LoadCatalog(Cat, true)) return 0;
+		if (!LoadCatalog(Cat)) return 0;
 		EconomyAuthority Eco(Cat);
 		EventLog Log;
 		Eco.SetEventSink(&Log);
 		Depot Silo(SiloConfig(Cat));
 		LaunchPad P(Pad(0), LoadLaunch());
-		Team Three(3, 40, 213);
+		Team Three(3, 300, 5300);
 		uint64_t H = kFnvOffset;
 		for (GameTimeMs Now = 0; Now <= 1800000; Now += 33)
 		{
@@ -577,6 +651,7 @@ int main()
 	TestCycle();
 	TestSolo();
 	TestTeamAndBacklog();
+	TestRocketChoice();
 	TestIdempotenceAndRefusal();
 	TestTwoPadsAndJump();
 	TestEventsDeclared();
