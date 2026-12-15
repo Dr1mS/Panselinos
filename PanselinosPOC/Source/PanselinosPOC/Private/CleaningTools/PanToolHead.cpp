@@ -33,6 +33,10 @@ namespace Pan::CleaningTools
 		/** Composante de V dans le plan perpendiculaire à N (unitaire). */
 		Vec3d Flatten(const Vec3d& V, const Vec3d& N) { return Sub(V, Scale(N, Dot(V, N))); }
 
+		/** Jonctions (FollowFast::FullWidth) : longueur ajoutée au plus, en ‰ de
+		 *  la longueur permise, sous la tolérance de E0-1 (1 250 ‰). */
+		constexpr int64_t kJoinAllowancePermil = 150;
+
 		/** 30° : au-delà, le joueur a tourné et le motif repart du point visé. */
 		constexpr double kCosReanchorAngle = 0.8660254037844386;
 	}
@@ -84,6 +88,37 @@ namespace Pan::CleaningTools
 		S.Up = FollowUp;
 		S.WidthMm = FollowWidthMm;
 		S.LengthUm = ChordUm;
+		if (bFollowFull)
+		{
+			// Pleine largeur (décision du 15 décembre 2026). Au-delà du plafond de
+			// vraisemblance, le trait est raccourci, toujours à pleine largeur.
+			if (ChordUm > AllowedUm)
+			{
+				S.To = Add(FollowFrom, Scale(Chord, static_cast<double>(AllowedUm) / static_cast<double>(ChordUm)));
+				S.LengthUm = AllowedUm;
+			}
+			// Jonction : recul de (largeur / 2) × |sin θ| sur le sens du passage
+			// précédent, pour couvrir le coin extérieur du virage. Le recul
+			// repasse surtout sur du propre (compté une seule fois par E0-1) ; il
+			// peut donc prendre jusqu'à 15 % de la longueur permise en plus, sous
+			// la tolérance de 25 % du contrôle de l'hôte (kSpeedTolerancePermil).
+			const int64_t JoinAllowedUm = AllowedUm + AllowedUm * kJoinAllowancePermil / 1000;
+			if (bJoin && S.LengthUm < JoinAllowedUm)
+			{
+				const Vec3d Dir = Scale(Chord, 1.0 / ChordM);
+				const Vec3d C = Cross(JoinDir, Dir);
+				const double SinTheta = PanGround::DetMath::Sqrt(Dot(C, C));
+				int64_t BackUm = static_cast<int64_t>(static_cast<double>(FollowWidthMm) * 500.0 * SinTheta);
+				if (BackUm > JoinAllowedUm - S.LengthUm) BackUm = JoinAllowedUm - S.LengthUm;
+				if (BackUm > 0)
+				{
+					S.From = Sub(FollowFrom, Scale(Dir, static_cast<double>(BackUm) * 1e-6));
+					S.LengthUm += BackUm;
+				}
+			}
+			S.DurationMs = ChunkMs;
+			return S.LengthUm > 0;
+		}
 		if (ChordUm > AllowedUm)
 		{
 			// Geste plus rapide que l'outil : trait plus fin, même aire par seconde.
@@ -113,6 +148,10 @@ namespace Pan::CleaningTools
 		{
 			S.EndOffsetMs = EndOffsetMs;
 			Out.push_back(S);
+			// Sens du passage parti, pour la jonction du suivant (sans le recul).
+			Vec3d Dir;
+			bJoin = Normalize(Sub(FollowPos, FollowFrom), Dir);
+			if (bJoin) JoinDir = Dir;
 		}
 		FollowFrom = FollowPos;
 		ChunkMs = 0;
@@ -153,6 +192,7 @@ namespace Pan::CleaningTools
 		{
 			EmitFollowChunk(At, Out);
 			bHeadDown = false;
+			bJoin = false;
 		};
 		if (!Input.bAction || Spec.WidthMm <= 0 || Spec.HeadSpeedMmPerS <= 0 || Params.MaxStrokeMs == 0)
 		{
@@ -184,8 +224,9 @@ namespace Pan::CleaningTools
 			return;
 		}
 		// Même plafond que le motif : HeadSpeed × PassesPerRow (ToolHost::LimitsFor).
+		const bool bFull = Params.Fast == FollowFast::FullWidth;
 		const int64_t SpeedUmPerMs = int64_t(Spec.HeadSpeedMmPerS) * int64_t(Params.PassesPerRow > 0 ? Params.PassesPerRow : 1);
-		if (!bHeadDown || Spec.WidthMm != FollowWidthMm || SpeedUmPerMs != FollowSpeedUmPerMs)
+		if (!bHeadDown || Spec.WidthMm != FollowWidthMm || SpeedUmPerMs != FollowSpeedUmPerMs || bFull != bFollowFull)
 		{
 			EmitFollowChunk(0, Out);
 			FollowPos = Target;
@@ -193,22 +234,55 @@ namespace Pan::CleaningTools
 			FollowUp = UpNow;
 			FollowWidthMm = Spec.WidthMm;
 			FollowSpeedUmPerMs = SpeedUmPerMs;
+			bFollowFull = bFull;
 			bHeadDown = true;
+			bJoin = false;
+			FollowAimPrev = Target;
 		}
 		FollowMinWidthMm = Params.MinWidthMm;
 
-		const Vec3d Step = Sub(Target, FollowPos);
-		const double StepM2 = Dot(Step, Step);
+		const Vec3d CursorStep = Sub(Target, FollowAimPrev);
+		FollowAimPrev = Target;
 		const double JumpM = static_cast<double>(Params.JumpLiftMm) * 1e-3;
-		if (StepM2 > JumpM * JumpM)
+		if (Dot(CursorStep, CursorStep) > JumpM * JumpM)
 		{
 			// Saut du curseur : la tête se repose au curseur sans tracer la ligne.
 			EmitFollowChunk(0, Out);
 			FollowPos = Target;
 			FollowFrom = Target;
 			FollowUp = UpNow;
+			bJoin = false;
 			return;
 		}
+		Vec3d Step = Sub(Target, FollowPos);
+		bool bTrailing = false;  // la tête n'atteint pas le curseur à cette trame
+		if (bFull)
+		{
+			// Pleine largeur : la tête va vers le curseur sans dépasser la vitesse
+			// de l'outil (1 µm de marge pour les arrondis : la corde d'un passage
+			// ne dépasse jamais vitesse × durée, le contrôle de l'hôte passe).
+			double DistM = PanGround::DetMath::Sqrt(Dot(Step, Step));
+			const double LeashM = static_cast<double>(Params.LeashMm) * 1e-3;
+			if (LeashM > 0.0 && DistM > LeashM)
+			{
+				// Trop loin derrière (sprint, coup de caméra ample) : la tête est
+				// tirée sans frotter jusqu'à la laisse.
+				EmitFollowChunk(0, Out);
+				FollowPos = Sub(Target, Scale(Step, LeashM / DistM));
+				FollowFrom = FollowPos;
+				bJoin = false;
+				Step = Sub(Target, FollowPos);
+				DistM = LeashM;
+			}
+			const int64_t MaxStepUm = SpeedUmPerMs * int64_t(DtMs) - 1;
+			const double MaxStepM = static_cast<double>(MaxStepUm > 0 ? MaxStepUm : 0) * 1e-6;
+			if (DistM > MaxStepM)
+			{
+				Step = Scale(Step, MaxStepM / DistM);
+				bTrailing = true;
+			}
+		}
+		const double StepM2 = Dot(Step, Step);
 		// Le passage en cours part avant cette trame s'il durerait trop, ou si le
 		// geste tourne : un passage est un segment droit, le trait suit la courbe.
 		if (ChunkMs > 0)
@@ -229,7 +303,7 @@ namespace Pan::CleaningTools
 			Vec3d Dir;
 			if (Normalize(Flatten(Step, UpNow), Dir)) FollowDir = Dir;
 		}
-		FollowPos = Target;
+		FollowPos = bTrailing ? Add(FollowPos, Step) : Target;
 		FollowUp = UpNow;
 		ChunkMs += DtMs;
 		if (FollowPos.X == FollowFrom.X && FollowPos.Y == FollowFrom.Y && FollowPos.Z == FollowFrom.Z)
