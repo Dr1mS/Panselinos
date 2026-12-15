@@ -86,9 +86,24 @@ namespace Pan::ProgSim
 			int64_t TransitMs = 0;  // aller-retour au dépôt + interaction
 		};
 
-		int64_t CleanRateMm2PerS(const C::ToolSpec& Spec, C::Permil Eff)
+		/** Vitesse de nettoyage d'un bot : la tête nettoie en pleine largeur jusqu'à
+		 *  sa vitesse (head_speed, décision du 15 décembre 2026, option B), et le bot
+		 *  ne va pas plus vite que son allure (CleanSpeedMaxMmPerS, 0 : sans limite). */
+		int64_t PaceMmPerS(const C::ToolSpec& Spec, int64_t CapMmPerS)
 		{
-			return C::MulPermil(int64_t(Spec.WidthMm) * int64_t(Spec.HeadSpeedMmPerS), Eff);
+			int64_t Head = int64_t(Spec.HeadSpeedMmPerS);
+			return CapMmPerS > 0 ? std::min(Head, CapMmPerS) : Head;
+		}
+
+		/** Débit nominal (sans efficacité) d'un outil à l'allure d'un bot. */
+		int64_t NominalMm2PerS(const C::ToolSpec& Spec, int64_t CapMmPerS)
+		{
+			return int64_t(Spec.WidthMm) * PaceMmPerS(Spec, CapMmPerS);
+		}
+
+		int64_t CleanRateMm2PerS(const C::ToolSpec& Spec, C::Permil Eff, int64_t CapMmPerS)
+		{
+			return C::MulPermil(NominalMm2PerS(Spec, CapMmPerS), Eff);
 		}
 
 		/** Surface qui remplit la réserve (mm²). */
@@ -98,9 +113,9 @@ namespace Pan::ProgSim
 		}
 
 		/** Débit effectif (mm²/s) en comptant les allers-retours au dépôt. */
-		int64_t EffectiveRate(const C::ToolSpec& Spec, C::Permil Eff, const RateContext& Ctx)
+		int64_t EffectiveRate(const C::ToolSpec& Spec, C::Permil Eff, int64_t CapMmPerS, const RateContext& Ctx)
 		{
-			int64_t Clean = CleanRateMm2PerS(Spec, Eff);
+			int64_t Clean = CleanRateMm2PerS(Spec, Eff, CapMmPerS);
 			if (Clean <= 0)
 				return 0;
 			int64_t FillMs = FullMm2(Spec, Ctx.Bal->DustDensityGPerM2) * 1000 / Clean;
@@ -136,7 +151,7 @@ namespace Pan::ProgSim
 		}
 
 		/** Meilleur outil débloqué pour un bot, et son débit effectif. */
-		C::ToolId BestTool(const Hypothesis& H, const Balance& Bal, C::Permil Eff, const RateContext& Ctx, int64_t* OutRate)
+		C::ToolId BestTool(const Hypothesis& H, const Balance& Bal, C::Permil Eff, int64_t CapMmPerS, const RateContext& Ctx, int64_t* OutRate)
 		{
 			C::ToolId Best = C::ToolId::None;
 			int64_t BestRate = -1;
@@ -144,7 +159,7 @@ namespace Pan::ProgSim
 			{
 				if (!H.Unlocked[int(T) - 1])
 					continue;
-				int64_t R = EffectiveRate(C::ApplyModifiers(Bal.Tool(T).Base, H.Mods[int(T) - 1]), Eff, Ctx);
+				int64_t R = EffectiveRate(C::ApplyModifiers(Bal.Tool(T).Base, H.Mods[int(T) - 1]), Eff, CapMmPerS, Ctx);
 				if (R > BestRate)
 				{
 					BestRate = R;
@@ -164,7 +179,7 @@ namespace Pan::ProgSim
 				if (B.Prof->bIdle)
 					continue;
 				int64_t R = 0;
-				BestTool(H, Bal, B.Eff, Ctx, &R);
+				BestTool(H, Bal, B.Eff, B.Prof->CleanSpeedMaxMmPerS, Ctx, &R);
 				Sum += R;
 			}
 			return Sum;
@@ -302,6 +317,7 @@ namespace Pan::ProgSim
 			B.OnboardingMs = Int(P["accueil_ms"], 0);
 			B.Efficiency = static_cast<C::Permil>(Int(P["efficacite_permil"], 1000));
 			B.WalkSpeedMmPerS = Int(P["marche_mm_s"], 3000);
+			B.CleanSpeedMaxMmPerS = Int(P["nettoyage_max_mm_s"], 0);
 			B.PauseEveryMs = Int(P["pause_toutes_ms"], 0);
 			B.PauseMs = Int(P["pause_ms"], 0);
 			B.ScanAtMs = Int(P["scan_apres_ms"], -1);
@@ -316,7 +332,7 @@ namespace Pan::ProgSim
 				Error = Path + " : profil " + B.Key + " : politique d'achat inconnue « " + Pol + " »";
 				return false;
 			}
-			if (B.WalkSpeedMmPerS <= 0 || B.Efficiency <= 0 || (B.PauseEveryMs > 0 && B.PauseMs >= B.PauseEveryMs))
+			if (B.WalkSpeedMmPerS <= 0 || B.CleanSpeedMaxMmPerS < 0 || B.Efficiency <= 0 || (B.PauseEveryMs > 0 && B.PauseMs >= B.PauseEveryMs))
 			{
 				Error = Path + " : profil " + B.Key + " invalide";
 				return false;
@@ -503,7 +519,7 @@ namespace Pan::ProgSim
 
 		auto Equip = [&](Bot& B) {
 			Hypothesis H = CurrentHypothesis(*Eco);
-			C::ToolId T = BestTool(H, Bal, B.Eff, Context(B), nullptr);
+			C::ToolId T = BestTool(H, Bal, B.Eff, B.Prof->CleanSpeedMaxMmPerS, Context(B), nullptr);
 			if (T != C::ToolId::None)
 				B.Tool = T;
 		};
@@ -523,7 +539,7 @@ namespace Pan::ProgSim
 				S.Certification = Wv.Balances[C::Currency::Certification];
 				for (const Bot& B : Bots)
 					if (!B.Prof->bIdle && B.State != BotState::Onboarding)
-						S.NominalTeamMm2PerS += Spec(B.Tool).ThroughputMm2PerS();
+						S.NominalTeamMm2PerS += NominalMm2PerS(Spec(B.Tool), B.Prof->CleanSpeedMaxMmPerS);
 				S.FrontDistanceMm = FrontDistanceMm();
 				Res.Samples.push_back(S);
 				History.push_back(TeamMm2);
@@ -554,7 +570,7 @@ namespace Pan::ProgSim
 						break; // flânerie
 					C::ToolSpec S = Spec(B.Tool);
 					int64_t Full = FullMm2(S, Bal.DustDensityGPerM2);
-					B.AccMicro += int64_t(S.WidthMm) * int64_t(S.HeadSpeedMmPerS) * int64_t(B.Eff) * W.StepMs;
+					B.AccMicro += NominalMm2PerS(S, B.Prof->CleanSpeedMaxMmPerS) * int64_t(B.Eff) * W.StepMs;
 					int64_t Add = std::min(B.AccMicro / kM2Mm2, Full - B.FillMm2);
 					B.AccMicro %= kM2Mm2;
 					if (Add > 0)
@@ -650,7 +666,7 @@ namespace Pan::ProgSim
 		// Débits en fin de partie.
 		for (const Bot& B : Bots)
 			if (!B.Prof->bIdle)
-				Res.NominalTeamMm2PerSAtEnd += Spec(B.Tool).ThroughputMm2PerS();
+				Res.NominalTeamMm2PerSAtEnd += NominalMm2PerS(Spec(B.Tool), B.Prof->CleanSpeedMaxMmPerS);
 		{
 			size_t N = History.size();
 			int64_t Back = N > 10 ? History[N - 11] : 0;
@@ -821,11 +837,13 @@ namespace Pan::ProgSim
 		auto First = [](const RunResult& R) { return R.FirstM2Ms; };
 		auto Parking = [](const RunResult& R) { return R.ParkingMs; };
 		auto Final = [](const RunResult& R) { return R.FinalMs; };
-		Window(St, "appliques_4", "Premier m²", First, 4, 6, "GDD §3.5 : 5 min");
-		Window(St, "appliques_4", "Parking de 10³ m²", Parking, 45, 75, "GDD §3.5 : 1 h");
-		Window(St, "appliques_4", "Autolaveuse achetée", Final, 110, 130, "cible 2 h du découpage, ± 10 min");
+		// Seuils revus le 15 décembre 2026 (ère 0 raccourcie vers ~1 h, Proposition à
+		// confirmer par Adrien) : outils pleine largeur à la marche, brosse en un passage.
+		Window(St, "appliques_4", "Premier m²", First, 1, 5, "GDD §3.5 : 5 min au plus ; plus tôt depuis le 15 décembre");
+		Window(St, "appliques_4", "Parking de 10³ m²", Parking, 8, 20, "Proposition du 15 décembre ; GDD §3.5 : 1 h, à recaler");
+		Window(St, "appliques_4", "Autolaveuse achetée", Final, 55, 65, "cible ~1 h proposée le 15 décembre, ± 5 min");
 		for (const char* Key : { "flaneurs_4", "optimiseurs_4", "mixte_4" })
-			Window(St, Key, "Autolaveuse achetée", Final, 60, 180, "gate VS, GDD §8.2 : 1 à 3 h");
+			Window(St, Key, "Autolaveuse achetée", Final, 40, 180, "GDD §8.2 : 1 à 3 h ; plancher à 40 min pour une cible de 1 h, à confirmer");
 
 		for (const char* Key : { "appliques_4", "flaneurs_4", "optimiseurs_4", "mixte_4" })
 		{

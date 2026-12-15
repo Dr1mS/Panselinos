@@ -1,5 +1,5 @@
 {
-  "_commentaire": "Pansélinos, lot E0-5 : bots et scénarios du simulateur de l'ère 0. Tout ce fichier est une Proposition (le GDD ne décrit pas les joueurs types). Durées en ms, vitesses en mm/s, efficacités en millièmes.",
+  "_commentaire": "Pansélinos, lot E0-5 : bots et scénarios du simulateur de l'ère 0. Tout ce fichier est une Proposition (le GDD ne décrit pas les joueurs types). Durées en ms, vitesses en mm/s, efficacités en millièmes. nettoyage_max_mm_s : allure la plus rapide du bot en nettoyant (l'outil nettoie en pleine largeur jusqu'à sa vitesse de tête, décision du 15 décembre 2026).",
   "monde": {
     "_commentaire": "Front = bord d'un disque nettoyé centré sur le dépôt. Marche : 3,5 m/s dans le POC (MoonCharacter::WalkSpeed), 9 m/s en course.",
     "pas_ms": 100,
@@ -16,10 +16,11 @@
   "profils": {
     "applique": {
       "nom": "appliqué",
-      "_commentaire": "Suit les objectifs de P.É.N.É.L.O.P.E., nettoie sans relâche, achète le moins cher dès qu'il peut.",
+      "_commentaire": "Suit les objectifs de P.É.N.É.L.O.P.E., nettoie sans relâche en marchant (3,5 m/s, MoonCharacter::WalkSpeed), achète le moins cher dès qu'il peut.",
       "accueil_ms": 90000,
       "efficacite_permil": 700,
       "marche_mm_s": 3000,
+      "nettoyage_max_mm_s": 3500,
       "scan_apres_ms": 1500000,
       "achats": "moins_cher"
     },
@@ -29,6 +30,7 @@
       "accueil_ms": 180000,
       "efficacite_permil": 600,
       "marche_mm_s": 2500,
+      "nettoyage_max_mm_s": 3000,
       "pause_toutes_ms": 900000,
       "pause_ms": 120000,
       "scan_apres_ms": 600000,
@@ -36,10 +38,11 @@
     },
     "optimiseur": {
       "nom": "optimiseur",
-      "_commentaire": "Va droit au but, court au dépôt, n'achète que ce qui se rembourse avant l'autolaveuse et épargne pour le meilleur gain.",
+      "_commentaire": "Va droit au but, court au dépôt et en nettoyant si l'outil le permet (course 9 m/s), n'achète que ce qui se rembourse avant l'autolaveuse et épargne pour le meilleur gain.",
       "accueil_ms": 45000,
       "efficacite_permil": 850,
       "marche_mm_s": 5000,
+      "nettoyage_max_mm_s": 9000,
       "scan_apres_ms": 3600000,
       "achats": "meilleur_ratio"
     },
@@ -49,6 +52,7 @@
       "accueil_ms": 90000,
       "efficacite_permil": 700,
       "marche_mm_s": 3000,
+      "nettoyage_max_mm_s": 3500,
       "scan_apres_ms": 1500000,
       "achats": "prerequis_seulement"
     },

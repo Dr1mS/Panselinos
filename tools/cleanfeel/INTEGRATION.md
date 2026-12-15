@@ -14,6 +14,8 @@ Tant que ce n'est pas fait, tout reste comme avant (couche entière en un passag
 
 ## 2. Tête d'outil (E0-3) : 4 passages par rang (décidé par Adrien : garder le débit du GDD)
 
+**Remplacé le 15 décembre 2026** : la brosse enlève de nouveau la couche entière en un passage (`layer_quarters_per_pass: 4`, `PassesPerRow` = 1) et tous les outils ont 3,5 m/s de tête. Rien à changer dans la colle : elle lit déjà ces valeurs dans `ere0.json`.
+
 Fait dans cette PR : `Data/Balance/ere0.json` donne `"layer_quarters_per_pass": 1` à la brosse ; `head_speed_mm_s` reste 100 (le débit du GDD, largeur × vitesse, partout : visière, simulateur, Matrice). `PlayerTools` règle `PassesPerRow` = 4 et la tête va 4 fois plus vite (40 cm/s) ; `ToolHost::LimitsFor` relève d'autant le plafond de vitesse envoyé au masque. Le schéma (`docs/contrats/schemas/balance_ere0.schema.json`) et `PanEconomyCatalog` (E0-4) acceptent le nouveau champ. L'empreinte de la coop (E0-10) change : `coop=4d33618d39e72762` (g++, clang C++20, clang fast-math), à revérifier sous MSVC (`tools/coop/check_msvc.ps1`).
 
 ## 2 bis. La tête suit le curseur, aussi en marchant (demande d'Adrien après l'essai)
