@@ -335,6 +335,99 @@ namespace
 		CHECK(Player.StateHash() == Small.StateHash());
 	}
 
+	/** Aperçu local d'un joueur (MaskRead::Preview) : affiché, jamais partagé ni compté,
+	 *  remplacé à chaque relecture, oublié hors du rayon. Dernière relecture de l'hôte
+	 *  quand une tuile sort de son rayon. */
+	void TestCoveragePreview()
+	{
+		Site S;
+		S.L = MapTest::MakePlane(MapTest::kApollo11LatDeg, MapTest::kApollo11LonDeg);
+		const std::vector<Vec3d> Focus = { MapTest::At(S.L, 230.0, 40.0) };
+		const std::vector<Vec3d> Away = { MapTest::At(S.L, 9000.0, 9000.0) };
+		CleanlinessAuthority Host, Mine;
+		Host.UpdateResidency(Focus);
+		Mine.UpdateResidency(Focus);
+		Site SM = S;
+		MapTest::SweepRect(Host, S.L, 200.0, -20.0, 30.0, 30.0, 600, S.Seq, S.TimeMs);
+		MapTest::SweepRect(Mine, SM.L, 200.0, -20.0, 30.0, 30.0, 600, SM.Seq, SM.TimeMs);
+		// La copie du joueur est en avance (passage que l'hôte refusera, ou pas encore rejoué).
+		MapTest::SweepRect(Mine, SM.L, 240.0, -20.0, 10.0, 10.0, 600, SM.Seq, SM.TimeMs);
+
+		MapCoverage HostMap, Player;
+		UpdateAll(HostMap, Host, Focus, true);
+		std::vector<uint8_t> Full;
+		HostMap.ExportAll(Full);
+		CHECK(Player.Import(Full));
+		Player.UpdateFromMask(Mine, Focus, 160.0, &Mine, MaskRead::Preview);
+		while (Player.PendingReads() > 0) Player.UpdateFromMask(Mine, Focus, 160.0, &Mine, MaskRead::Preview);
+		const size_t Ahead = Player.PreviewAheadPixels();
+		std::printf("carte : aperçu local en avance de %zu pixels sur %zu vignettes\n", Ahead, Player.PreviewTiles());
+		CHECK(Ahead > 0);
+		// Affiché, mais ni compté, ni dans l'empreinte, ni réexpédié, ni dans l'état complet.
+		CHECK(Player.StateHash() == HostMap.StateHash());
+		CHECK(Player.EstimatedCleanCm2() == HostMap.EstimatedCleanCm2());
+		std::vector<uint8_t> Echo, Again;
+		Player.TakeDelta(Echo);
+		CHECK(Echo.empty());
+		Player.ExportAll(Again);
+		MapCoverage Late;
+		CHECK(Late.Import(Again));
+		CHECK(Late.StateHash() == HostMap.StateHash());
+		std::vector<const TileThumb*> Shown;
+		Player.AllTiles(Shown);
+		size_t Brighter = 0;
+		bool bOver = true;
+		for (const TileThumb* T : Shown)
+		{
+			const TileThumb* H = HostMap.Find(T->Tile);
+			for (int I = 0; I < kThumbPixels; ++I)
+			{
+				const uint8_t Team = H ? H->Px[I] : 0;
+				bOver = bOver && T->Px[I] >= Team;
+				Brighter += T->Px[I] > Team ? 1u : 0u;
+			}
+		}
+		CHECK(bOver);
+		CHECK(Brighter == Ahead);
+
+		// Le delta de l'hôte arrive : l'aperçu reste par-dessus, l'équipe monte en dessous.
+		MapTest::SweepRect(Host, S.L, 200.0, 20.0, 10.0, 10.0, 600, S.Seq, S.TimeMs);
+		UpdateAll(HostMap, Host, Focus, true);
+		std::vector<uint8_t> Delta;
+		HostMap.TakeDelta(Delta);
+		CHECK(Player.Import(Delta));
+		CHECK(Player.StateHash() == HostMap.StateHash());
+		CHECK(Player.PreviewAheadPixels() == Ahead);
+
+		// Hors du rayon : l'aperçu est oublié, il ne reste que la carte de l'équipe.
+		Player.UpdateFromMask(Mine, Away, 160.0, &Mine, MaskRead::Preview);
+		CHECK(Player.PreviewTiles() == 0);
+		CHECK(Player.PreviewAheadPixels() == 0);
+		Shown.clear();
+		Player.AllTiles(Shown);
+		bool bSame = Shown.size() == HostMap.Stats().Tiles;
+		for (const TileThumb* T : Shown)
+		{
+			const TileThumb* H = HostMap.Find(T->Tile);
+			bSame = bSame && H && std::memcmp(T->Px, H->Px, kThumbPixels) == 0;
+		}
+		CHECK(bSame);
+
+		// Relu d'une copie qui a rejoint l'hôte : l'aperçu est remplacé, pas cumulé.
+		Player.UpdateFromMask(Host, Focus, 160.0, &Host, MaskRead::Preview);
+		while (Player.PendingReads() > 0) Player.UpdateFromMask(Host, Focus, 160.0, &Host, MaskRead::Preview);
+		CHECK(Player.PreviewAheadPixels() == 0);
+		CHECK(Player.StateHash() == HostMap.StateHash());
+
+		// Hôte : une tuile qui sort du rayon (téléportation) est relue une dernière fois
+		// tant qu'elle est chargée ; les derniers passages ne manquent pas à la carte.
+		MapTest::SweepRect(Host, S.L, 215.0, 30.0, 8.0, 8.0, 600, S.Seq, S.TimeMs);
+		HostMap.UpdateFromMask(Host, Away, 160.0, &Host, MaskRead::Team);
+		MapCoverage Fresh;
+		UpdateAll(Fresh, Host, Focus, true);
+		CHECK(HostMap.StateHash() == Fresh.StateHash());
+	}
+
 	void TestProjection()
 	{
 		const MapTest::Plane L = MapTest::MakePlane(MapTest::kApollo11LatDeg, MapTest::kApollo11LonDeg);
@@ -611,6 +704,7 @@ int main()
 	TestTexts();
 	TestCoverage();
 	TestCoverageMerge();
+	TestCoveragePreview();
 	TestProjection();
 	TestRaster();
 	TestMarkers();

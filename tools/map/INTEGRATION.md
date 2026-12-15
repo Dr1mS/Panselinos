@@ -55,9 +55,9 @@ l'hôte vers tous les joueurs. `APanCleaningNet` relie `UPanMapSubsystem` à la
 session : état complet à l'arrivée (`HostCores::ExportMapCoverage`, juste après
 `Ready`, 13 Kio en fin d'ère 0), pixels changés toutes les 1,5 s
 (`CoverageSender` → `HostSession::BroadcastMapCoverage`, 6 Kio au plus par envoi),
-réception par `IClientListener::OnMapCoverage` → `ReceiveCoverage`. Tout se fusionne
-au maximum : un joueur relit aussi son propre masque autour de lui, pour voir son
-travail sans attendre l'hôte.
+réception par `IClientListener::OnMapCoverage` → `ReceiveCoverage`. Ce qui vient de
+l'hôte se fusionne au maximum ; un joueur relit aussi son propre masque autour de lui
+en aperçu (`MaskRead::Preview`), pour voir son travail sans attendre l'hôte.
 
 Le format est versionné et vérifié (`MapCoverage::Import` refuse un paquet tronqué
 ou incohérent sans rien modifier).
