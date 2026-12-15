@@ -1,4 +1,4 @@
-// Pansélinos - Visière (lot E0-7)
+// Pansélinos - Visière (lot E0-7, hub : lot E0-20)
 //
 // HUD de la vertical slice : la visière diégétique (GDD §6) au-dessus du HUD de
 // mesure du POC, qui reste joignable par une touche de débogage (F4).
@@ -12,6 +12,12 @@
 // Elle n'appelle jamais l'économie pour modifier quoi que ce soit, sauf en solo
 // sans routeur, où elle soumet la commande d'achat à l'autorité locale comme le
 // ferait l'hôte.
+//
+// Hub (E0-20) : boussole dessinée sur le Canvas en haut au centre (cap tiré de
+// la caméra et de la géoréférence), livraison en route, achat au mur
+// d'équipement du QG (touche d'interaction près du mur), Tab pour consulter et
+// marquer partout. Sans fournisseur de mur (WallPoint), la visière garde le
+// comportement d'E0-7 (achat dans la Matrice, où que l'on soit).
 //
 // Fonctionne déjà avec le POC actuel (compteurs provisoires du contrôleur et de
 // APanCleaningNet), puis s'enrichit à mesure qu'E0-12 branche les lots.
@@ -51,6 +57,8 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Visière") void ToggleMatrix();
 	/** Touche de débogage : HUD de mesure du POC à la place de la visière. */
 	UFUNCTION(BlueprintCallable, Category = "Visière") void ToggleMeasures() { bShowMeasures = !bShowMeasures; }
+	/** Touche d'interaction près du mur d'équipement du QG (E0-20) : ouvre la Matrice en mode achat. */
+	UFUNCTION(BlueprintCallable, Category = "Visière") bool OpenWall();
 
 	UPROPERTY(EditAnywhere, Category = "Visière") bool bShowMeasures = false;
 	/** Interroge VisorKey et MeasuresKey au Tick (à couper quand E0-12 lie les actions d'entrée). */
@@ -58,6 +66,13 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Visière") FKey VisorKey = EKeys::Tab;
 	UPROPERTY(EditAnywhere, Category = "Visière") FKey VisorGamepadKey = EKeys::Gamepad_FaceButton_Top;
 	UPROPERTY(EditAnywhere, Category = "Visière") FKey MeasuresKey = EKeys::F4;
+	/** Interaction au mur d'équipement (E0-20). Même touche que IA_Pan_Interagir : E0-12 arbitre avec le dépôt et le globe. */
+	UPROPERTY(EditAnywhere, Category = "Visière") FKey WallKey = EKeys::E;
+	UPROPERTY(EditAnywhere, Category = "Visière") FKey WallGamepadKey = EKeys::Gamepad_FaceButton_Left;
+	/** Boussole du hub (E0-20) en haut au centre. */
+	UPROPERTY(EditAnywhere, Category = "Visière") bool bShowCompass = true;
+	/** Largeur de la boussole en part de la largeur de l'écran (Proposition : 44 %, comme les maquettes du hub). */
+	UPROPERTY(EditAnywhere, Category = "Visière") float CompassWidthRatio = 0.44f;
 	/** Période de mise à jour de la trame (s, Proposition : 10 Hz suffit à des compteurs lus d'un coup d'œil). */
 	UPROPERTY(EditAnywhere, Category = "Visière") float UpdateIntervalS = 0.1f;
 	/** Textes du patrimoine (E0-8), relatif au dossier du projet. */
@@ -86,6 +101,16 @@ public:
 	/** Nombre de joueurs. Sans lui : joueurs de GameState. */
 	TFunction<int32()> NumPlayers;
 
+	// ---- Hub (E0-20) : lecture seule, tous facultatifs ----
+
+	/** Repères de la boussole : QG et dépôts (Pan::Visor::AppendHqMarkers sur l'autorité E0-18), coéquipiers, station.
+	 *  Sans lui : le dépôt le plus proche (POC) en repère « QG ». */
+	TFunction<void(std::vector<Pan::Visor::CompassMarkerInput>&)> CompassMarkers;
+	/** Mur d'équipement du QG d'attache (Pan::Visor::WallPointOf). Sans lui : pas d'achat au mur (comportement E0-7). */
+	TFunction<bool(Pan::Contracts::Vec3d&)> WallPoint;
+	/** Pas de tir et fusées en vol (Pan::Visor::LaunchFromPad sur la vue E0-16). Sans lui : pas de bloc de livraison. */
+	TFunction<bool(Pan::Visor::LaunchInput&)> LaunchState;
+
 	const Pan::Visor::VisorModel* GetModel() const { return Model.Get(); }
 
 	/** Banc (scénario P) : mêmes commandes que les boutons « Acheter » et « Équiper » de la Matrice. */
@@ -98,6 +123,8 @@ private:
 	void GatherInputs(Pan::Visor::VisorInputs& In);
 	void FillDisplay();
 	void DrawWorldMarker();
+	void DrawCompass();
+	bool ComputeHeading(const FVector& At, const Pan::Contracts::Vec3d& AtMoon, double& OutDeg);
 	void SetMatrixInputMode(bool bOpen);
 	int64 NowMs() const;
 	ACesiumGeoreference* FindGeoreference();
@@ -110,6 +137,7 @@ private:
 	void OnSelectNode(uint32 Node);
 	void OnBuy();
 	void OnEquip(uint8 Tool);
+	void OnMark();
 
 	TUniquePtr<Pan::Visor::VisorModel> Model;
 	TUniquePtr<Pan::Visor::ITextResolver> Resolver;  // textes d'E0-6 et d'E0-8

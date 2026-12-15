@@ -9,7 +9,7 @@ Les quatre `.cpp` de `Private/Coop/` sont pris par UBT dès la fusion (`bUseUnit
 ## À vérifier sur le PC, une fois
 
 1. Compilation du module sans nouvel avertissement (le cœur passe `-Wall -Wextra -Wshadow -Wconversion -Wsign-conversion -Wold-style-cast -Werror` sous g++ et clang, en C++17 et C++20).
-2. `powershell -ExecutionPolicy Bypass -File tools/coop/check_msvc.ps1` : les deux configurations doivent afficher `EMPREINTE coop=4054983d64e518e8` puis `OK`.
+2. `powershell -ExecutionPolicy Bypass -File tools/coop/check_msvc.ps1` : les deux configurations doivent afficher `EMPREINTE coop=4054983d64e518e8`, `EMPREINTE coop_carte=ffd412b8c1a32cab` puis `OK`.
 
 ## Brancher la coop
 
@@ -109,6 +109,10 @@ Session.Start(CléStable);   // par exemple FCrc ou CityHash de l'identifiant St
 ### Ce que la version provisoire peut perdre
 
 Dans `APanCleaningNet` et `APanPlayerController` (commit de `main` au 5 décembre) : `MulticastStroke`, `HostSendSnapshot` / `ClientReceiveTile` / `ClientSnapshotDone` et leur RLE, `ServerCleanStroke`, `ServerEmptyReserve`, `ClientCleanResult`, `ServerRequestCleanSnapshot`, `ClientCleanTile`, `ClientCleanSnapshotDone`. Le rendu des deux fenêtres reste tel quel. `GetStateHash` peut garder son rôle pour le banc (`Mask.MaskHash()` ou l'empreinte par tuile).
+
+## Carte de l'équipe (message 80, branché le 15 décembre 2026)
+
+Déjà fait dans `APanCleaningNet` (voir `CARTE.md`) : `HostCores::ExportMapCoverage` donne l'état complet de `UPanMapSubsystem` à chaque joueur qui arrive ; `UPanMapSubsystem::CoverageSender` appelle `HostSession::BroadcastMapCoverage` toutes les 1,5 s ; chez le joueur, `OnMapCoverage` appelle `UPanMapSubsystem::ReceiveCoverage`. À compiler et essayer sur le PC (2 instances, `-RenderOffscreen` pour les essais automatiques) : la bande nettoyée par l'un apparaît sur la carte de l'autre en moins de 2 s, même loin de lui.
 
 ## Scénarios à refaire sur le PC (phase A du document réseau)
 

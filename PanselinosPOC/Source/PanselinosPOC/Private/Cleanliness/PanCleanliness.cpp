@@ -35,6 +35,7 @@ namespace Pan::Cleanliness
 		constexpr double kRescanDistanceM = 8.0;   // le balayage de résidence ne se refait qu'au-delà
 		constexpr double kScanStepM = 5.0;         // < demi-largeur de la plus petite cellule de niveau 17
 		constexpr int kMaxMilestonePow10 = 14;     // paliers de surface jusqu'à 10¹⁴ m² (la Lune : 3,8 × 10¹³)
+		constexpr uint32_t kMeltedShareOne = 65536; // part de propre d'une tuile fondue : 1/65 536 des sous-échantillons
 		constexpr char kSaveMagic[4] = { 'P', 'C', 'L', 'S' };
 
 		struct Tile
@@ -162,6 +163,11 @@ namespace Pan::Cleanliness
 		std::map<MaskTileId, Tile> Tiles;
 		std::map<MaskTileId, DormantTile> Dormant;
 		size_t DormantBytes = 0;
+		/** Tuiles fondues dans leur cellule (budget de repos dépassé) : part de
+		 *  propre de leur dessin perdu, en 1/65 536 des sous-échantillons (1 à
+		 *  65 536). Une tuile absente d'ici et de Dormant n'a jamais rien eu de
+		 *  propre (hôte) ou n'est pas connue (client) : elle se charge sale. */
+		std::map<MaskTileId, uint32_t> Melted;
 		std::map<PlayerId, PlayerState> Players;
 		mutable std::map<CellId, CellState> Cells;
 		std::map<CellId, AreaCm2> PendingDeltas;
@@ -224,16 +230,31 @@ namespace Pan::Cleanliness
 			Sink->OnGameEvent(E);
 		}
 
-		/** Tuile nouvelle sans instantané : matérialisée depuis la cellule
-		 *  (GDD §3.4.3 : positions déterministes). En ère 0, l'octet vaut 0 :
-		 *  la tuile est sale. */
-		void Materialize(Tile& T) const
+		/** Tuile nouvelle sans instantané. Une tuile jamais nettoyée (ou dont
+		 *  rien n'est connu) est sale : le cumul de sa cellule de propreté vient
+		 *  d'autres tuiles et ne dit pas où se trouve le propre. Seule une tuile
+		 *  fondue (dessin perdu, voir Melted) est matérialisée, à sa propre part
+		 *  de propre, en positions déterministes (GDD §3.4.3).
+		 *
+		 *  Avant le 15 décembre 2026, la part venait de l'octet de la cellule :
+		 *  dès ~5 900 m² nettoyés dans une cellule (octet 1), chaque tuile neuve
+		 *  de la cellule sortait avec ~1/256 de sous-échantillons propres au
+		 *  hasard (constat du lot E0-19, carte).
+		 *
+		 *  Proposition : le nettoyage agrégé hors bulle (flux des machines, ère
+		 *  1+) n'existe pas encore. Quand il arrivera, son aire non localisée
+		 *  devra être matérialisée ici, sans repartir de l'octet de la cellule
+		 *  entière, qui compte aussi les tuiles dessinées. */
+		void Materialize(Tile& T)
 		{
-			const uint8_t Octet = CellOctet(T.Geom.Cell);
 			T.Content = TileContent();
-			if (Octet == 0 || Octet == 255)
+			const auto M = Melted.find(T.Geom.Frame.Tile);
+			if (M == Melted.end()) return;  // sale (Uniform = 0)
+			const uint32_t Share = M->second;
+			Melted.erase(M);  // le dessin rematérialisé porte désormais l'information
+			if (Share >= kMeltedShareOne)
 			{
-				T.Content.Uniform = Octet == 0 ? uint8_t(0) : uint8_t(0xFF);
+				T.Content.Uniform = uint8_t(0xFF);
 				return;
 			}
 			T.Content.Samples.assign(kTileBytes, uint8_t(0));
@@ -243,10 +264,36 @@ namespace Pan::Cleanliness
 				for (int K = 0; K < kSamplesPerTexel; ++K)
 				{
 					const uint64_t H = PanGround::PanMix64(T.Geom.Frame.Tile ^ (uint64_t(I) * kSamplesPerTexel + uint64_t(K)));
-					if ((H & 0xFFu) < Octet) Bits = static_cast<uint8_t>(Bits | (1u << K));
+					if ((H & (kMeltedShareOne - 1u)) < Share) Bits = static_cast<uint8_t>(Bits | (1u << K));
 				}
 				T.Content.Samples[I] = Bits;
 			}
+			Compact(T.Content);
+		}
+
+		/** Part de propre (en 1/65 536 des sous-échantillons) d'un instantané de tuile. */
+		static uint32_t CleanShareOfBlob(const std::vector<uint8_t>& Blob)
+		{
+			ByteReader In(Blob.data(), Blob.size());
+			MaskTileId Id = 0;
+			uint32_t Rev = 0;
+			TileContent Content;
+			if (!DecodeTile(In, Id, Rev, Content)) return 0;
+			uint64_t Clean = 0;
+			if (Content.IsUniform())
+			{
+				Clean = uint64_t(PopCount8(Content.Uniform)) * kTileBytes;
+			}
+			else
+			{
+				std::vector<uint8_t> Raw;
+				Unpack(Content, Raw);
+				for (const uint8_t B : Raw) Clean += uint64_t(PopCount8(B));
+			}
+			if (Clean == 0) return 0;
+			const uint64_t Total = uint64_t(kTileBytes) * kSamplesPerTexel;
+			const uint64_t Share = (Clean * kMeltedShareOne + Total / 2) / Total;
+			return Share < 1u ? 1u : static_cast<uint32_t>(Share);
 		}
 
 		void RebuildZones(Tile& T) const
@@ -302,6 +349,8 @@ namespace Pan::Cleanliness
 				{
 					if (It->second.LastTouch < Oldest->second.LastTouch) Oldest = It;
 				}
+				const uint32_t Share = CleanShareOfBlob(Oldest->second.Blob);
+				if (Share != 0) Melted[Oldest->first] = Share;
 				DormantBytes -= Oldest->second.Blob.size();
 				Dormant.erase(Oldest);
 			}
@@ -730,6 +779,12 @@ namespace Pan::Cleanliness
 			H = HashU64(H, Entry.first);
 			H = Pan::Contracts::HashBytes(Entry.second.Blob.data(), Entry.second.Blob.size(), H);
 		}
+		// Tuiles fondues : rien tant qu'il n'y en a pas (empreintes d'avant inchangées).
+		for (const auto& Entry : P->Melted)
+		{
+			H = HashU64(H, Entry.first);
+			H = HashU64(H, Entry.second);
+		}
 		return H;
 	}
 
@@ -825,6 +880,7 @@ namespace Pan::Cleanliness
 				P->DormantBytes -= D->second.Blob.size();
 				P->Dormant.erase(D);
 			}
+			P->Melted.erase(Id);
 			Tile T;
 			T.Geom = Geom;
 			P->RebuildZones(T);
@@ -1051,6 +1107,7 @@ namespace Pan::Cleanliness
 		}
 		S.DormantTiles = P->Dormant.size();
 		S.DormantBytes = P->DormantBytes;
+		S.MeltedTiles = P->Melted.size();
 		return S;
 	}
 
@@ -1123,6 +1180,18 @@ namespace Pan::Cleanliness
 			W.VarU(Entry.second.second.size());
 			W.Bytes(Entry.second.second.data(), Entry.second.second.size());
 		}
+		// Tuiles fondues, en option (15 décembre 2026) : section absente quand il
+		// n'y en a pas, pour garder les octets des sauvegardes d'avant ; une
+		// sauvegarde d'avant (sans section) se relit telle quelle.
+		if (!P->Melted.empty())
+		{
+			W.VarU(P->Melted.size());
+			for (const auto& Entry : P->Melted)
+			{
+				W.U64(Entry.first);
+				W.U32(Entry.second);
+			}
+		}
 		W.U64(Pan::Contracts::HashBytes(Out.data(), Out.size()));
 	}
 
@@ -1185,11 +1254,26 @@ namespace Pan::Cleanliness
 			DormantBytes += D.Blob.size();
 			Dormant[Id] = std::move(D);
 		}
+		std::map<MaskTileId, uint32_t> Melted;
+		if (In.Ok() && !In.AtEnd())
+		{
+			const uint64_t NumMelted = In.VarU();
+			if (NumMelted == 0) return false;  // section écrite seulement si non vide
+			for (uint64_t I = 0; I < NumMelted && In.Ok(); ++I)
+			{
+				const MaskTileId Id = In.U64();
+				const uint32_t Share = In.U32();
+				TileGeom Geom;
+				if (!In.Ok() || Share == 0 || Share > kMeltedShareOne || !BuildTileGeom(Id, Geom) || Dormant.count(Id) != 0) return false;
+				if (!Melted.emplace(Id, Share).second) return false;
+			}
+		}
 		if (!In.Ok() || !In.AtEnd() || Milestone > uint32_t(kMaxMilestonePow10 + 1)) return false;
 
 		P->Tiles.clear();
 		P->Dormant = std::move(Dormant);
 		P->DormantBytes = DormantBytes;
+		P->Melted = std::move(Melted);
 		P->Players = std::move(Players);
 		P->Cells = std::move(Cells);
 		P->PendingDeltas.clear();

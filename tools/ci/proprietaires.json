@@ -53,9 +53,9 @@
       "dossiers": ["PanselinosPOC/Data/Narrative/", "tools/narrative/"]
     },
     "E0-7": {
-      "nom": "Visière et Matrice à l'écran",
-      "modules": ["UI"],
-      "dossiers": ["tools/ui_integrate.py", "tools/ui/"]
+      "nom": "Visière et Matrice à l'écran (UI/ et tools/ui/ repris par E0-20)",
+      "modules": [],
+      "dossiers": ["tools/ui_integrate.py"]
     },
     "E0-8": {
       "nom": "Base Tranquillité",
@@ -113,6 +113,18 @@
       "branches": ["claude/project-thread-cqe9d3"],
       "modules": ["Map"],
       "dossiers": ["tools/map/"]
+    },
+    "E0-20": {
+      "nom": "Visière du hub (reprend UI/ d'E0-7, Proposition)",
+      "branches": ["claude/project-thread-ar8m26"],
+      "modules": ["UI"],
+      "dossiers": ["tools/ui/"]
+    },
+    "E0-21": {
+      "nom": "Art et son du hub (Proposition)",
+      "branches": ["claude/project-thread-wrgcda"],
+      "modules": ["HubArt"],
+      "dossiers": ["PanselinosPOC/Data/HubArt/", "art/hub/", "tools/hubart/"]
     }
   }
 }

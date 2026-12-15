@@ -3,6 +3,10 @@
 Objectif du lot (découpage de la slice de l'ère 0) : objectif, compteurs, réserve
 et achats lisibles en 5 s sur une visière diégétique légère (GDD §6).
 
+**Hub (lot E0-20)** : boussole, achat au mur du QG, marque, livraison, écrans du
+mur et de l'Indice sont décrits dans [`HUB.md`](HUB.md). Le lot E0-20 reprend
+`UI/` et `tools/ui/` ; sans entrées du hub, la visière se comporte comme ci-dessous.
+
 Tout ce qui n'est pas écrit dans le GDD est marqué **Proposition** : ce sont des
 choix réversibles pris seul pendant l'absence d'Adrien, à valider au point groupé.
 

@@ -76,11 +76,14 @@ namespace
 			CHECK(FindCue(Info.Id) == &Info);
 			// Silence lunaire : trois canaux seulement, tous dans la combinaison.
 			CHECK(Info.Channel == SoundChannel::Contact || Info.Channel == SoundChannel::Helmet || Info.Channel == SoundChannel::Radio);
-			// Les contacts sont des sons du joueur lui-même : outils, pas, dépôt.
+			// Les contacts passent par le corps : sons du joueur (outils, pas, dépôt)
+			// ou vibrations d'une machine sur le sol où il se tient (GDD §6 ; hub
+			// E0-21 : fusée, capsule, convoyeur, retardés et atténués par HubAudio).
 			if (Info.Channel == SoundChannel::Contact)
 			{
 				const std::string K = Info.Key;
-				CHECK(K.rfind("pas_", 0) == 0 || K.rfind("atterrissage_", 0) == 0 || K.rfind("outil_", 0) == 0 || K.rfind("depot_", 0) == 0);
+				CHECK(K.rfind("pas_", 0) == 0 || K.rfind("atterrissage_", 0) == 0 || K.rfind("outil_", 0) == 0 || K.rfind("depot_", 0) == 0
+					|| K.rfind("fusee_", 0) == 0 || K.rfind("capsule_", 0) == 0 || K == "convoyeur");
 			}
 		}
 		for (ToolId Tool : kEra0Tools)

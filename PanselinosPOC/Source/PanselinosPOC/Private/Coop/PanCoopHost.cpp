@@ -502,6 +502,16 @@ namespace Pan::Coop
 			C.Ch.Send(MsgType::Ready, Ready);
 			C.NextCheckMs = Now + Config.TileCheckPeriodMs;
 
+			// Carte de l'équipe (E0-19) : après Ready, pour ne pas retarder le jeu ; les deltas
+			// diffusés ensuite (BroadcastMapCoverage) le complètent dans l'ordre du canal.
+			std::vector<uint8_t> Map;
+			if (Cores.ExportMapCoverage && Cores.ExportMapCoverage(Map) && !Map.empty())
+			{
+				C.Ch.Push(MsgType::MapCoverage, Map);
+				++Stats.MapMessagesSent;
+				Stats.MapBytesSent += Map.size();
+			}
+
 			Emit(GameEventType::PlayerJoined, R.Player, Now, int64_t(Present.size()), 0, nullptr);
 		}
 
@@ -806,6 +816,20 @@ namespace Pan::Coop
 			C.Ch.Push(MsgType::Footprint, Payload);
 		}
 	}
+
+	void HostSession::BroadcastMapCoverage(const std::vector<uint8_t>& Payload)
+	{
+		if (Payload.empty()) return;
+		for (auto& Entry : P->Conns)
+		{
+			auto& C = Entry.second;
+			if (!C.bArrived || C.bClose) continue;
+			C.Ch.Push(MsgType::MapCoverage, Payload);
+			++P->Stats.MapMessagesSent;
+			P->Stats.MapBytesSent += Payload.size();
+		}
+	}
+
 	const HostStats& HostSession::Stats() const { return P->Stats; }
 
 	uint32_t HostSession::NumPlayersPresent() const
