@@ -21,9 +21,16 @@
 //
 // Ce qui n'est pas dans le GDD (disposition, seuils, fenêtres de temps,
 // choix du prochain achat) est une Proposition de ce lot, voir tools/ui/README.md.
+//
+// Hub de l'ère 0 (lot E0-20, qui reprend ce dossier) : boussole en haut de la
+// visière, livraison en route, pourcentage de la Lune, achat au mur
+// d'équipement du QG et marque du prochain achat (PanVisorHub.h). Sans
+// boussole ni mur fournis par la colle, la visière se comporte comme celle
+// d'E0-7 (POC sans QG).
 #pragma once
 
 #include "Contracts/PanContracts.h"
+#include "UI/PanVisorHub.h"
 #include "UI/PanVisorText.h"
 
 #include <cstdint>
@@ -52,6 +59,7 @@ namespace Pan::Visor
 		double MarkerHereM = 8.0;                 // en deçà : « vous y êtes »
 		int32_t ReserveAlmostPermil = 900;        // réserve presque pleine
 		int32_t NeighborDiffPermil = 50;          // cellule voisine montrée si elle est plus sale de 5 points
+		HubSettings Hub;                          // boussole, mur d'équipement, livraison (E0-20)
 	};
 
 	// ------------------------------------------------------------------------
@@ -145,21 +153,26 @@ namespace Pan::Visor
 		Ct::GameTimeMs LastRefusalMs = -1;
 
 		KeyLabels Keys;
+
+		// --- Hub de l'ère 0 (E0-20) -------------------------------------------
+
+		/** Cap du regard (0 = nord, 90 = est). Sans lui, pas de boussole : le
+		 *  repère de l'objectif redevient un texte (« 230 m au nord-est »). */
+		bool bHasHeading = false;
+		double HeadingDeg = 0.0;
+		/** QG, dépôts avancés, capsules, coéquipiers, station (PanHubVisorSources.h). */
+		std::vector<CompassMarkerInput> Markers;
+		/** Mur d'équipement du QG d'attache. Avec lui, on n'achète qu'au mur
+		 *  (Tab consulte et marque partout) ; sans lui, partout comme en E0-7. */
+		bool bHasWall = false;
+		Ct::Vec3d Wall;
+		/** Pas de tir et fusées en vol (E0-16, PanHubVisorLaunch.h). */
+		LaunchInput Launch;
 	};
 
 	// ------------------------------------------------------------------------
 	// Sortie : la trame de la visière
 	// ------------------------------------------------------------------------
-
-	enum class Tone : uint8_t
-	{
-		Normal = 0,
-		Dim = 1,
-		Good = 2,
-		Warning = 3,
-		Heritage = 4,  // sobre : musée en plein air (GDD §6)
-		Accent = 5,
-	};
 
 	/** En haut à gauche : que faire maintenant. */
 	struct ObjectiveBlock
@@ -187,6 +200,7 @@ namespace Pan::Visor
 		VisorText TeamTotal;  // « Nettoyé : 312,4 m² »
 		VisorText Cell;       // « Cellule : 48,2 m² nettoyés sur 1,52 km² »
 		VisorText Neighbor;   // vide tant que les cellules voisines se valent
+		VisorText MoonShare;  // « soit 0,000 000 022 363 % de la Lune » (E0-20, décision d'Adrien)
 		int64_t TeamRateMm2PerS = 0;
 		int64_t OwnRateMm2PerS = 0;
 	};
@@ -256,6 +270,7 @@ namespace Pan::Visor
 		bool bHighlighted = false;  // le prochain achat conseillé
 		bool bSelected = false;
 		bool bPending = false;
+		bool bMarked = false;       // marqué par le joueur comme prochain achat (E0-20)
 	};
 
 	struct ToolRow
@@ -285,6 +300,14 @@ namespace Pan::Visor
 		VisorText SelectedStatus;
 		VisorText CloseHint;   // « Tab : fermer »
 		uint64_t Signature = 0;  // change quand la liste change (la colle reconstruit alors ses widgets)
+
+		// Hub (E0-20) : loin du mur, la Matrice se consulte et se marque ; au mur, elle s'achète.
+		bool bAtWall = false;
+		bool bConsultOnly = false;   // vrai : « Acheter » caché, « Marquer » à la place
+		VisorText WallHint;          // « Achat au mur d'équipement du QG · 230 m »
+		VisorText MarkLabel;         // « Marquer » ou « Retirer la marque »
+		bool bCanMarkSelected = false;
+		bool bSelectedMarked = false;
 	};
 
 	struct VisorFrame
@@ -301,6 +324,8 @@ namespace Pan::Visor
 		CodexCard Codex;
 		VisorText KeyHint;       // une seule aide de touche à la fois
 		MatrixScreen Matrix;
+		CompassFrame Compass;    // haut centre (E0-20)
+		DeliveryBlock Delivery;  // bas droite, au-dessus des Crédits (E0-20)
 	};
 
 	// ------------------------------------------------------------------------
@@ -416,6 +441,24 @@ namespace Pan::Visor
 		/** Choix d'outil sur la visière : vrai si l'outil est débloqué (la colle appelle alors E0-3). */
 		bool CanEquip(Ct::ToolId Tool) const;
 
+		// --- Hub (E0-20) -------------------------------------------------------
+
+		/** Vrai si la dernière mise à jour avait un mur d'équipement (achat au mur seulement). */
+		bool HasWall() const { return bLastHasWall; }
+		/** Vrai si le joueur était à portée du mur à la dernière mise à jour. */
+		bool IsAtWall() const { return bLastAtWall; }
+		/** Touche d'interaction devant le mur : ouvre la Matrice prête à acheter,
+		 *  sélection sur l'achat marqué (ou conseillé). Faux si le joueur n'est
+		 *  pas au mur. Achat en 2 actions : E, puis « Acheter ». */
+		bool OpenAtWall();
+		/** Bouton « Marquer » : le nœud sélectionné devient le prochain achat du
+		 *  joueur (mis en avant sur la visière, la Matrice et le mur) ; le marquer
+		 *  à nouveau retire la marque. Faux si rien n'est marquable. Marque
+		 *  personnelle, non répliquée (Proposition). */
+		bool MarkSelected();
+		Ct::MatrixNodeId GetMarkedNode() const { return Marked; }
+		void SetMarkedNode(Ct::MatrixNodeId Node) { Marked = Node; }
+
 		const UiStrings& Strings() const { return Table; }
 
 	private:
@@ -426,6 +469,13 @@ namespace Pan::Visor
 		void BuildHeritage(const VisorInputs& In, VisorFrame& F);
 		void BuildMatrix(const VisorInputs& In, VisorFrame& F);
 		void BuildHints(const VisorInputs& In, VisorFrame& F);
+		void BuildCompass(const VisorInputs& In, VisorFrame& F);
+		void BuildDelivery(const VisorInputs& In, VisorFrame& F);
+		/** Prochain achat : la marque du joueur si elle tient encore, sinon PickNextPurchase. */
+		int NextIndex(const std::vector<Ct::MatrixNodeView>& Matrix, const Ct::WalletView& Wallet, Ct::ToolId Tool, Ct::MachineId Machine) const;
+		/** Point de vente le plus proche parmi les repères (QG, dépôts avancés) ; -1 s'il n'y en a pas. */
+		int NearestSalePoint(const VisorInputs& In, double& OutDistanceM) const;
+		bool UsesCompass(const VisorInputs& In) const { return In.bHasHeading && In.bHasPosition; }
 		void PushToast(VisorText Text, Tone T, Ct::GameTimeMs Now);
 		VisorText SiteName(Ct::SiteId Site) const;
 		int FindMatrixIndex(Ct::MatrixNodeId Node) const;
@@ -468,6 +518,13 @@ namespace Pan::Visor
 		int LastNumTools = 0;
 		Ct::ToolId LastTargetTool = Ct::ToolId::None;
 		Ct::MachineId LastTargetMachine = Ct::MachineId::None;
+
+		// Hub (E0-20).
+		Ct::MatrixNodeId Marked = 0;
+		bool bLastHasWall = false;
+		bool bLastAtWall = false;
+		bool bSeenLaunch = false;
+		uint32_t LastFlightsLaunched = 0;
 
 		VisorFrame Current;
 	};

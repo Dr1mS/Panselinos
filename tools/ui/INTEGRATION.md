@@ -75,3 +75,43 @@ les en-têtes de `Contracts/`, `Economy/`, `Narrative/`, `Heritage/`,
 - **E0-4** : un événement `achat` ou `achat_refuse` par commande d'achat, sinon le
   bouton « Acheter » se débloque seul après 4 s.
 - **E0-10** : le total d'équipe répliqué sur chaque client (`TeamCleanedCm2`).
+
+## Hub (lot E0-20)
+
+Même règle : rien de réservé n'est touché, aucune dépendance de module nouvelle
+pour la visière. La colle étendue (`SPanVisor.*`, `PanVisorHUD.*`) n'est **pas
+compilée dans le cloud** ; les erreurs reviennent à E0-20.
+
+Sans rien brancher, la boussole s'affiche déjà (cap tiré de la caméra et de la
+géoréférence, dépôt le plus proche en repère « QG ») ; l'achat reste dans la
+Matrice comme en E0-7 tant qu'aucun mur n'est fourni.
+
+Branchements (E0-12 / intégration PC, vague 3), tous facultatifs :
+
+- `CompassMarkers` : `Pan::Visor::AppendHqMarkers(HqAuthority, Out)` (QG, dépôts
+  avancés, capsules en approche), puis les coéquipiers (`CompassKind::Teammate`,
+  `ColorIndex` = casier 0..7, `Name` = `Literal(nom)`) et la station
+  (`CompassKind::Station`, `bNoDistance`).
+- `WallPoint` : `Pan::Visor::WallPointOf(Hq, Pan::Visor::HomeHqOf(Hq, Joueur), Out)`.
+  Dès qu'il rend vrai, **on n'achète plus qu'au mur** (6 m).
+- `LaunchState` : `Pan::Visor::LaunchFromPad(Pad.View(), Balance, PositionDuPas,
+  PrixParKg)` (inclure `UI/PanHubVisorLaunch.h`, actif quand la PR 24 est fusionnée).
+- Touche du mur : le HUD interroge `WallKey` (E) et `WallGamepadKey` près du mur.
+  E est aussi l'interaction du dépôt et du globe : quand `IA_Pan_Interagir` est
+  liée, appeler `OpenWall()` si `GetModel()->IsAtWall()`, avant les autres usages.
+- Écrans du QG (mur, Indice) : `BuildEquipmentWall` et `IndexBoard` produisent le
+  contenu ; le support (mesh d'E0-21 + `UWidgetComponent`, module `UMG` à ajouter
+  au `Build.cs`) reste à poser. Voir les maquettes `/mnt/project-files/visiere_hub/`.
+
+Captures à refaire en 1440p : boussole au pas de tir pendant un décollage,
+Matrice loin du mur, Matrice au mur ; les comparer aux maquettes.
+
+### Attentes du hub envers les autres lots
+
+- **E0-6 / E0-21** : les répliques `obj_premier_depot` (« Videz une réserve au
+  dépôt ») et `obj_balayette` (« Achetez la balayette dans la Matrice ») parlent
+  encore du dépôt et de la Matrice ; avec le hub, c'est la trémie et le mur du QG.
+- **E0-16** : `SaleCompleted` sur le canal machine (joueur ≥ `0xFF000000`) à la
+  livraison sur Terre ; la visière en fait « Livraison reçue sur Terre ».
+- **E0-18** : l'emplacement du mur (`hall`, sinon `capsule_equipe`) ; une clé
+  d'emplacement `mur` dédiée serait plus simple si le hall change de forme.

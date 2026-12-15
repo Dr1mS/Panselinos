@@ -1,4 +1,4 @@
-// Pansélinos - Visière (lot E0-7). NON COMPILÉ DANS LE CLOUD : voir tools/ui/INTEGRATION.md.
+// Pansélinos - Visière (lot E0-7, hub : lot E0-20). NON COMPILÉ DANS LE CLOUD : voir tools/ui/INTEGRATION.md.
 #include "SPanVisor.h"
 
 #include "Styling/CoreStyle.h"
@@ -22,6 +22,8 @@ namespace
 	constexpr int32 kVisorBody = 14;
 	constexpr int32 kVisorTitle = 18;
 	constexpr int32 kVisorBig = 26;
+	// Hauteur réservée à la boussole du hub (E0-20), en haut au centre ; même valeur que APanVisorHUD::DrawCompass.
+	constexpr float kCompassBandHeight = 76.f;
 
 	FSlateFontInfo VisorFont(int32 Size, bool bBold)
 	{
@@ -35,6 +37,7 @@ void SPanVisor::Construct(const FArguments& InArgs)
 	OnSelectNode = InArgs._OnSelectNode;
 	OnBuy = InArgs._OnBuy;
 	OnEquip = InArgs._OnEquip;
+	OnMark = InArgs._OnMark;
 
 	ChildSlot
 	[
@@ -47,7 +50,11 @@ void SPanVisor::Construct(const FArguments& InArgs)
 		[
 			BuildTeam()
 		]
-		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(FMargin(0.f, 24.f))
+		// Sous la boussole (E0-20) : le HUD la dessine en haut au centre, sur kCompassBandHeight.
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(TAttribute<FMargin>::CreateLambda([D = Display]()
+		{
+			return FMargin(0.f, (D.IsValid() && D->bCompass) ? 24.f + kCompassBandHeight : 24.f);
+		}))
 		[
 			BuildBanners()
 		]
@@ -61,7 +68,15 @@ void SPanVisor::Construct(const FArguments& InArgs)
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(FMargin(28.f, 24.f))
 		[
-			BuildWallet()
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right).Padding(0.f, 0.f, 0.f, 8.f)
+			[
+				BuildDelivery()
+			]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)
+			[
+				BuildWallet()
+			]
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(FMargin(0.f, 0.f, 0.f, 32.f))
 		[
@@ -221,6 +236,14 @@ TSharedRef<SWidget> SPanVisor::BuildTeam()
 				[
 					MakeLabel(TextOf(&FPanVisorDisplay::TeamTotal), kVisorBody, false, FSlateColor(Text))
 				]
+				// « soit 0,000 000 022 363 % de la Lune », tous les zéros (E0-20, décision d'Adrien).
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)
+				[
+					SNew(SBox).Visibility(ShownIfText(&FPanVisorDisplay::MoonShare))
+					[
+						MakeLabel(TextOf(&FPanVisorDisplay::MoonShare), kVisorSmall, false, FSlateColor(Dim))
+					]
+				]
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)
 				[
 					SNew(SBox).Visibility(ShownIfText(&FPanVisorDisplay::Cell))
@@ -308,6 +331,75 @@ TSharedRef<SWidget> SPanVisor::BuildWallet()
 					SNew(SBox).Visibility(ShownIfText(&FPanVisorDisplay::NextPurchase))
 					[
 						MakeLabel(TextOf(&FPanVisorDisplay::NextPurchase), kVisorBody, false, ColorOf(&FPanVisorDisplay::NextColor), 440.f)
+					]
+				])
+		];
+}
+
+TSharedRef<SWidget> SPanVisor::BuildDelivery()
+{
+	using namespace PanVisorPalette;
+	TSharedPtr<const FPanVisorDisplay> D = Display;
+	return SNew(SBox)
+		.MinDesiredWidth(300.f)
+		.Visibility(ShownIf(&FPanVisorDisplay::bDelivery))
+		[
+			MakePanel(
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)
+				[
+					SNew(SBox).Visibility(ShownIfText(&FPanVisorDisplay::DeliveryLabel))
+					[
+						MakeLabel(TextOf(&FPanVisorDisplay::DeliveryLabel), kVisorSmall, true, FSlateColor(Amber))
+					]
+				]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)
+				[
+					SNew(SBox).Visibility(ShownIfText(&FPanVisorDisplay::DeliveryFlight))
+					[
+						MakeLabel(TextOf(&FPanVisorDisplay::DeliveryFlight), kVisorBody, true, FSlateColor(Text), 440.f)
+					]
+				]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)
+				[
+					SNew(SBox).Visibility(ShownIfText(&FPanVisorDisplay::DeliveryEta))
+					[
+						MakeLabel(TextOf(&FPanVisorDisplay::DeliveryEta), kVisorBody, false, FSlateColor(Dim))
+					]
+				]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)
+				[
+					SNew(SBox).Visibility(ShownIfText(&FPanVisorDisplay::DeliveryMore))
+					[
+						MakeLabel(TextOf(&FPanVisorDisplay::DeliveryMore), kVisorSmall, false, FSlateColor(Dim))
+					]
+				]
+				// Pas de tir (près d'un point de vente) : fusée en service et sa charge.
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f, 0.f, 0.f)
+				[
+					SNew(SBox).Visibility(ShownIfText(&FPanVisorDisplay::DeliveryPad))
+					[
+						SNew(SVerticalBox)
+						+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)
+						[
+							MakeLabel(TextOf(&FPanVisorDisplay::DeliveryPad), kVisorBody, false, FSlateColor(Amber))
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 3.f, 0.f, 0.f)
+						[
+							SNew(SBox).HeightOverride(8.f).Visibility(ShownIf(&FPanVisorDisplay::bDeliveryPadGauge))
+							[
+								SNew(SProgressBar)
+								.Percent_Lambda([D]() { return TOptional<float>(D.IsValid() ? D->DeliveryPadPercent : 0.f); })
+								.FillColorAndOpacity(FSlateColor(Amber))
+							]
+						]
+					]
+				]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right).Padding(0.f, 4.f, 0.f, 0.f)
+				[
+					SNew(SBox).Visibility(ShownIfText(&FPanVisorDisplay::DeliverySilo))
+					[
+						MakeLabel(TextOf(&FPanVisorDisplay::DeliverySilo), kVisorBody, false, ColorOf(&FPanVisorDisplay::DeliverySiloColor), 440.f)
 					]
 				])
 		];
@@ -463,6 +555,14 @@ TSharedRef<SWidget> SPanVisor::BuildMatrix()
 				[
 					MakeLabel(TextOf(&FPanVisorDisplay::MatrixLegend), kVisorSmall, false, FSlateColor(Dim), 816.f)
 				]
+				// Hub (E0-20) : où l'on achète (« Achat au mur d'équipement du QG · 230 m »).
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 10.f)
+				[
+					SNew(SBox).Visibility(ShownIfText(&FPanVisorDisplay::WallHint))
+					[
+						MakeLabel(TextOf(&FPanVisorDisplay::WallHint), kVisorBody, true, FSlateColor(Amber), 816.f)
+					]
+				]
 				// Choix de l'outil : aucun outil n'a sa touche, on choisit ici (E0-3).
 				+ SVerticalBox::Slot().AutoHeight()
 				[
@@ -487,11 +587,29 @@ TSharedRef<SWidget> SPanVisor::BuildMatrix()
 					[
 						MakeLabel(TextOf(&FPanVisorDisplay::SelectedStatus), kVisorBody, false, FSlateColor(Text), 560.f)
 					]
+					// Hub (E0-20) : marquer l'objectif d'achat (consulter partout, acheter au mur).
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(12.f, 0.f, 0.f, 0.f)
+					[
+						SNew(SButton)
+						.IsFocusable(false)
+						.ContentPadding(FMargin(16.f, 8.f))
+						.Visibility_Lambda([D]() { return (D.IsValid() && !D->MarkLabel.IsEmpty()) ? EVisibility::Visible : EVisibility::Collapsed; })
+						.IsEnabled_Lambda([D]() { return D.IsValid() && D->bCanMark; })
+						.OnClicked_Lambda([this]()
+						{
+							OnMark.ExecuteIfBound();
+							return FReply::Handled();
+						})
+						[
+							MakeLabel(TextOf(&FPanVisorDisplay::MarkLabel), kVisorBody, true, FSlateColor(FLinearColor::Black))
+						]
+					]
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(12.f, 0.f)
 					[
 						SNew(SButton)
 						.IsFocusable(false)
 						.ContentPadding(FMargin(22.f, 8.f))
+						.Visibility_Lambda([D]() { return (D.IsValid() && D->bConsultOnly) ? EVisibility::Collapsed : EVisibility::Visible; })
 						.IsEnabled_Lambda([D]() { return D.IsValid() && D->bCanBuy; })
 						.OnClicked_Lambda([this]()
 						{
@@ -599,6 +717,7 @@ void SPanVisor::RebuildMatrixLists()
 						.ColorAndOpacity_Lambda([RowAt]()
 						{
 							const FPanVisorRowDisplay* R = RowAt();
+							if (R && R->bMarked && !R->bPurchased) return FSlateColor(Amber);  // marqué (E0-20)
 							return FSlateColor(!R || R->bLocked || R->bPurchased ? Dim : Text);
 						})
 					]
