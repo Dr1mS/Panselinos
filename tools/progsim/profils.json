@@ -22,14 +22,14 @@
   "profils": {
     "applique": {
       "nom": "appliqué",
-      "_commentaire": "Suit les objectifs de P.É.N.É.L.O.P.E., nettoie sans relâche en marchant (3,5 m/s, MoonCharacter::WalkSpeed), achète le moins cher dès qu'il peut, sauf les gros achats facultatifs (plus de 10 % du prix de l'autolaveuse), remis à après elle.",
+      "_commentaire": "Suit les objectifs de P.É.N.É.L.O.P.E., nettoie sans relâche en marchant (3,5 m/s, MoonCharacter::WalkSpeed), achète le moins cher dès qu'il peut, sauf les gros achats facultatifs (plus de 12 % du prix de l'autolaveuse), remis à après elle.",
       "accueil_ms": 90000,
       "efficacite_permil": 700,
       "marche_mm_s": 3000,
       "nettoyage_max_mm_s": 3500,
       "scan_apres_ms": 1500000,
       "achats": "moins_cher",
-      "achat_facultatif_max_permil_autolaveuse": 100
+      "achat_facultatif_max_permil_autolaveuse": 120
     },
     "flaneur": {
       "nom": "flâneur",
@@ -42,7 +42,7 @@
       "pause_ms": 120000,
       "scan_apres_ms": 600000,
       "achats": "moins_cher",
-      "achat_facultatif_max_permil_autolaveuse": 100
+      "achat_facultatif_max_permil_autolaveuse": 120
     },
     "optimiseur": {
       "nom": "optimiseur",

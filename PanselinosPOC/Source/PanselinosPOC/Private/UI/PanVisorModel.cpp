@@ -56,12 +56,14 @@ namespace Pan::Visor
 			return M == Ct::MachineId::RocketShuttle || M == Ct::MachineId::RocketCargo || M == Ct::MachineId::RocketHeavy;
 		}
 
-		/** Ordre d'affichage de la Matrice : par outil (ordre de l'ère 0), puis les
-		 *  fusées du pas de tir (hub, lot E0-17), l'autolaveuse à la fin. */
+		/** Ordre d'affichage de la Matrice : par outil (ordre de l'ère 0), puis
+		 *  l'équipement du joueur (15 décembre 2026), les fusées du pas de tir (hub,
+		 *  lot E0-17), l'autolaveuse à la fin. */
 		int GroupOf(const Ct::MatrixNodeView& Node)
 		{
 			const Ct::MatrixEffect* E = FirstEffect(Node);
 			if (!E) return 100;
+			if (IsGearNode(Node)) return 20;
 			if (E->Kind == Ct::MatrixEffectKind::UnlockMachine && IsRocket(E->Machine)) return 40 + static_cast<int>(E->Machine);
 			if (E->Kind == Ct::MatrixEffectKind::UnlockMachine) return 60 + static_cast<int>(E->Machine);
 			return static_cast<int>(E->Tool);
@@ -70,7 +72,7 @@ namespace Pan::Visor
 		bool IsUnlockNode(const Ct::MatrixNodeView& Node)
 		{
 			const Ct::MatrixEffect* E = FirstEffect(Node);
-			return E && E->Kind != Ct::MatrixEffectKind::ToolModifier;
+			return E && (E->Kind == Ct::MatrixEffectKind::UnlockTool || E->Kind == Ct::MatrixEffectKind::UnlockMachine);
 		}
 
 		uint64_t Mix(uint64_t H, uint64_t V)
@@ -267,6 +269,19 @@ namespace Pan::Visor
 		return Ui(kDirectionKeys[((Sector % 8) + 8) % 8]);
 	}
 
+	bool IsGearNode(const Ct::MatrixNodeView& Node)
+	{
+		if (Node.Effects.empty()) return false;
+		const Ct::MatrixEffect& E = Node.Effects[0];
+		if (E.Kind == Ct::MatrixEffectKind::PlayerModifier || E.Kind == Ct::MatrixEffectKind::UnlockFeature) return true;
+		if (E.Kind != Ct::MatrixEffectKind::ToolModifier) return false;
+		for (const Ct::MatrixEffect& O : Node.Effects)
+		{
+			if (O.Kind == Ct::MatrixEffectKind::ToolModifier && O.Tool != E.Tool) return true;  // tous les outils à la fois
+		}
+		return false;
+	}
+
 	VisorText NodeName(const Ct::MatrixNodeView& Node, const UiStrings& Strings)
 	{
 		const std::string Override = "matrice." + Node.Key;
@@ -285,6 +300,9 @@ namespace Pan::Visor
 				: E->Stat == Ct::ToolStat::HeadSpeed ? "stat.vitesse" : "stat.reserve";
 			return Ui("matrice.modif", { ToolName(E->Tool), Ui(Stat), FactorText(E->Factor) });
 		}
+		case Ct::MatrixEffectKind::PlayerModifier:
+		case Ct::MatrixEffectKind::UnlockFeature:
+			break;  // nom dans la table (matrice.<clé>), sinon la clé
 		}
 		return Literal(Node.Key);
 	}
@@ -992,10 +1010,16 @@ namespace Pan::Visor
 			R.bMarked = Marked != 0 && N.Node == Marked;
 
 			const Ct::MatrixEffect* E = FirstEffect(N);
+			const std::string FeltKey = "matrice.effet." + N.Key;
 			if (E && N.State != Ct::MatrixNodeState::Purchased)
 			{
 				const ToolChoice* C = FindTool(LastTools, LastNumTools, E->Tool);
-				if (E->Kind == Ct::MatrixEffectKind::UnlockMachine && IsRocket(E->Machine))
+				if (!N.Key.empty() && Table.Has(FeltKey))
+				{
+					// Effet ressenti, écrit pour le joueur (équipement, 15 décembre 2026).
+					R.Effect = UiKey(FeltKey);
+				}
+				else if (E->Kind == Ct::MatrixEffectKind::UnlockMachine && IsRocket(E->Machine))
 				{
 					R.Effect = Ui("matrice.fusee");
 				}
