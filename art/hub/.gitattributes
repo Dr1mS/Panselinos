@@ -1,0 +1,8 @@
+# Lot E0-21 : maillages et textures du hub versionnés hors LFS, comme art/audio/.
+# Raison : lfs.github.com n'est pas joignable depuis le cloud du projet ; ces
+# fichiers sont petits (2,1 Mo en tout) et régénérables par
+# python3 -I tools/hubart/make_meshes.py (sommes dans manifest.json).
+# Pour repasser en LFS depuis le PC : supprimer ce fichier, puis
+# git rm --cached -r art/hub && git add art/hub.
+*.glb -filter -diff -merge binary
+*.png -filter -diff -merge binary

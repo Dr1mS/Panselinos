@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<style>
+  html,body{margin:0;background:#000;overflow:hidden;font-family:Inter,sans-serif;color:#fff}
+  canvas{display:block}
+  #ui{position:fixed;inset:0;pointer-events:none}
+  .cap{position:absolute;left:0;right:0;bottom:0;padding:10px 18px 26px;background:linear-gradient(transparent,rgba(0,0,0,.78));font-size:15px;color:#e6e6e6}
+  .mark{position:absolute;left:18px;bottom:6px;font-size:10.5px;color:#9aa0a8}
+  .tc{position:absolute;right:18px;top:14px;font-size:13px;color:#ffb347;font-weight:600;letter-spacing:.05em}
+  .pen{position:absolute;left:50%;top:18px;transform:translateX(-50%);width:520px;background:rgba(18,22,28,.74);border-radius:6px;padding:9px 14px;font-size:14px}
+  .lab{font-size:10px;letter-spacing:.12em;color:#7fb6ff;font-weight:600;text-transform:uppercase;margin-bottom:3px}
+</style>
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js"}}</script>
+</head><body><div id="ui"></div>
+<script type="module" src="./apercu.js"></script>
+</body></html>

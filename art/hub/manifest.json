@@ -1,0 +1,300 @@
+{
+  "_note": "Écrit par tools/hubart/make_meshes.py (lot E0-21), ne pas éditer. Création originale du projet, générée par script, sans modèle ni texture externe.",
+  "version": 1,
+  "licence": "projet",
+  "police_du_logo": "Inter Bold (SIL Open Font License 1.1), rendue dans l'image du logo ; repli DejaVu Sans Bold",
+  "maillages": [
+    {
+      "fichier": "art/hub/meshes/SM_Fusee_Colis.glb",
+      "triangles": 2096,
+      "materiaux": [
+        "M_Albedo_Ambre",
+        "M_Albedo_CoqueBlanche",
+        "M_Albedo_FeuilleDoree",
+        "M_Albedo_Jauge",
+        "M_Albedo_Logo",
+        "M_Albedo_MetalSombre",
+        "M_Albedo_Tuyere"
+      ],
+      "taille_m": [
+        1.674,
+        1.674,
+        4.539
+      ],
+      "octets": 111380,
+      "sha256": "25c6e9824d019a374915ce38d153bb08276c79c5e699f84d1ced4a793fb8620f"
+    },
+    {
+      "fichier": "art/hub/meshes/SM_Fusee_NavetteCargo.glb",
+      "triangles": 2104,
+      "materiaux": [
+        "M_Albedo_Ambre",
+        "M_Albedo_CoqueBlanche",
+        "M_Albedo_FeuilleDoree",
+        "M_Albedo_Jauge",
+        "M_Albedo_Logo",
+        "M_Albedo_MetalSombre",
+        "M_Albedo_Radiateur",
+        "M_Albedo_Tuyere"
+      ],
+      "taille_m": [
+        2.435,
+        2.435,
+        7.547
+      ],
+      "octets": 113248,
+      "sha256": "1c816e7b4546131648ee6a8910cac393a0259a8b88926c5f0ed67b23a375a58a"
+    },
+    {
+      "fichier": "art/hub/meshes/SM_Fusee_Cargo.glb",
+      "triangles": 2488,
+      "materiaux": [
+        "M_Albedo_Ambre",
+        "M_Albedo_CoqueBlanche",
+        "M_Albedo_FeuilleDoree",
+        "M_Albedo_Jauge",
+        "M_Albedo_Logo",
+        "M_Albedo_MetalSombre",
+        "M_Albedo_Radiateur",
+        "M_Albedo_Tuyere"
+      ],
+      "taille_m": [
+        3.53,
+        3.501,
+        11.56
+      ],
+      "octets": 134664,
+      "sha256": "f7018a8c48e059758731d6aa5daa8bc2d03868b67cdc4dfb55df910aeb053363"
+    },
+    {
+      "fichier": "art/hub/meshes/SM_Fusee_GrosPorteur.glb",
+      "triangles": 2872,
+      "materiaux": [
+        "M_Albedo_Ambre",
+        "M_Albedo_CoqueBlanche",
+        "M_Albedo_FeuilleDoree",
+        "M_Albedo_Jauge",
+        "M_Albedo_Logo",
+        "M_Albedo_MetalSombre",
+        "M_Albedo_Radiateur",
+        "M_Albedo_Tuyere"
+      ],
+      "taille_m": [
+        4.718,
+        4.718,
+        15.577
+      ],
+      "octets": 156104,
+      "sha256": "09f92eb44efee9b89338e0dcdf408e88de6fde075d5997f434f1e7ee0b4fb1ae"
+    },
+    {
+      "fichier": "art/hub/meshes/SM_PasDeTir.glb",
+      "triangles": 1824,
+      "materiaux": [
+        "M_Albedo_Ambre",
+        "M_Albedo_Feux",
+        "M_Albedo_Fritte",
+        "M_Albedo_Logo",
+        "M_Albedo_MetalSombre"
+      ],
+      "taille_m": [
+        14.77,
+        12.8,
+        18.42
+      ],
+      "octets": 125332,
+      "sha256": "dfe452fce05fb1ba37388bb011d76cb82b992e98bf8791713c154153b1add863"
+    },
+    {
+      "fichier": "art/hub/meshes/SM_Erecteur.glb",
+      "triangles": 752,
+      "materiaux": [
+        "M_Albedo_Ambre",
+        "M_Albedo_MetalSombre"
+      ],
+      "taille_m": [
+        1.6,
+        16.563,
+        1.23
+      ],
+      "octets": 54032,
+      "sha256": "8cc2f45d7066941f16c6043d4d76a2d44ef1a5ac67a5b1a9231e61612edbfec0"
+    },
+    {
+      "fichier": "art/hub/meshes/SM_Tremie.glb",
+      "triangles": 972,
+      "materiaux": [
+        "M_Albedo_Ambre",
+        "M_Albedo_CoqueBlanche",
+        "M_Albedo_Logo",
+        "M_Albedo_MetalSombre"
+      ],
+      "taille_m": [
+        5.455,
+        3.16,
+        2.348
+      ],
+      "octets": 61564,
+      "sha256": "a6a119a0db386845dd9d8007abe3a43a11bdddc7b0de276a6b872a6257f4c079"
+    },
+    {
+      "fichier": "art/hub/meshes/SM_Convoyeur_Troncon.glb",
+      "triangles": 112,
+      "materiaux": [
+        "M_Albedo_Ambre",
+        "M_Albedo_CoqueBlanche",
+        "M_Albedo_MetalSombre"
+      ],
+      "taille_m": [
+        0.931,
+        2.0,
+        0.33
+      ],
+      "octets": 12740,
+      "sha256": "c760a61694b5eeeba4b6b584564c5c86438190a36504d8136942be37c11dd899"
+    },
+    {
+      "fichier": "art/hub/meshes/SM_Convoyeur_Pied.glb",
+      "triangles": 76,
+      "materiaux": [
+        "M_Albedo_MetalSombre"
+      ],
+      "taille_m": [
+        1.2,
+        0.4,
+        4.056
+      ],
+      "octets": 6936,
+      "sha256": "78a43dffc1fd8aa49b20b7092685d4d5c2817d97ff8cc189d0cf38586449c0f0"
+    },
+    {
+      "fichier": "art/hub/meshes/SM_Silo.glb",
+      "triangles": 894,
+      "materiaux": [
+        "M_Albedo_Ambre",
+        "M_Albedo_CoqueBlanche",
+        "M_Albedo_Jauge",
+        "M_Albedo_Logo",
+        "M_Albedo_MetalSombre"
+      ],
+      "taille_m": [
+        3.636,
+        3.754,
+        10.106
+      ],
+      "octets": 55976,
+      "sha256": "a09b486e7e9e45da27bd6ad942251f9a536010aa7d3af67a6686895bd7129fb3"
+    },
+    {
+      "fichier": "art/hub/meshes/SM_Capsule_Station.glb",
+      "triangles": 930,
+      "materiaux": [
+        "M_Albedo_Ambre",
+        "M_Albedo_CoqueBlanche",
+        "M_Albedo_FeuilleDoree",
+        "M_Albedo_Logo",
+        "M_Albedo_MetalSombre",
+        "M_Albedo_Tuyere"
+      ],
+      "taille_m": [
+        6.36,
+        6.36,
+        3.843
+      ],
+      "octets": 55036,
+      "sha256": "5195b48c05065c4e9decc0a337da2d3b397a937cd4da384c7be676666a968e06"
+    },
+    {
+      "fichier": "art/hub/meshes/SM_Module_Capsule.glb",
+      "triangles": 1014,
+      "materiaux": [
+        "M_Albedo_Ambre",
+        "M_Albedo_CoqueBlanche",
+        "M_Albedo_FeuilleDoree",
+        "M_Albedo_Feux",
+        "M_Albedo_Logo",
+        "M_Albedo_MetalSombre",
+        "M_Albedo_Tuyere",
+        "M_Albedo_Verre"
+      ],
+      "taille_m": [
+        6.36,
+        6.36,
+        3.843
+      ],
+      "octets": 63928,
+      "sha256": "4e7d77259d713a5c0220bf358be08b1ab7c8ca0adda1dd2a7054b8a636754f18"
+    },
+    {
+      "fichier": "art/hub/meshes/SM_Module_Hall.glb",
+      "triangles": 782,
+      "materiaux": [
+        "M_Albedo_Ambre",
+        "M_Albedo_CoqueBlanche",
+        "M_Albedo_FeuilleDoree",
+        "M_Albedo_Feux",
+        "M_Albedo_Logo",
+        "M_Albedo_MetalSombre",
+        "M_Albedo_Verre"
+      ],
+      "taille_m": [
+        12.8,
+        5.563,
+        4.923
+      ],
+      "octets": 55876,
+      "sha256": "78c624c6936243270d4646082b8e621fb90bc988ce17a155952a40a176527067"
+    },
+    {
+      "fichier": "art/hub/meshes/SM_Module_Garage.glb",
+      "triangles": 110,
+      "materiaux": [
+        "M_Albedo_Ambre",
+        "M_Albedo_CoqueBlanche",
+        "M_Albedo_Feux",
+        "M_Albedo_Logo",
+        "M_Albedo_MetalSombre"
+      ],
+      "taille_m": [
+        8.02,
+        10.085,
+        5.7
+      ],
+      "octets": 15140,
+      "sha256": "f33c7188946230b90c495ea0ed07d84f4680e411f4dedd0961565b9d85df8bd9"
+    },
+    {
+      "fichier": "art/hub/meshes/SM_Tunnel.glb",
+      "triangles": 168,
+      "materiaux": [
+        "M_Albedo_Ambre",
+        "M_Albedo_CoqueBlanche",
+        "M_Albedo_MetalSombre"
+      ],
+      "taille_m": [
+        4.0,
+        1.56,
+        2.385
+      ],
+      "octets": 14860,
+      "sha256": "3e0c12eae8ef1bd5c433e83ce41bc36bdeb2e6f4520404b9c2097e196f21a67e"
+    }
+  ],
+  "textures": [
+    {
+      "fichier": "art/hub/textures/T_FeuilleDoree_N.png",
+      "octets": 772630,
+      "sha256": "63c8b0c3a8b670d6732ddb4b70a2e9e23167540ff908125ed0aa7e68e664191d"
+    },
+    {
+      "fichier": "art/hub/textures/T_Aureole_Souffle.png",
+      "octets": 285054,
+      "sha256": "754ce988215f4d7e2b75fe1d0d4307dc87b8edbe30ce614b504b7685854d7134"
+    },
+    {
+      "fichier": "art/hub/textures/T_Logo_Albedo.png",
+      "octets": 7485,
+      "sha256": "64f8e39de94c1d8265f1e44d363dd08438930756c1aae77349c60e8bde3c6cc9"
+    }
+  ]
+}

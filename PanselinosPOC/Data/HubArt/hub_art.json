@@ -1,0 +1,96 @@
+{
+  "_commentaire": "Art et son du hub de l'ère 0 (lot E0-21). Plan du hub validé le 15/12/2026 (https://claude.ai/artifact/Wq9ynB3QRbu3MuLasFQqTB). Tout ce qui suit est une Proposition du lot, réglable ici, sauf ce qui est marqué « réel » dans tools/hubart/README.md. Entiers seulement : cm, mm/s, mm/s², ms, millièmes (permil), degrés. Repère local du pas de tir : est, nord, haut, origine au centre du pas de tir.",
+  "format": 1,
+
+  "fusees": [
+    { "cle": "fusee_colis",         "maillage": "SM_Fusee_Colis",        "hauteur_cm": 450,  "diametre_cm": 110, "acceleration_mm_s2": 9000, "eclat_permil": 450,  "rayon_souffle_cm": 1400, "grains": 500,  "panache_permil": 450 },
+    { "cle": "fusee_navette_cargo", "maillage": "SM_Fusee_NavetteCargo", "hauteur_cm": 750,  "diametre_cm": 160, "acceleration_mm_s2": 7500, "eclat_permil": 650,  "rayon_souffle_cm": 2200, "grains": 1100, "panache_permil": 650 },
+    { "cle": "fusee_cargo",         "maillage": "SM_Fusee_Cargo",        "hauteur_cm": 1150, "diametre_cm": 230, "acceleration_mm_s2": 6000, "eclat_permil": 850,  "rayon_souffle_cm": 3200, "grains": 1900, "panache_permil": 850 },
+    { "cle": "fusee_gros_porteur",  "maillage": "SM_Fusee_GrosPorteur",  "hauteur_cm": 1550, "diametre_cm": 310, "acceleration_mm_s2": 5000, "eclat_permil": 1000, "rayon_souffle_cm": 4200, "grains": 2800, "panache_permil": 1000 }
+  ],
+
+  "pas_de_tir": {
+    "_note": "Phases d'E0-16 (Préparation 9 s, Remplissage, Compte à rebours 3 s). La fusée suivante est dressée par un érecteur pendant la préparation.",
+    "erection_debut_permil": 150,
+    "erection_fin_permil": 850,
+    "rayon_dalle_cm": 600,
+    "clignotement_lent_mhz": 1000,
+    "clignotement_rapide_mhz": 4000,
+    "dernier_temps_ms": 1000
+  },
+
+  "vol": {
+    "_note": "Montée verticale, bascule vers la Terre, extinction, puis le point lumineux file vers la Terre jusqu'à la livraison (vol de 90 s d'E0-16).",
+    "allumage_ms": 400,
+    "maintien_ms": 600,
+    "verticale_ms": 3000,
+    "bascule_ms": 9000,
+    "extinction_ms": 40000,
+    "pas_table_ms": 50,
+    "elevation_min_deg": 20,
+    "point_visible_min_permil": 60
+  },
+
+  "panache": {
+    "_note": "Méthalox (Proposition) : cœur bleu pâle, tuyère qui rougeoie. Dans le vide, le panache s'étale très large et ne se voit que là où le Soleil l'éclaire (effet « méduse » des lancements au crépuscule).",
+    "longueur_coeur_diametres": 3,
+    "demi_angle_deg": 55,
+    "trainee_pas_ms": 100,
+    "trainee_vie_ms": 12000,
+    "trainee_vie_reelle_ms": 1500,
+    "trainee_expansion_mm_s": 25000,
+    "rougeoiement_tuyere_ms": 6000
+  },
+
+  "souffle": {
+    "_note": "Éjectas balistiques (vide : aucune volute), angle rasant ; l'auréole claire qui reste autour du pas de tir s'inspire des « blast zones » photographiées par LRO autour des sites d'atterrissage. Un sprite figure un paquet de fines qui s'étale (etalement_permil mm par m parcouru) et pâlit : la nappe est dense au pied, diffuse au loin (Proposition).",
+    "hauteur_impact_diametres": 12,
+    "vitesse_min_mm_s": 30000,
+    "vitesse_max_mm_s": 250000,
+    "angle_min_deg": 1,
+    "angle_max_deg": 7,
+    "gravite_mm_s2": 1620,
+    "taille_grain_mm": 60,
+    "etalement_permil": 8,
+    "aureole_decollages_demi": 6,
+    "aureole_force_min_permil": 150,
+    "aureole_rayon_depart_permil": 600
+  },
+
+  "tremie": {
+    "_note": "Vider sa réserve : les grains tombent en arc balistique de la réserve à la gueule de la trémie (pas de nuage), puis le convoyeur porte des paquets jusqu'à la fusée.",
+    "duree_vidage_ms": 2200,
+    "duree_arc_ms": 650,
+    "grains_min": 60,
+    "grains_max": 900,
+    "convoyeur_vitesse_mm_s": 1200,
+    "convoyeur_ecart_cm": 70
+  },
+
+  "terre": {
+    "_note": "Petit éclat sur le disque de la Terre à la livraison (plan du hub). Écart au réel adopté : une livraison ne se verrait pas d'ici.",
+    "montee_ms": 120,
+    "decroissance_ms": 900,
+    "anneau_ms": 2000,
+    "decalage_max_permil": 600,
+    "taille_permil": 250
+  },
+
+  "capsule": {
+    "_note": "Capsule de la station Albédo (E0-18 : 20 s depuis 3 km). Rétrofusée allumée sur la fin de la descente.",
+    "retro_ms": 6000,
+    "rayon_souffle_cm": 900,
+    "grains": 350
+  },
+
+  "son": {
+    "_note": "Silence lunaire (GDD §6) : le décollage se sent par les pieds. L'onde traverse le régolithe à ~100 m/s (expériences sismiques actives d'Apollo 14, 16 et 17) : on voit la flamme avant de sentir le grondement.",
+    "vitesse_sismique_mm_s": 100000,
+    "distance_reference_cm": 3000,
+    "distance_max_cm": 300000,
+    "compte_a_rebours_rayon_cm": 15000,
+    "grenaille_rayon_max_cm": 40000,
+    "pieds_fondu_ms": 80,
+    "convoyeur_rayon_cm": 300
+  }
+}
