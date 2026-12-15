@@ -31,7 +31,13 @@
 //   (écart, longueur, niveau), jamais les texels du masque ;
 // - plusieurs « sorties » (outlets) : chacune garde ses propres pixels à
 //   envoyer. Un hôte de zone en a deux (ses joueurs, la Vérité), la Vérité une
-//   par hôte ; ce qui arrive d'une sortie ne lui est pas renvoyé.
+//   par hôte ; ce qui arrive d'une sortie ne lui est pas renvoyé ;
+// - deux couches par vignette : la carte de l'équipe (ce que l'hôte fait foi,
+//   montante, partagée) et l'aperçu local d'un joueur (ce que montre son propre
+//   masque en ce moment, MaskRead::Preview). L'aperçu n'est jamais partagé ni
+//   gardé : il est remplacé à chaque relecture (une tuile réparée par l'hôte
+//   efface ce que le joueur croyait propre) et oublié quand la tuile sort du
+//   rayon. La carte affichée (TileThumb::Px) est le maximum des deux.
 #pragma once
 
 #include "Contracts/PanContracts.h"
@@ -68,6 +74,19 @@ namespace Pan::Map
 	 *  Rangé dans Px comme Niveau × kLevelStep (0, 17, 34... 255). */
 	constexpr int kCoverageLevels = 15;
 	constexpr int kLevelStep = 255 / kCoverageLevels;      // 17
+	/** Ce que donne une relecture du masque (Proposition) :
+	 *  - Team : le masque fait foi (hôte, solo, hôte de zone) ; les pixels
+	 *    montent, sont partagés (sorties, ExportAll) et comptent dans l'empreinte ;
+	 *  - Preview : le masque d'un joueur, copie qui peut être en avance sur l'hôte
+	 *    (passage rejoué sur une tuile que l'hôte n'avait pas encore, avant la
+	 *    réparation par TileCheck) : affiché seulement, remplacé à chaque relecture,
+	 *    oublié hors du rayon. Une couverture ne relit qu'en un seul mode. */
+	enum class MaskRead : uint8_t
+	{
+		Team = 0,
+		Preview = 1,
+	};
+
 	/** Sortie par défaut (créée avec la couverture) : les joueurs de cette machine. */
 	constexpr size_t kPlayersOutlet = 0;
 	/** « Aucune sortie » : Import qui relaie vers toutes les sorties. */
@@ -98,7 +117,7 @@ namespace Pan::Map
 	{
 		MaskTileId Tile = 0;
 		MaskTileFrame Frame;                   // repère de la tuile (recalculé, jamais transmis)
-		uint8_t Px[kThumbPixels] = {};         // 0 = sale, 255 = propre
+		uint8_t Px[kThumbPixels] = {};         // affiché : 0 = sale, 255 = propre (équipe, ou maximum équipe/aperçu)
 		uint8_t Owned[kThumbOwnedBytes] = {};  // bit à 1 : le centre du pixel est dans la cellule de la tuile
 		uint32_t Stamp = 0;                    // ordre de la dernière modification (repli des plus anciennes)
 
@@ -151,17 +170,24 @@ namespace Pan::Map
 		 *  RectSource (l'autorité de propreté elle-même), ne relit que le
 		 *  rectangle changé (TileChangedSince) ; sinon, toute la tuile.
 		 *  Renvoie le nombre de vignettes modifiées. À appeler 2 à 4 fois par
-		 *  seconde (Proposition) : 160 m couvrent la zone chargée par E0-1. */
+		 *  seconde (Proposition) : 160 m couvrent la zone chargée par E0-1.
+		 *  Preview (joueur) : l'aperçu des tuiles qui ne sont plus dans le rayon est oublié. */
 		size_t UpdateFromMask(const IMaskTiles& Mask, const std::vector<Vec3d>& Focus, double RadiusM = 160.0,
-			const Pan::Cleanliness::CleanlinessAuthority* RectSource = nullptr);
+			const Pan::Cleanliness::CleanlinessAuthority* RectSource = nullptr, MaskRead Mode = MaskRead::Team);
 
 		/** Tuiles laissées pour l'appel suivant par le dernier UpdateFromMask
 		 *  (budget MaxFullReadsPerUpdate atteint). */
 		size_t PendingReads() const;
 
-		/** Relit une tuile (entière si FullRead) ; vrai si la vignette a changé. */
+		/** Relit une tuile (entière si FullRead) ; vrai si la vignette affichée a changé. */
 		bool RefreshTile(const IMaskTiles& Mask, MaskTileId Tile, bool bFullRead = true,
-			const Pan::Cleanliness::CleanlinessAuthority* RectSource = nullptr);
+			const Pan::Cleanliness::CleanlinessAuthority* RectSource = nullptr, MaskRead Mode = MaskRead::Team);
+
+		/** Tuiles qui portent un aperçu local (joueur). */
+		size_t PreviewTiles() const;
+		/** Pixels que l'aperçu montre plus propres que la carte de l'équipe (contrôles :
+		 *  0 une fois le masque du joueur réparé par l'hôte). */
+		size_t PreviewAheadPixels() const;
 
 		/** Pixels changés depuis le dernier appel pour cette sortie (format :
 		 *  voir Import). Vide si rien n'a changé. Avec MaxBytes > 0, s'arrête
@@ -200,10 +226,10 @@ namespace Pan::Map
 		const std::map<CellId, AreaCm2>& FoldedCells() const { return Folded; }
 		/** Augmente à chaque changement visible sur la carte. */
 		uint32_t Revision() const { return Rev; }
-		/** Aire propre estimée par la carte (cm²) : tests et contrôles seulement. */
+		/** Aire propre estimée par la carte de l'équipe (cm², sans l'aperçu) : tests et contrôles seulement. */
 		AreaCm2 EstimatedCleanCm2() const;
 		CoverageStats Stats() const;
-		/** Empreinte des vignettes et des cellules repliées (entiers seulement). */
+		/** Empreinte de la carte de l'équipe (sans l'aperçu local) et des cellules repliées. */
 		uint64_t StateHash() const;
 
 		/** Fixe une vignette entière (tests, outils), sans maximum : Px = 1 024

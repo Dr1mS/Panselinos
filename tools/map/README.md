@@ -91,7 +91,8 @@ python3 -I tools/map/maquette.py /tmp/carte /tmp/carte_png
   joueur 3 fois par seconde (rectangle changé seulement, 4 tuiles entières au plus
   par appel ≈ 5 ms) et envoie les pixels changés toutes les 1,5 s (message 80 de la
   coop, 0,26 Kio/s par joueur à 8). Un joueur qui arrive reçoit tout (13 Kio en fin
-  d'ère 0) ; il relit aussi son propre masque, et tout se fusionne au maximum
+  d'ère 0) ; ce qu'il reçoit se fusionne au maximum, et il relit aussi son propre
+  masque en simple aperçu, remplacé à chaque relecture et oublié hors du rayon
   (`tools/coop/CARTE.md`).
 - **16 niveaux par pixel.** Une carte n'a pas besoin de 256 nuances : 0 à 15
   (rangés ×17), le moindre trait restant au moins à 1.

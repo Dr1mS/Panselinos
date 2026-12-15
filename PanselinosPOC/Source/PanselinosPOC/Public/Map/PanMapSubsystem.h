@@ -10,10 +10,12 @@
 //     (UpdateFromMask), puis envoie les pixels changés toutes les 1,5 s à tous les
 //     joueurs (CoverageSender, branché par APanCleaningNet sur le message
 //     MapCoverage de la coop E0-10 ; état complet à l'arrivée par ExportCoverage) ;
-//   - joueur : fusionne ce qu'il reçoit (ReceiveCoverage) et relit aussi son propre
-//     masque autour de lui, pour que son travail s'affiche sans attendre l'hôte.
-//     Chaque pixel garde le maximum de tout ce qui a été lu ou reçu : les deux
-//     sources ne se contredisent jamais (voir tools/coop/CARTE.md) ;
+//   - joueur : fusionne au maximum ce qu'il reçoit (ReceiveCoverage), la carte de
+//     l'équipe, et relit son propre masque autour de lui en simple aperçu
+//     (MaskRead::Preview) pour que son travail s'affiche sans attendre l'hôte.
+//     L'aperçu est remplacé à chaque relecture et oublié hors du rayon : une copie
+//     du masque passagèrement en avance ne reste jamais sur la carte
+//     (voir tools/coop/CARTE.md) ;
 //   - texture équirectangulaire du globe du QG, refaite au plus toutes les 2 s ;
 //   - repères : joueurs, dépôts, patrimoine, puis ce que les autres lots ajoutent
 //     (AddMarkerProvider : QG et dépôts avancés d'E0-18, fusées d'E0-16...).
