@@ -47,12 +47,19 @@ namespace Pan::Visor
 			return Node.Effects.empty() ? nullptr : &Node.Effects[0];
 		}
 
-		/** Ordre d'affichage de la Matrice : par outil (ordre de l'ère 0), machines à la fin. */
+		bool IsRocket(Ct::MachineId M)
+		{
+			return M == Ct::MachineId::RocketShuttle || M == Ct::MachineId::RocketCargo || M == Ct::MachineId::RocketHeavy;
+		}
+
+		/** Ordre d'affichage de la Matrice : par outil (ordre de l'ère 0), puis les
+		 *  fusées du pas de tir (hub, lot E0-17), l'autolaveuse à la fin. */
 		int GroupOf(const Ct::MatrixNodeView& Node)
 		{
 			const Ct::MatrixEffect* E = FirstEffect(Node);
 			if (!E) return 100;
-			if (E->Kind == Ct::MatrixEffectKind::UnlockMachine) return 50 + static_cast<int>(E->Machine);
+			if (E->Kind == Ct::MatrixEffectKind::UnlockMachine && IsRocket(E->Machine)) return 40 + static_cast<int>(E->Machine);
+			if (E->Kind == Ct::MatrixEffectKind::UnlockMachine) return 60 + static_cast<int>(E->Machine);
 			return static_cast<int>(E->Tool);
 		}
 
@@ -230,8 +237,14 @@ namespace Pan::Visor
 
 	VisorText MachineName(Ct::MachineId Machine)
 	{
-		if (Machine == Ct::MachineId::RideOnScrubber) return Ui("machine.autolaveuse");
-		return Literal("?");
+		switch (Machine)
+		{
+		case Ct::MachineId::RideOnScrubber: return Ui("machine.autolaveuse");
+		case Ct::MachineId::RocketShuttle: return Ui("machine.fusee_navette_cargo");
+		case Ct::MachineId::RocketCargo: return Ui("machine.fusee_cargo");
+		case Ct::MachineId::RocketHeavy: return Ui("machine.fusee_gros_porteur");
+		default: return Literal("?");
+		}
 	}
 
 	int CompassSector(double EastM, double NorthM)
@@ -938,7 +951,11 @@ namespace Pan::Visor
 			if (E && N.State != Ct::MatrixNodeState::Purchased)
 			{
 				const ToolChoice* C = FindTool(LastTools, LastNumTools, E->Tool);
-				if (E->Kind == Ct::MatrixEffectKind::UnlockMachine)
+				if (E->Kind == Ct::MatrixEffectKind::UnlockMachine && IsRocket(E->Machine))
+				{
+					R.Effect = Ui("matrice.fusee");
+				}
+				else if (E->Kind == Ct::MatrixEffectKind::UnlockMachine)
 				{
 					R.Effect = Ui("matrice.machine");
 				}

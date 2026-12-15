@@ -480,7 +480,8 @@ namespace Pan::DevMenu
 			for (const auto& Node : Cores.Economy->GetCatalog().Nodes)
 			{
 				bool bMachine = false;
-				for (const MatrixEffect& E : Node.Effects) bMachine = bMachine || E.Kind == MatrixEffectKind::UnlockMachine;
+				// Seule l'autolaveuse termine la slice ; les fusées du hub (lot E0-17) s'achètent avec le reste.
+				for (const MatrixEffect& E : Node.Effects) bMachine = bMachine || (E.Kind == MatrixEffectKind::UnlockMachine && E.Machine == MachineId::RideOnScrubber);
 				if (bMachine && In.A == 0) continue;
 				const int N = BuyWithPrerequisites(Node.Id, Now, Why);
 				if (N < 0) ++Failed; else Total += N;

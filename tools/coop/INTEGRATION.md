@@ -9,7 +9,7 @@ Les quatre `.cpp` de `Private/Coop/` sont pris par UBT dès la fusion (`bUseUnit
 ## À vérifier sur le PC, une fois
 
 1. Compilation du module sans nouvel avertissement (le cœur passe `-Wall -Wextra -Wshadow -Wconversion -Wsign-conversion -Wold-style-cast -Werror` sous g++ et clang, en C++17 et C++20).
-2. `powershell -ExecutionPolicy Bypass -File tools/coop/check_msvc.ps1` : les deux configurations doivent afficher `EMPREINTE coop=4040d95d7013a320` puis `OK`.
+2. `powershell -ExecutionPolicy Bypass -File tools/coop/check_msvc.ps1` : les deux configurations doivent afficher `EMPREINTE coop=02b071e5f8142548` puis `OK`.
 
 ## Brancher la coop
 
