@@ -64,6 +64,15 @@
       "texte_dit": "L'Indice d'Albédo Corporate progresse. La Lune ne renvoie que douze pour cent de la lumière du Soleil. La direction vise mieux.",
       "empreinte_texte": "ea3adbb1cb065e98d10aa3d540a104ce9212429635f2c90783f56f9d39c55480"
     },
+    "pen_amb_aureole": {
+      "id": 508352079,
+      "duree_ms": 10036,
+      "voix_ms": 9686,
+      "fichier": "voix/pen_amb_aureole.wav",
+      "ton": "humour",
+      "texte_dit": "Vous avez remarqué l'auréole claire autour du pas de tir ? Le souffle des moteurs nettoie le sol. La direction étudie la possibilité de vous remplacer par des fusées.",
+      "empreinte_texte": "c0620b38b32953315d1f2866bfb25aef75d9be95b2f90b81e670a31c29738d74"
+    },
     "pen_amb_grade": {
       "id": 2284330483,
       "duree_ms": 10249,
@@ -72,6 +81,15 @@
       "ton": "humour",
       "texte_dit": "Votre poste : Technicienne ou Technicien de Surface Extra-Atmosphérique, grade zéro. Le passage au grade un est à l'étude depuis la fondation de l'entreprise.",
       "empreinte_texte": "a27476c38a90090d75bb76fb37e27c71b8920cd075094ff298d125f4496295eb"
+    },
+    "pen_amb_grondement": {
+      "id": 4202389635,
+      "duree_ms": 6163,
+      "voix_ms": 5813,
+      "fichier": "voix/pen_amb_grondement.wav",
+      "ton": "humour",
+      "texte_dit": "Ce grondement sous vos pieds, c'est la fusée. Dans le vide, seul le sol ose vous prévenir.",
+      "empreinte_texte": "c86486ae04bb176a4a45ad34058680a8e8c29901a695cd0518d811356f555d12"
     },
     "pen_amb_pdg": {
       "id": 3136808181,
@@ -145,6 +163,15 @@
       "texte_dit": "L'autolaveuse est débloquée : fin de l'ère manuelle. La direction salue votre productivité, et l'a déjà intégrée à vos objectifs de l'an prochain.",
       "empreinte_texte": "671a06624db25e6188900289b7bd21718a28577d51fbb5e546bc97a87f22faa6"
     },
+    "pen_capsule_approche": {
+      "id": 808711871,
+      "duree_ms": 9050,
+      "voix_ms": 8700,
+      "fichier": "voix/pen_capsule_approche.wav",
+      "ton": "humour",
+      "texte_dit": "Capsule de la station en approche. Merci de libérer l'emplacement : un collaborateur aplati reste un collaborateur, mais il balaie moins bien.",
+      "empreinte_texte": "53c0b4ca918cbcdddf8745844f0efa3cf39540ec21c88b4be8f1b3293ae7d9a6"
+    },
     "pen_depot_premier": {
       "id": 2007263670,
       "duree_ms": 9213,
@@ -153,6 +180,96 @@
       "ton": "humour",
       "texte_dit": "Poussière réceptionnée. Elle sera tamisée, ensachée, puis vendue comme poussière lunaire authentique. Pour une fois, l'étiquette dit vrai.",
       "empreinte_texte": "7c5db248b9ed4f59afd3762e8a0a1ad1379a5e6780f6731d20bae81fdc771efc"
+    },
+    "pen_fusee_cargo": {
+      "id": 4111337156,
+      "duree_ms": 7201,
+      "voix_ms": 6851,
+      "fichier": "voix/pen_fusee_cargo.wav",
+      "ton": "humour",
+      "texte_dit": "Cargo disponible. Le Groupe vous remercie pour cet investissement, que vous avez financé sans aucune aide du Groupe.",
+      "empreinte_texte": "d7bd957cc08e7760842748ff920f486ab1a34973b139efbe600e4bbb6083fc06"
+    },
+    "pen_fusee_decolle": {
+      "id": 3823180136,
+      "duree_ms": 5400,
+      "voix_ms": 5050,
+      "fichier": "voix/pen_fusee_decolle.wav",
+      "ton": "humour",
+      "texte_dit": "Décollage confirmé. Votre poussière voyage désormais plus vite que votre carrière.",
+      "empreinte_texte": "fa3f43e5ddbfc9fd2d3d9bc4803ec2d5ba02d6114fd8681f0184d11ff8d8d83c"
+    },
+    "pen_fusee_decolle_2": {
+      "id": 734374373,
+      "duree_ms": 6867,
+      "voix_ms": 6517,
+      "fichier": "voix/pen_fusee_decolle_2.wav",
+      "ton": "humour",
+      "texte_dit": "Décollage. Inutile de saluer la fusée : elle ne vous rendra ni votre salut, ni votre poussière.",
+      "empreinte_texte": "e2a1fd9b02354b75df0dfeaf84ddcd918350df71e946feb9b45025f9a7fab1d4"
+    },
+    "pen_fusee_decolle_nuit": {
+      "id": 2603230049,
+      "duree_ms": 6494,
+      "voix_ms": 6144,
+      "fichier": "voix/pen_fusee_decolle_nuit.wav",
+      "ton": "sobre",
+      "texte_dit": "Décollage de nuit. Regardez bien : la fusée s'allumera d'un coup en sortant de l'ombre de la Lune.",
+      "empreinte_texte": "dd05241da1a644549b1caf953c722bad2b48dc66f9ed6e395c5516d8357528be"
+    },
+    "pen_fusee_gros_porteur": {
+      "id": 1126244621,
+      "duree_ms": 8293,
+      "voix_ms": 7943,
+      "fichier": "voix/pen_fusee_gros_porteur.wav",
+      "ton": "humour",
+      "texte_dit": "Gros-porteur disponible. C'est le plus gros vaisseau jamais construit pour transporter de la poussière. Le Groupe en est très fier.",
+      "empreinte_texte": "55c37af43cbe7195c729f92f91457e5c66fea9f56d4961fe1592de94dfc422d3"
+    },
+    "pen_fusee_livree": {
+      "id": 3425969117,
+      "duree_ms": 6675,
+      "voix_ms": 6325,
+      "fichier": "voix/pen_fusee_livree.wav",
+      "ton": "humour",
+      "texte_dit": "Livraison reçue sur Terre. Le client a signé le bon de réception. Vos Crédits sont versés.",
+      "empreinte_texte": "8e44644649b47ac900dad3f4167b311b3c55f0c137d2e5517377aa868d6dae27"
+    },
+    "pen_fusee_livree_2": {
+      "id": 458385404,
+      "duree_ms": 7041,
+      "voix_ms": 6691,
+      "fichier": "voix/pen_fusee_livree_2.wav",
+      "ton": "humour",
+      "texte_dit": "La Terre accuse réception. Vos Crédits sont versés, après déduction de rien du tout. Pour l'instant.",
+      "empreinte_texte": "06356ca98e8c5bbd428e6cb8364ce4bddb3f224ea64f458dfe46acaf40851895"
+    },
+    "pen_fusee_livree_3": {
+      "id": 475163023,
+      "duree_ms": 6093,
+      "voix_ms": 5743,
+      "fichier": "voix/pen_fusee_livree_3.wav",
+      "ton": "humour",
+      "texte_dit": "Cargaison livrée. Le siège vous félicite, dans l'ordre de réception des félicitations.",
+      "empreinte_texte": "df73b541d673a9c9429e193a2711380d936da77b29a87a6a4db5922949d536b3"
+    },
+    "pen_fusee_navette_cargo": {
+      "id": 3250836012,
+      "duree_ms": 6594,
+      "voix_ms": 6244,
+      "fichier": "voix/pen_fusee_navette_cargo.wav",
+      "ton": "humour",
+      "texte_dit": "Navette-cargo disponible. Elle emporte davantage, ce qui vous laisse davantage de régolithe à ramasser.",
+      "empreinte_texte": "5a6e440f19c6af7eca3885fff6d9463ebc1d628c50ced1948f4fb7d78d3c9f86"
+    },
+    "pen_fusee_premiere_pleine": {
+      "id": 2231594123,
+      "duree_ms": 8292,
+      "voix_ms": 7942,
+      "fichier": "voix/pen_fusee_premiere_pleine.wav",
+      "ton": "humour",
+      "texte_dit": "Fusée pleine, départ pour la Terre. Vos Crédits seront versés à la livraison, conformément à la politique de confiance du Groupe.",
+      "empreinte_texte": "65702e759c1cbee93f48119b610cae84926a1a5d5a49cd6508d9d15e845d163a"
     },
     "pen_obj_aspirateur": {
       "id": 2981971509,
@@ -369,6 +486,15 @@
       "ton": "sobre",
       "texte_dit": "Objet scanné et versé au codex. Premier Dossier Patrimoine de l'équipe.",
       "empreinte_texte": "2827a20488942dc753668f94f4eee306f5d1c690e9dd6f29ed94557e29599994"
+    },
+    "pen_silo_engorge": {
+      "id": 113400994,
+      "duree_ms": 8858,
+      "voix_ms": 8508,
+      "fichier": "voix/pen_silo_engorge.wav",
+      "ton": "sobre",
+      "texte_dit": "Le silo est plein et la fusée n'est pas encore revenue. Patientez, ou achetez une fusée plus grande : la direction appelle ça investir .",
+      "empreinte_texte": "dc9445a5e7147b23bd2c9705e112d1a106217542ea6d2c0a16550aa25a39f9fd"
     },
     "pen_site_base": {
       "id": 2602716598,
