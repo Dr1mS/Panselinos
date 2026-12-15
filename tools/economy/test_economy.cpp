@@ -516,6 +516,50 @@ namespace
 		CHECK(A.GetEffectiveToolSpec(ToolId::HandBroom).WidthMm == 1666);
 	}
 
+	/** Équipement du joueur (15 décembre 2026) : effets « joueur » composés et plafonnés, fonctions débloquées. */
+	void TestPlayerGear()
+	{
+		const std::string Anchor = "    { \"key\": \"turbine_aspirateur\"";
+		const std::string Gear =
+			"    { \"key\": \"semelles\", \"cost\": { \"credits\": 4 }, \"requires\": [], \"effects\": [ { \"kind\": \"player_modifier\", \"stat\": \"move_speed\", \"factor_permil\": 1200 } ] },\n"
+			"    { \"key\": \"bottes\", \"cost\": { \"credits\": 4 }, \"requires\": [\"semelles\"], \"effects\": [ { \"kind\": \"player_modifier\", \"stat\": \"move_speed\", \"factor_permil\": 1200 } ] },\n"
+			"    { \"key\": \"ressorts\", \"cost\": { \"credits\": 4 }, \"requires\": [], \"effects\": [ { \"kind\": \"player_modifier\", \"stat\": \"jump_height\", \"factor_permil\": 1500 } ] },\n"
+			"    { \"key\": \"lampe\", \"cost\": { \"credits\": 4 }, \"requires\": [], \"effects\": [ { \"kind\": \"unlock_feature\", \"feature\": \"lampe_frontale\" } ] },\n";
+		const std::string T = Patch(kTestBalance, Anchor, Gear + Anchor);
+		const EconomyCatalog C = LoadOk(T);
+		CHECK(C.Nodes.size() == 13);
+		CHECK(C.Fingerprint != LoadOk(kTestBalance).Fingerprint);
+		EconomyAuthority E(C);
+		CHECK(E.GetPlayerModifiers().MoveSpeed == 1000 && E.GetPlayerModifiers().JumpHeight == 1000);
+		CHECK(E.GetPlayerModifiers().DepotReach == 1000);
+		CHECK(!E.IsFeatureUnlocked(FeatureId::HeadLamp));
+		CHECK(E.Submit(Req(1, 1, TxKind::Sale, kDust, 10000)).IsAccepted());
+		CHECK(E.Submit(Req(1, 2, TxKind::Purchase, Node("semelles"), 1)).IsAccepted());
+		CHECK(E.GetPlayerModifiers().MoveSpeed == 1200);
+		CHECK(E.Submit(Req(1, 3, TxKind::Purchase, Node("bottes"), 1)).IsAccepted());
+		CHECK(E.GetPlayerModifiers().MoveSpeed == 1440);
+		CHECK(E.Submit(Req(1, 4, TxKind::Purchase, Node("ressorts"), 1)).IsAccepted());
+		CHECK(E.GetPlayerModifiers().JumpHeight == 1500);
+		CHECK(E.Submit(Req(1, 5, TxKind::Purchase, Node("lampe"), 1)).IsAccepted());
+		CHECK(E.IsFeatureUnlocked(FeatureId::HeadLamp) && !E.IsFeatureUnlocked(FeatureId::ShockAbsorbers));
+		// Les effets « joueur » ne touchent pas les outils.
+		CHECK(E.GetToolModifiers(ToolId::HandBroom).Width == 1000);
+
+		// Le miroir rejoue le journal et retrouve le même équipement.
+		EconomyAuthority M(C);
+		for (const TxRecord& R : E.GetLedger()) CHECK(M.ApplyReplicated(R));
+		CHECK(M.GetPlayerModifiers().MoveSpeed == 1440 && M.IsFeatureUnlocked(FeatureId::HeadLamp));
+		CHECK(M.StateHash() == E.StateHash());
+
+		// Plafonds (GDD §3.4.4) et fonctions en double : fichier refusé.
+		CHECK(LoadFails(Patch(T, "\"factor_permil\": 1200 } ] },\n    { \"key\": \"ressorts\"", "\"factor_permil\": 1300 } ] },\n    { \"key\": \"ressorts\""), "plafond"));
+		CHECK(LoadFails(Patch(T, "\"factor_permil\": 1500 } ] },\n    { \"key\": \"lampe\"", "\"factor_permil\": 1700 } ] },\n    { \"key\": \"lampe\""), "plafond"));
+		CHECK(LoadFails(Patch(T, "\"feature\": \"lampe_frontale\" } ] },", "\"feature\": \"lampe_frontale\" }, { \"kind\": \"unlock_feature\", \"feature\": \"lampe_frontale\" } ] },"), "déjà débloquée"));
+		CHECK(LoadFails(Patch(T, "\"stat\": \"jump_height\"", "\"stat\": \"vol\""), "caractéristique"));
+		CHECK(LoadFails(Patch(T, "\"feature\": \"lampe_frontale\"", "\"feature\": \"teleporteur\""), "fonction"));
+		CHECK(LoadFails(Patch(T, "\"factor_permil\": 1500", "\"factor_permil\": 900"), "hors bornes"));
+	}
+
 	void TestSaveLoad()
 	{
 		const EconomyCatalog C = LoadOk(kTestBalance);
@@ -609,6 +653,7 @@ int main()
 	TestStress8Players();
 	TestMirrorAndReplay();
 	TestModifierOrder();
+	TestPlayerGear();
 	TestSaveLoad();
 	const uint64_t H = ReferenceScenario();
 	std::printf("empreinte économie %016" PRIx64 "\n", H);

@@ -136,7 +136,8 @@ void APanDepotActor::BeginPlay()
 bool APanDepotActor::IsInReach(const FVector& PlayerLocation) const
 {
 	Vec3d P;
-	return Core && ToMoonFixed(PlayerLocation, P) && Core->IsInReach(P);
+	// Tuyau de vidage (Matrice, 15 décembre 2026) : portée × DepotReach, là où l'économie est connue.
+	return Core && ToMoonFixed(PlayerLocation, P) && Core->IsInReach(P, Economy ? Economy->GetPlayerModifiers().DepotReach : kPermilOne);
 }
 
 Pan::Depot::UnloadResult APanDepotActor::HostUnload(const CommandId& Id, int64 NowMs, const FVector& PlayerLocation,

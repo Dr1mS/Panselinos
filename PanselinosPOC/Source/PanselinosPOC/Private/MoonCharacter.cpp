@@ -3,6 +3,7 @@
 #include "Camera/CameraComponent.h"
 #include "Cesium3DTileset.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -13,6 +14,7 @@
 #include "PanMoon.h"
 #include "Slice/PanEra0Subsystem.h"
 #include "Contracts/PanContracts.h"
+#include "Economy/PanEconomyAuthority.h"
 #include "RadialGravityComponent.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -73,6 +75,17 @@ AMoonCharacter::AMoonCharacter(const FObjectInitializer& ObjectInitializer)
 	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Body->SetOwnerNoSee(true);
 
+	// Lampe frontale : cône de 30° sur 40 m, éteinte jusqu'à l'achat (la nuit lunaire et les cratères à l'ombre).
+	HeadLamp = CreateDefaultSubobject<USpotLightComponent>(TEXT("LampeFrontale"));
+	HeadLamp->SetupAttachment(Camera);
+	HeadLamp->SetRelativeLocation(FVector(10.0, 0.0, 8.0));
+	HeadLamp->SetIntensity(20000.f);
+	HeadLamp->SetAttenuationRadius(4000.f);
+	HeadLamp->SetInnerConeAngle(12.f);
+	HeadLamp->SetOuterConeAngle(30.f);
+	HeadLamp->SetCastShadows(false);
+	HeadLamp->SetVisibility(false);
+
 	// L'orientation est pilotée ici (repère local de la gravité), pas par le contrôleur.
 	bUseControllerRotationYaw = false;
 	bUseControllerRotationPitch = false;
@@ -85,7 +98,7 @@ AMoonCharacter::AMoonCharacter(const FObjectInitializer& ObjectInitializer)
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	Move->bOrientRotationToMovement = false;
 	Move->MaxWalkSpeed = WalkSpeed;
-	Move->JumpZVelocity = 300.f; // ~2,8 m de haut sous 1,62 m/s²
+	Move->JumpZVelocity = BaseJumpZVelocity; // ~2,8 m de haut sous 1,62 m/s²
 	Move->AirControl = 0.35f;
 	Move->BrakingDecelerationWalking = 600.f;
 	Move->GroundFriction = 4.f;
@@ -253,7 +266,7 @@ void AMoonCharacter::PanApplyInput(const FPanInput& Input, float DeltaTime)
 		AddMovementInput(Wish.GetClampedToMaxSize(1.0), 1.f);
 	}
 
-	GetCharacterMovement()->MaxWalkSpeed = BenchSpeedOverride > 0.f ? BenchSpeedOverride : (Input.bBoost ? SprintSpeed : WalkSpeed);
+	ApplyGear(DeltaTime, Input.bBoost);
 
 	if (Input.bUpPressed)
 	{
@@ -262,6 +275,52 @@ void AMoonCharacter::PanApplyInput(const FPanInput& Input, float DeltaTime)
 	else if (!Input.bUp)
 	{
 		StopJumping();
+	}
+}
+
+void AMoonCharacter::ApplyGear(double DeltaSeconds, bool bBoost)
+{
+	// Améliorations de la Matrice (décidé le 15/12) : les bottes accélèrent la marche et la course
+	// HORS nettoyage seulement (l'outil garde son allure quand on nettoie), plafond ×1,45 ; le saut
+	// monte jusqu'à ~4,4 m. L'économie n'existe que chez l'hôte (ou en solo) : un client garde les
+	// valeurs de base tant que le miroir de l'économie n'est pas branché (intégration coop).
+	Pan::Contracts::PlayerModifiers Mods;
+	bool bLamp = false;
+	bAbsorbersUnlocked = false;
+	if (const UPanEra0Subsystem* Era0 = UPanEra0Subsystem::Get(GetWorld()))
+	{
+		if (const Pan::Economy::EconomyAuthority* Eco = Era0->GetEconomy())
+		{
+			Mods = Eco->GetPlayerModifiers();
+			bLamp = Eco->IsFeatureUnlocked(Pan::Contracts::FeatureId::HeadLamp);
+			bAbsorbersUnlocked = Eco->IsFeatureUnlocked(Pan::Contracts::FeatureId::ShockAbsorbers);
+		}
+	}
+	const bool bCleaning = Tools && Tools->IsPrimaryHeld();
+	const float Boots = bCleaning ? 1.f : static_cast<float>(Mods.MoveSpeed) / 1000.f;
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	Move->MaxWalkSpeed = BenchSpeedOverride > 0.f ? BenchSpeedOverride : (bBoost ? SprintSpeed : WalkSpeed) * Boots;
+	// Hauteur ∝ v², donc v = v0 × √(facteur de hauteur).
+	Move->JumpZVelocity = BaseJumpZVelocity * FMath::Sqrt(static_cast<float>(Mods.JumpHeight) / 1000.f);
+
+	// Amortisseurs : pas de freinage pendant la glisse qui suit la réception d'un saut.
+	LandingGlide = FMath::Max(0.0, LandingGlide - DeltaSeconds);
+	const bool bGlide = LandingGlide > 0.0;
+	Move->BrakingDecelerationWalking = bGlide ? 0.f : 600.f;
+	Move->GroundFriction = bGlide ? 0.f : 4.f;
+
+	if (HeadLamp && HeadLamp->IsVisible() != bLamp)
+	{
+		HeadLamp->SetVisibility(bLamp);
+	}
+}
+
+void AMoonCharacter::Landed(const FHitResult& Hit)
+{
+	Super::Landed(Hit);
+	if (bAbsorbersUnlocked)
+	{
+		LandingGlide = ShockAbsorberGlide;
 	}
 }
 

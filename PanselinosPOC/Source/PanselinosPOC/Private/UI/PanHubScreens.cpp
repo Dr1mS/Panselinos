@@ -108,6 +108,7 @@ namespace Pan::Visor
 		W.GroupTitles[0] = Ui("mur.outils");
 		W.GroupTitles[1] = Ui("mur.machines");
 		W.GroupTitles[2] = Ui("mur.fusees");
+		W.GroupTitles[3] = Ui("mur.equipement");
 		W.Footer = Ui("mur.pied", { In.Keys.Interact, In.Keys.Visor });
 		{
 			std::vector<VisorText> Parts{ AmountText(Ct::Currency::Credits, In.Wallet.Balances[Ct::Currency::Credits]) };
@@ -154,12 +155,13 @@ namespace Pan::Visor
 		for (const Ct::MatrixNodeView& N : In.Matrix)
 		{
 			if (N.Effects.empty()) continue;
-			if (N.Effects[0].Kind == Ct::MatrixEffectKind::ToolModifier) Mods.push_back(&N);
+			if (N.Effects[0].Kind == Ct::MatrixEffectKind::ToolModifier && !IsGearNode(N)) Mods.push_back(&N);
 			else Unlocks.push_back(&N);
 		}
 		auto GroupOfNode = [](const Ct::MatrixNodeView& N)
 		{
 			const Ct::MatrixEffect& E = N.Effects[0];
+			if (IsGearNode(N)) return WallGroup::Gear;
 			if (E.Kind == Ct::MatrixEffectKind::UnlockTool) return WallGroup::Tools;
 			return IsRocketValue(E.Machine) ? WallGroup::Rockets : WallGroup::Machines;
 		};
@@ -179,7 +181,11 @@ namespace Pan::Visor
 			WallItem Item;
 			Item.Node = N->Node;
 			Item.Group = GroupOfNode(*N);
-			if (E.Kind == Ct::MatrixEffectKind::UnlockTool)
+			if (Item.Group == WallGroup::Gear)
+			{
+				Item.Key = N->Key;  // silhouette de l'équipement : la clé du nœud
+			}
+			else if (E.Kind == Ct::MatrixEffectKind::UnlockTool)
 			{
 				const char* Key = Ct::ToolKey(E.Tool);
 				Item.Key = Key ? Key : "";

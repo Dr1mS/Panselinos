@@ -97,6 +97,8 @@ namespace Pan::Economy
 			ToolUnlocked[I] = Catalog.Tools[I].bUnlockedAtStart;
 		}
 		Machines.clear();
+		PlayerMods = PlayerModifiers();
+		Features = 0;
 		// Ordre du catalogue : la composition entière (troncature au millième)
 		// ne dépend ainsi ni de l'ordre des achats ni d'un chargement.
 		for (const MatrixNodeDef& N : Catalog.Nodes)
@@ -115,6 +117,12 @@ namespace Pan::Economy
 					break;
 				case MatrixEffectKind::UnlockMachine:
 					Machines.insert(E.Machine);
+					break;
+				case MatrixEffectKind::PlayerModifier:
+					PlayerMods.Compose(E.Player, E.Factor);
+					break;
+				case MatrixEffectKind::UnlockFeature:
+					Features |= FeatureBit(E.Feature);
 					break;
 				}
 			}

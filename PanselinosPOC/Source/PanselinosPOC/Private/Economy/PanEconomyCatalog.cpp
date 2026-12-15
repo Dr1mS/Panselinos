@@ -116,6 +116,24 @@ namespace Pan::Economy
 			return false;
 		}
 
+		bool PlayerStatFromKey(const std::string& K, PlayerStat& Out)
+		{
+			for (PlayerStat P : { PlayerStat::MoveSpeed, PlayerStat::JumpHeight, PlayerStat::DepotReach })
+			{
+				if (K == PlayerStatKey(P)) { Out = P; return true; }
+			}
+			return false;
+		}
+
+		bool FeatureFromKey(const std::string& K, FeatureId& Out)
+		{
+			for (FeatureId F : kAllFeatures)
+			{
+				if (K == FeatureKey(F)) { Out = F; return true; }
+			}
+			return false;
+		}
+
 		bool MachineFromKey(const std::string& K, MachineId& Out)
 		{
 			// Clés du contrat (MachineKey) : autolaveuse, et depuis la v1.1 les
@@ -170,6 +188,10 @@ namespace Pan::Economy
 					H = HashU64(H, uint64_t(E.Stat));
 					H = HashU64(H, uint64_t(int64_t(E.Factor)));
 					H = HashU64(H, uint64_t(E.Machine));
+					// Effets du joueur (15 décembre 2026) : hachés seulement pour eux,
+					// les catalogues d'avant gardent leur empreinte.
+					if (E.Kind == MatrixEffectKind::PlayerModifier) H = HashU64(H, uint64_t(E.Player));
+					if (E.Kind == MatrixEffectKind::UnlockFeature) H = HashU64(H, uint64_t(E.Feature));
 				}
 			}
 			// Bâtiments du hub (v1.2) : seulement s'il y en a, pour qu'un catalogue
@@ -298,6 +320,26 @@ namespace Pan::Economy
 					if (!MachineFromKey(MachineK, Fx.Machine)) { R.Err(W, "machine inconnue « " + MachineK + " »"); continue; }
 					Fx.Kind = MatrixEffectKind::UnlockMachine;
 				}
+				else if (Kind == "player_modifier")
+				{
+					// Ajout du 15 décembre 2026 (PanPlayer.h) : bottes, saut, portée au dépôt.
+					R.CheckFields(E, W, { "kind", "stat", "factor_permil" });
+					std::string StatK;
+					int64_t F = 0;
+					if (!R.Str(E, "stat", W, StatK)) continue;
+					if (!PlayerStatFromKey(StatK, Fx.Player)) { R.Err(W, "caractéristique du joueur inconnue « " + StatK + " »"); continue; }
+					if (!R.Int(E, "factor_permil", W, 1001, kMaxPermil, F)) continue;
+					Fx.Kind = MatrixEffectKind::PlayerModifier;
+					Fx.Factor = static_cast<Permil>(F);
+				}
+				else if (Kind == "unlock_feature")
+				{
+					R.CheckFields(E, W, { "kind", "feature" });
+					std::string FeatureK;
+					if (!R.Str(E, "feature", W, FeatureK)) continue;
+					if (!FeatureFromKey(FeatureK, Fx.Feature)) { R.Err(W, "fonction inconnue « " + FeatureK + " »"); continue; }
+					Fx.Kind = MatrixEffectKind::UnlockFeature;
+				}
 				else
 				{
 					R.Err(W, "nature d'effet inconnue « " + Kind + " »");
@@ -424,6 +466,30 @@ namespace Pan::Economy
 				}
 			}
 			if (!bScrubber) R.Err("matrix", "aucun nœud ne débloque l'autolaveuse (fin de la slice)");
+
+			// Plafonds du joueur (décidés le 15 décembre 2026, PanPlayer.h) : tous les
+			// nœuds achetés ensemble ne doivent pas les dépasser ; une fonction ne se
+			// débloque qu'une fois.
+			int64_t Product[kNumPlayerStats] = { kPermilOne, kPermilOne, kPermilOne };
+			uint32_t Features = 0;
+			for (const MatrixNodeDef& N : Out.Nodes)
+			{
+				for (const MatrixEffect& E : N.Effects)
+				{
+					if (E.Kind == MatrixEffectKind::PlayerModifier)
+					{
+						int64_t& P = Product[int(E.Player)];
+						P = P * E.Factor / kPermilOne;
+						if (P > MaxPlayerStat(E.Player))
+							R.Err("matrix « " + N.Key + " »", std::string("« ") + PlayerStatKey(E.Player) + " » dépasse le plafond de " + std::to_string(MaxPlayerStat(E.Player)) + " ‰ (GDD §3.4.4, décision du 15 décembre 2026)");
+					}
+					else if (E.Kind == MatrixEffectKind::UnlockFeature)
+					{
+						if (Features & FeatureBit(E.Feature)) R.Err("matrix « " + N.Key + " »", std::string("fonction « ") + FeatureKey(E.Feature) + " » déjà débloquée par un autre nœud");
+						Features |= FeatureBit(E.Feature);
+					}
+				}
+			}
 		}
 
 		/** Remarques non bloquantes, tirées du GDD (Proposition E0-4). */

@@ -103,6 +103,9 @@ namespace Pan::Depot
 		void ReturnStock(MassG G);
 
 		bool IsInReach(const Vec3d& PlayerFeet) const;
+		/** Portée multipliée par le tuyau de vidage (PlayerModifiers::DepotReach,
+		 *  amélioration de la Matrice du 15 décembre 2026). */
+		bool IsInReach(const Vec3d& PlayerFeet, Permil ReachFactor) const;
 		/** Recale la position (dépôt reposé sur le sol chargé) sans toucher au stock. */
 		void SetPosition(const Vec3d& Where) { Cfg.Position = Where; }
 		const DepotConfig& Config() const { return Cfg; }

@@ -33,6 +33,7 @@
 #include "Launch/PanLaunchBalance.h"
 
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace Pan::ProgSim
@@ -58,6 +59,10 @@ namespace Pan::ProgSim
 		int64_t PauseMs = 0;             // ... de cette durée (0 : jamais)
 		int64_t ScanAtMs = -1;           // part scanner Apollo 11 après cet instant (-1 : jamais)
 		PurchasePolicy Policy = PurchasePolicy::Cheapest;
+		/** Achats facultatifs plus chers que cette part du prix de l'autolaveuse :
+		 *  remis à après elle (0 : aucune limite). Proposition du 15 décembre 2026 :
+		 *  les joueurs choisissent, tout ne s'achète pas pendant l'ère 0. */
+		C::Permil MaxOptionalPermilOfFinal = 0;
 		bool bIdle = false;              // « attentiste » : ne fait rien
 	};
 
@@ -73,6 +78,11 @@ namespace Pan::ProgSim
 		C::Permil EfficiencyJitterPermil = 50;  // ± sur l'efficacité de chaque bot, tiré par graine
 		int64_t OnboardingJitterMs = 30000;     // + sur l'accueil de chaque bot, tiré par graine
 		int Seeds = 20;
+		// Améliorations du joueur (15 décembre 2026, Proposition) :
+		int64_t DepotReachMm = 4000;         // portée de base de l'interaction au dépôt (PanDepot InteractRadiusM)
+		/** Gain d'efficacité supposé d'une fonction de la visière (guide de bande,
+		 *  détecteur d'oublis) : hypothèse du simulateur, le jeu n'a pas ce chiffre. */
+		std::vector<std::pair<C::FeatureId, C::Permil>> FeatureEfficiency;
 	};
 
 	struct Scenario

@@ -238,6 +238,12 @@ Les moyens de transport des joueurs sont distincts des outils et véhicules qui 
 | **Sauteur à fusée** | Milieu de partie (**Proposition** : ère 3) | Premier vrai vol, balistique : ouvrir un front sans route, repérer d'en haut | Décidé (vol = récompense de milieu de partie) |
 | Navette orbitale | Ère 5 | Monter à la station Albédo (§3.8), redescendre sur n'importe quel front | **Proposition** |
 
+**Équipement du joueur (décidé par Adrien le 15 décembre 2026).** La Matrice de l'ère 0 vend aussi de l'équipement personnel, partagé par toute l'équipe sauf les couleurs de combinaison : bottes, saut, visière, combinaison. Les joueurs n'ont pas à tout acheter pendant l'ère 0 ; ils choisissent selon leur besoin, le reste se garde pour l'ère 1. Garde-fous, pour que les transports ci-dessus restent le vrai saut de vitesse :
+- **Vitesse à pied par les bottes seulement**, plafond **×1,45** (marche 3,5 → ~5,1 m/s), et **hors nettoyage** : l'outil garde son allure quand on nettoie. Aucune autre amélioration ne touche la vitesse à pied.
+- **Saut plafonné à ~4,4 m** (2,8 m au départ) : le jetpack de l'ère 1 garde son intérêt.
+- **Proposition** : un rover de transport d'au moins ~25 m/s, pour rester nettement devant un joueur équipé.
+Détail des 17 nœuds et mesures au simulateur : `docs/equilibrage/ere0.md` et `PanselinosPOC/Data/Balance/ere0.json`.
+
 ### 3.5 Progression : ordres de grandeur et courbes
 
 - Surface : 3,79 × 10¹³ m². Objectif : **300–600 h** de jeu de groupe (cible 400 h).

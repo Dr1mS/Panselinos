@@ -12,6 +12,7 @@
 
 #include "Contracts/PanContractsCore.h"
 #include "Contracts/PanTools.h"
+#include "Contracts/PanPlayer.h"
 
 #include <string>
 #include <vector>
@@ -128,6 +129,8 @@ namespace Pan::Contracts
 		UnlockTool = 1,     // Tool devient disponible
 		ToolModifier = 2,   // Tool.Stat × Factor
 		UnlockMachine = 3,  // Machine devient achetable ou disponible (autolaveuse : fin de slice)
+		PlayerModifier = 4, // Joueur.Player × Factor, toute l'équipe (ajout du 15 décembre 2026, PanPlayer.h)
+		UnlockFeature = 5,  // Feature devient disponible pour toute l'équipe (ajout du 15 décembre 2026)
 	};
 
 	struct MatrixEffect
@@ -137,6 +140,8 @@ namespace Pan::Contracts
 		ToolStat Stat = ToolStat::Width;
 		Permil Factor = kPermilOne;
 		MachineId Machine = MachineId::None;
+		PlayerStat Player = PlayerStat::MoveSpeed;  // PlayerModifier
+		FeatureId Feature = FeatureId::None;        // UnlockFeature
 	};
 
 	/** Nœud de la Matrice tel que l'interface l'affiche. */
@@ -162,6 +167,12 @@ namespace Pan::Contracts
 		virtual ToolModifiers GetToolModifiers(ToolId Tool) const = 0;
 		virtual bool IsToolUnlocked(ToolId Tool) const = 0;
 		virtual bool IsMachineUnlocked(MachineId Machine) const = 0;
+		/** Produit des multiplicateurs du joueur achetés (toute l'équipe), plafonnés
+		 *  (PanPlayer.h). Par défaut : aucun (ajout du 15 décembre 2026, sans
+		 *  obliger les autres réalisations à changer). */
+		virtual PlayerModifiers GetPlayerModifiers() const { return PlayerModifiers(); }
+		/** Fonction débloquée par la Matrice. Par défaut : aucune. */
+		virtual bool IsFeatureUnlocked(FeatureId Feature) const { (void)Feature; return false; }
 		/** Empreinte de tout l'état (rejouer le même journal => même empreinte). */
 		virtual uint64_t StateHash() const = 0;
 	};

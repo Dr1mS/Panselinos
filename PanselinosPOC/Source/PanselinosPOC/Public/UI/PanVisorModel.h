@@ -376,6 +376,9 @@ namespace Pan::Visor
 	/** Nom d'un nœud de la Matrice : « matrice.<clé> » s'il existe dans la table,
 	 *  sinon tiré de ses effets (outil, outil : caractéristique ×facteur, machine). */
 	VisorText NodeName(const Ct::MatrixNodeView& Node, const UiStrings& Strings);
+	/** Équipement du joueur (bottes, saut, visière, combinaison ; 15 décembre 2026) :
+	 *  un effet du joueur, une fonction, ou une amélioration de tous les outils à la fois. */
+	bool IsGearNode(const Ct::MatrixNodeView& Node);
 	/** Ce qui manque au portefeuille pour payer Cost (0 partout si les fonds suffisent). */
 	Ct::CurrencyAmounts Missing(const Ct::CurrencyAmounts& Cost, const Ct::WalletView& Wallet);
 	bool IsZero(const Ct::CurrencyAmounts& Amounts);

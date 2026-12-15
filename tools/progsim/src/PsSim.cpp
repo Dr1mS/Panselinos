@@ -87,7 +87,10 @@ namespace Pan::ProgSim
 		struct RateContext
 		{
 			const Balance* Bal = nullptr;
-			int64_t TransitMs = 0;  // aller-retour au dépôt + interaction
+			const WorldParams* World = nullptr;
+			int64_t FrontMm = 0;        // distance du dépôt au front
+			int64_t WalkMmPerS = 3000;  // marche du bot, avant les bottes
+			int64_t DepotMs = 0;        // interaction au dépôt
 		};
 
 		/** Vitesse de nettoyage d'un bot : la tête nettoie en pleine largeur jusqu'à
@@ -116,14 +119,40 @@ namespace Pan::ProgSim
 			return (Spec.ReserveCapacityG * kM2Mm2 + DensityGPerM2 - 1) / DensityGPerM2;
 		}
 
+		/** Trajet simple front -> dépôt (ms) : les bottes accélèrent la marche, le
+		 *  tuyau de vidage permet de vider de plus loin (améliorations du joueur,
+		 *  15 décembre 2026). */
+		int64_t OneWayMs(int64_t FrontMm, int64_t WalkMmPerS, const C::PlayerModifiers& P, int64_t ReachMm)
+		{
+			const int64_t Saved = C::MulPermil(ReachMm, P.DepotReach) - ReachMm;
+			const int64_t Dist = std::max<int64_t>(0, FrontMm - Saved);
+			return Dist * 1000 / std::max<int64_t>(1, C::MulPermil(WalkMmPerS, P.MoveSpeed));
+		}
+
+		/** Efficacité gagnée par les fonctions débloquées (hypothèse du simulateur). */
+		C::Permil FeatureEfficiency(uint32_t Features, const WorldParams& W)
+		{
+			C::Permil F = C::kPermilOne;
+			for (const auto& KV : W.FeatureEfficiency)
+				if (Features & C::FeatureBit(KV.first))
+					F = C::ComposePermil(F, KV.second);
+			return F;
+		}
+
+		/** Efficacité tenue en nettoyant : celle du bot × les fonctions, au plus 100 %. */
+		C::Permil CleaningEfficiency(C::Permil Eff, uint32_t Features, const WorldParams& W)
+		{
+			return static_cast<C::Permil>(std::min<int64_t>(C::kPermilOne, C::MulPermil(Eff, FeatureEfficiency(Features, W))));
+		}
+
 		/** Débit effectif (mm²/s) en comptant les allers-retours au dépôt. */
-		int64_t EffectiveRate(const C::ToolSpec& Spec, C::Permil Eff, int64_t CapMmPerS, const RateContext& Ctx)
+		int64_t EffectiveRate(const C::ToolSpec& Spec, C::Permil Eff, int64_t CapMmPerS, const RateContext& Ctx, int64_t TransitMs)
 		{
 			int64_t Clean = CleanRateMm2PerS(Spec, Eff, CapMmPerS);
 			if (Clean <= 0)
 				return 0;
 			int64_t FillMs = FullMm2(Spec, Ctx.Bal->DustDensityGPerM2) * 1000 / Clean;
-			return Clean * FillMs / std::max<int64_t>(1, FillMs + Ctx.TransitMs);
+			return Clean * FillMs / std::max<int64_t>(1, FillMs + TransitMs);
 		}
 
 		constexpr int kMachineSlots = 8;
@@ -133,6 +162,8 @@ namespace Pan::ProgSim
 			bool Unlocked[C::kNumEra0Tools] = {};
 			C::ToolModifiers Mods[C::kNumEra0Tools];
 			bool Machines[kMachineSlots] = {};  // indice = MachineId
+			C::PlayerModifiers Player;          // bottes, saut, tuyau de vidage
+			uint32_t Features = 0;              // masque FeatureBit
 		};
 
 		Hypothesis CurrentHypothesis(const C::IEconomyAuthority& Eco)
@@ -146,6 +177,10 @@ namespace Pan::ProgSim
 			for (C::MachineId M : C::kAllMachines)
 				if (int(M) < kMachineSlots)
 					H.Machines[int(M)] = Eco.IsMachineUnlocked(M);
+			H.Player = Eco.GetPlayerModifiers();
+			for (C::FeatureId F : C::kAllFeatures)
+				if (Eco.IsFeatureUnlocked(F))
+					H.Features |= C::FeatureBit(F);
 			return H;
 		}
 
@@ -174,6 +209,10 @@ namespace Pan::ProgSim
 					H.Mods[int(E.Tool) - 1].Compose(E.Stat, E.Factor);
 				else if (E.Kind == C::MatrixEffectKind::UnlockMachine && int(E.Machine) < kMachineSlots)
 					H.Machines[int(E.Machine)] = true;
+				else if (E.Kind == C::MatrixEffectKind::PlayerModifier)
+					H.Player.Compose(E.Player, E.Factor);
+				else if (E.Kind == C::MatrixEffectKind::UnlockFeature)
+					H.Features |= C::FeatureBit(E.Feature);
 			}
 		}
 
@@ -182,11 +221,13 @@ namespace Pan::ProgSim
 		{
 			C::ToolId Best = C::ToolId::None;
 			int64_t BestRate = -1;
+			const int64_t TransitMs = 2 * OneWayMs(Ctx.FrontMm, Ctx.WalkMmPerS, H.Player, Ctx.World->DepotReachMm) + Ctx.DepotMs;
+			const C::Permil CleanEff = CleaningEfficiency(Eff, H.Features, *Ctx.World);
 			for (C::ToolId T : C::kEra0Tools)
 			{
 				if (!H.Unlocked[int(T) - 1])
 					continue;
-				int64_t R = EffectiveRate(C::ApplyModifiers(Bal.Tool(T).Base, H.Mods[int(T) - 1]), Eff, CapMmPerS, Ctx);
+				int64_t R = EffectiveRate(C::ApplyModifiers(Bal.Tool(T).Base, H.Mods[int(T) - 1]), CleanEff, CapMmPerS, Ctx, TransitMs);
 				if (R > BestRate)
 				{
 					BestRate = R;
@@ -336,6 +377,22 @@ namespace Pan::ProgSim
 		Out.World.EfficiencyJitterPermil = static_cast<C::Permil>(Int(W["alea_efficacite_permil"], Out.World.EfficiencyJitterPermil));
 		Out.World.OnboardingJitterMs = Int(W["alea_accueil_ms"], Out.World.OnboardingJitterMs);
 		Out.World.Seeds = static_cast<int>(Int(W["graines"], Out.World.Seeds));
+		Out.World.DepotReachMm = Int(W["portee_depot_mm"], Out.World.DepotReachMm);
+		for (const auto& KV : W["efficacite_fonctions_permil"].Members)
+		{
+			if (!KV.first.empty() && KV.first[0] == '_')
+				continue;
+			C::FeatureId Found = C::FeatureId::None;
+			for (C::FeatureId F : C::kAllFeatures)
+				if (KV.first == C::FeatureKey(F))
+					Found = F;
+			if (Found == C::FeatureId::None || KV.second.Kind != JsonValue::Type::Int || KV.second.Int < C::kPermilOne)
+			{
+				Error = Path + " : efficacite_fonctions_permil : « " + KV.first + " » invalide";
+				return false;
+			}
+			Out.World.FeatureEfficiency.emplace_back(Found, static_cast<C::Permil>(KV.second.Int));
+		}
 		if (Out.World.StepMs <= 0 || Out.World.Seeds <= 0 || Out.World.MaxMs <= 0)
 		{
 			Error = Path + " : monde invalide";
@@ -357,6 +414,7 @@ namespace Pan::ProgSim
 			B.PauseEveryMs = Int(P["pause_toutes_ms"], 0);
 			B.PauseMs = Int(P["pause_ms"], 0);
 			B.ScanAtMs = Int(P["scan_apres_ms"], -1);
+			B.MaxOptionalPermilOfFinal = static_cast<C::Permil>(Int(P["achat_facultatif_max_permil_autolaveuse"], 0));
 			B.bIdle = P["attentiste"].Kind == JsonValue::Type::Bool && P["attentiste"].Bool;
 			const std::string& Pol = P["achats"].Str;
 			if (Pol == "moins_cher") B.Policy = PurchasePolicy::Cheapest;
@@ -511,13 +569,18 @@ namespace Pan::ProgSim
 			int64_t Cm2 = TeamMm2 / 100;
 			return W.FrontStartMm + 10 * ISqrt(Cm2 * 1000000 / 3141593);
 		};
-		auto WalkMsFor = [&](const Bot& B) { return FrontDistanceMm() * 1000 / B.Prof->WalkSpeedMmPerS; };
+		// Trajet front <-> dépôt : bottes et tuyau de vidage de l'équipe (15 décembre 2026).
+		auto WalkMsFor = [&](const Bot& B) { return OneWayMs(FrontDistanceMm(), B.Prof->WalkSpeedMmPerS, Eco->GetPlayerModifiers(), W.DepotReachMm); };
 		auto Context = [&](const Bot& B) {
 			RateContext Ctx;
 			Ctx.Bal = &Bal;
-			Ctx.TransitMs = 2 * WalkMsFor(B) + W.DepotInteractionMs;
+			Ctx.World = &W;
+			Ctx.FrontMm = FrontDistanceMm();
+			Ctx.WalkMmPerS = B.Prof->WalkSpeedMmPerS;
+			Ctx.DepotMs = W.DepotInteractionMs;
 			return Ctx;
 		};
+		uint32_t TeamFeatures = 0;  // fonctions débloquées (mis à jour après chaque achat)
 		auto Spec = [&](C::ToolId T) { return C::ApplyModifiers(Bal.Tool(T).Base, Eco->GetToolModifiers(T)); };
 
 		auto Buy = [&](Bot& B, int NodeIndex, int64_t T) {
@@ -535,6 +598,9 @@ namespace Pan::ProgSim
 				Res.RocketUnlocks.push_back({ T, NodeIndex, B.Id });
 			if (NodeIndex == FinalIndex)
 				bFinal = true;
+			for (const C::MatrixEffect& E : Bal.Matrix[size_t(NodeIndex)].Effects)
+				if (E.Kind == C::MatrixEffectKind::UnlockFeature)
+					TeamFeatures |= C::FeatureBit(E.Feature);
 			return true;
 		};
 
@@ -610,6 +676,9 @@ namespace Pan::ProgSim
 							continue;
 						if (B.Prof->Policy == PurchasePolicy::RequiredOnly && !Required[I])
 							continue;
+						if (B.Prof->MaxOptionalPermilOfFinal > 0 && !Required[I]
+							&& Matrix[I].Cost[C::Currency::Credits] * C::kPermilOne > int64_t(B.Prof->MaxOptionalPermilOfFinal) * Matrix[size_t(FinalIndex)].Cost[C::Currency::Credits])
+							continue; // gros achat facultatif : après l'autolaveuse
 						if (Pick < 0 || Matrix[I].Cost[C::Currency::Credits] < Matrix[size_t(Pick)].Cost[C::Currency::Credits])
 							Pick = int(I);
 					}
@@ -631,6 +700,9 @@ namespace Pan::ProgSim
 			{
 				if (Matrix[I].State != C::MatrixNodeState::Available || !Affordable(Wallet, Matrix[I].Cost))
 					continue;
+				if (B.Prof->MaxOptionalPermilOfFinal > 0 && int(I) != FinalIndex && !Required[I]
+					&& Matrix[I].Cost[C::Currency::Credits] * C::kPermilOne > int64_t(B.Prof->MaxOptionalPermilOfFinal) * Matrix[size_t(FinalIndex)].Cost[C::Currency::Credits])
+					continue; // remis à après l'autolaveuse
 				if (int(I) == FinalIndex || B.Prof->Policy != PurchasePolicy::RequiredOnly || Required[I])
 					return true;
 			}
@@ -714,7 +786,7 @@ namespace Pan::ProgSim
 						break; // flânerie
 					C::ToolSpec S = Spec(B.Tool);
 					int64_t Full = FullMm2(S, Bal.DustDensityGPerM2);
-					B.AccMicro += NominalMm2PerS(S, B.Prof->CleanSpeedMaxMmPerS) * int64_t(B.Eff) * W.StepMs;
+					B.AccMicro += NominalMm2PerS(S, B.Prof->CleanSpeedMaxMmPerS) * int64_t(CleaningEfficiency(B.Eff, TeamFeatures, W)) * W.StepMs;
 					int64_t Add = std::min(B.AccMicro / kM2Mm2, Full - B.FillMm2);
 					B.AccMicro %= kM2Mm2;
 					if (Add > 0)
@@ -783,7 +855,7 @@ namespace Pan::ProgSim
 						if (!bScanned && Scanner == int(&B - Bots.data()) && T >= B.Prof->ScanAtMs)
 						{
 							B.State = BotState::Scanning;
-							B.StateEndMs = T + 2 * W.ScanDistanceMm * 1000 / B.Prof->WalkSpeedMmPerS + W.ScanDurationMs;
+							B.StateEndMs = T + 2 * W.ScanDistanceMm * 1000 / C::MulPermil(B.Prof->WalkSpeedMmPerS, Eco->GetPlayerModifiers().MoveSpeed) + W.ScanDurationMs;
 						}
 						else
 						{

@@ -6,6 +6,25 @@
 
 **Résultat** (détail et preuves dans le rapport généré [ere0.md](ere0.md)), avec la vente par fusée du hub : à 4 joueurs appliqués, premier m² vers 1 min 47 s, premiers Crédits vers 4 min 24 s, parking de 10³ m² vers 14 min 30 s, autolaveuse achetée vers **1 h 00** (57 min 43 s à 1 h 02), jamais plus de 23 min sans déblocage ; un joueur seul est payé vers 4 min 33 s. Les 13 critères sont tenus sur 20 parties par scénario. Avant le hub (vente au dépôt, 15 décembre 2026, PR 22) : 1 min 47 s, 12 min et 1 h 00 ; avant la PR 22 : 4 min 40 s, 54 min et 2 h 02.
 
+## Équipement du joueur : arbre d'améliorations enrichi (15 décembre 2026)
+
+Demandé par Adrien : beaucoup plus d'améliorations (« un peu de tout »), sans obligation de tout acheter en ère 0 ; les joueurs choisissent selon leur besoin, le reste sert en ère 1. Décidé le 15 décembre (GDD §3.4.4) : vitesse à pied par les bottes seulement, ×1,45 au plus et hors nettoyage ; saut ≤ 4,4 m ; équipement partagé par l'équipe sauf les couleurs de combinaison. Prix et effets précis : **Proposition**.
+
+| Famille | Nœuds (prix en CA, prérequis) | Effet |
+|---|---|---|
+| Outils | frange de balayette 700 ; tuyau de vidage 1 200 (balai-brosse) | balayette ×1,4 de largeur ; vider au dépôt à 12 m au lieu de 4 |
+| Bottes | semelles crantées 400 ; bottes à ressort 3 000 ; servo-genoux 10 000 | marche et course ×1,15, ×1,15, ×1,095 (×1,447 au total), hors nettoyage |
+| Saut | ressorts de mollet 250 ; amortisseurs 1 200 ; longue détente 5 000 | saut ×1,25 puis ×1,25 (2,8 → 4,4 m) ; à la réception, l'élan est gardé 0,35 s |
+| Visière | guide de bande 500 ; balises d'équipe 300 ; détecteur d'oublis 2 500 ; détecteur d'épaves 2 000 | aides à l'écran (fonctions débloquées) |
+| Combinaison | couleurs d'équipe 500 ; lampe frontale 800 | personnalisation (par joueur) ; lampe sur le casque |
+| Pour l'ère 1 | sacoche ventrale 18 000 ; cartographe 20 000 ; gants de précision 30 000 | réserves ×1,5 ; carte enrichie ; largeur ×1,1 des 4 outils |
+
+Contrats : deux effets de plus dans la Matrice, `player_modifier` (vitesse, saut, portée du dépôt, plafonds dans `Contracts/PanPlayer.h`, vérifiés par `check_balance.py` et le catalogue E0-4) et `unlock_feature`. Simulateur : la portée du dépôt et la vitesse des bottes raccourcissent les allers-retours ; le guide de bande et le détecteur d'oublis sont supposés rendre le nettoyage 8 % et 3 % plus efficace (hypothèse, `efficacite_fonctions_permil` dans `profils.json`). Les profils appliqué et flâneur n'achètent un nœud facultatif que s'il coûte au plus 12 % de l'autolaveuse ; le profil « collectionneur » achète tout.
+
+Résultat (200 parties) : 4 appliqués 1 h 02 (1 h 00 à 1 h 04), optimiseurs 45 min 23 s, flâneurs 1 h 29, mixte 59 min 43 s ; 4 collectionneurs (tout acheté) 1 h 08 (1 h 07 à 1 h 12). Les 13 critères restent verts.
+
+Limite : en coop, l'économie n'existe que chez l'hôte ; un client garde la vitesse et le saut de base tant que le miroir de l'économie n'est pas branché côté Unreal (intégration coop).
+
 ## Hub de l'ère 0 : fusées, dépôt avancé, vestiaire (lot E0-17, 15 décembre 2026)
 
 Décidé par Adrien le 15 décembre 2026 (plan du hub, https://claude.ai/artifact/Wq9ynB3QRbu3MuLasFQqTB) : on vend en remplissant une fusée qui part vers la Terre quand elle est pleine, et l'équipe est payée quand la Terre reçoit la livraison. Le lot E0-16 (PR 24) a codé le pas de tir ; E0-17 recale ses chiffres sur l'ère 0 en 1 h et vérifie le tout au simulateur. Tout ce qui suit est une **Proposition**, sauf la règle des 2 minutes (plan validé), le vol de 90 s (réponse par défaut n° 3 du plan) et la cible d'1 h (décision du 15 décembre).

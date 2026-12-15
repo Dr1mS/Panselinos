@@ -9,6 +9,7 @@
 
 class UCameraComponent;
 class UStaticMeshComponent;
+class USpotLightComponent;
 class URadialGravityComponent;
 
 /**
@@ -116,6 +117,20 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Son")
 	TObjectPtr<UPanSoundComponent> Sound;
 
+	/** Lampe frontale (amélioration « lampe_frontale » de la Matrice), éteinte tant qu'elle n'est pas achetée. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Apparence")
+	TObjectPtr<USpotLightComponent> HeadLamp;
+
+	/** Amortisseurs : à la réception d'un saut, l'élan est gardé ce temps-là (s). */
+	UPROPERTY(EditAnywhere, Category = "Déplacement")
+	float ShockAbsorberGlide = 0.35f;
+
+	/** Hauteur de saut de base : vitesse verticale au décollage (cm/s, ~2,8 m sous 1,62 m/s²). */
+	UPROPERTY(EditAnywhere, Category = "Déplacement")
+	float BaseJumpZVelocity = 300.f;
+
+	virtual void Landed(const FHitResult& Hit) override;
+
 	/** Silhouette vue par les autres joueurs (cachée à son propre pilote). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Apparence")
 	TObjectPtr<UStaticMeshComponent> Body;
@@ -129,6 +144,12 @@ private:
 	FVector SentHeading = FVector::ZeroVector;
 	double HeadingSendTimer = 0.0;
 	float Pitch = 0.f;
+
+	/** Applique les améliorations de la Matrice (bottes, saut, amortisseurs, lampe) au mouvement. */
+	void ApplyGear(double DeltaSeconds, bool bBoost);
+	/** Temps restant de glisse après réception (amortisseurs). */
+	double LandingGlide = 0.0;
+	bool bAbsorbersUnlocked = false;
 
 	bool bWaitingForGround = false;
 	double GroundWait = 0.0;

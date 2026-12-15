@@ -596,7 +596,7 @@ int main()
 	std::printf("EMPREINTE coop_carte=%016" PRIx64 "\n", H);
 #ifndef PAN_SKIP_REFERENCE_HASH
 	// Référence : g++ 13 (C++17), clang 18 (C++20) et clang 18 en fast-math (15 décembre 2026).
-	Check(H == 0xffd412b8c1a32cabull, "empreinte de référence");
+	Check(H == 0xb1da43ca587142a4ull, "empreinte de référence");
 #endif
 
 	if (GFailures)

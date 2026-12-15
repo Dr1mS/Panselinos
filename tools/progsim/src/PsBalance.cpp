@@ -147,9 +147,36 @@ namespace Pan::ProgSim
 					if (Fx.Machine == C::MachineId::None)
 						return Bad(Node.Key + " : machine inconnue");
 				}
+				else if (Kind == "player_modifier")
+				{
+					// Améliorations du joueur (15 décembre 2026, Contracts/PanPlayer.h).
+					Fx.Kind = C::MatrixEffectKind::PlayerModifier;
+					const std::string& Stat = E["stat"].Str;
+					bool bFound = false;
+					for (C::PlayerStat P : { C::PlayerStat::MoveSpeed, C::PlayerStat::JumpHeight, C::PlayerStat::DepotReach })
+						if (Stat == C::PlayerStatKey(P))
+						{
+							Fx.Player = P;
+							bFound = true;
+						}
+					if (!bFound)
+						return Bad(Node.Key + " : caractéristique du joueur inconnue " + Stat);
+					if (E["factor_permil"].Int <= C::kPermilOne)
+						return Bad(Node.Key + " : factor_permil doit dépasser 1000");
+					Fx.Factor = static_cast<C::Permil>(E["factor_permil"].Int);
+				}
+				else if (Kind == "unlock_feature")
+				{
+					Fx.Kind = C::MatrixEffectKind::UnlockFeature;
+					for (C::FeatureId F : C::kAllFeatures)
+						if (E["feature"].Str == C::FeatureKey(F))
+							Fx.Feature = F;
+					if (Fx.Feature == C::FeatureId::None)
+						return Bad(Node.Key + " : fonction inconnue " + E["feature"].Str);
+				}
 				else
 					return Bad(Node.Key + " : effet inconnu " + Kind);
-				if (Fx.Kind != C::MatrixEffectKind::UnlockMachine && Fx.Tool == C::ToolId::None)
+				if ((Fx.Kind == C::MatrixEffectKind::UnlockTool || Fx.Kind == C::MatrixEffectKind::ToolModifier) && Fx.Tool == C::ToolId::None)
 					return Bad(Node.Key + " : outil inconnu");
 				Node.Effects.push_back(Fx);
 			}

@@ -123,6 +123,27 @@
                     "kind": { "const": "unlock_machine" },
                     "machine": { "enum": ["autolaveuse", "fusee_navette_cargo", "fusee_cargo", "fusee_gros_porteur"] }
                   }
+                },
+                {
+                  "type": "object",
+                  "required": ["kind", "stat", "factor_permil"],
+                  "additionalProperties": false,
+                  "description": "Ajout du 15 décembre 2026 (Contracts/PanPlayer.h) : amélioration du joueur, partagée par l'équipe. Plafonds du produit de tous les nœuds : move_speed 1450, jump_height 1600, depot_reach 4000.",
+                  "properties": {
+                    "kind": { "const": "player_modifier" },
+                    "stat": { "enum": ["move_speed", "jump_height", "depot_reach"] },
+                    "factor_permil": { "type": "integer", "minimum": 1001 }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": ["kind", "feature"],
+                  "additionalProperties": false,
+                  "description": "Ajout du 15 décembre 2026 (Contracts/PanPlayer.h) : fonction débloquée pour l'équipe, une seule fois dans la Matrice.",
+                  "properties": {
+                    "kind": { "const": "unlock_feature" },
+                    "feature": { "enum": ["guide_de_bande", "detecteur_oublis", "balises_equipe", "detecteur_epaves", "lampe_frontale", "couleurs_equipe", "amortisseurs", "cartographe"] }
+                  }
                 }
               ]
             }

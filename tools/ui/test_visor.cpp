@@ -399,7 +399,7 @@ static std::string SpacesOnly(const std::string& In)
 		Scan.Target = Ct::KeyToId("etage_descente");
 		Scan.Quantity = 1;
 		CHECK(E.Submit(Scan).IsAccepted());
-		for (int Round = 0; Round < 20; ++Round)
+		for (int Round = 0; Round < 60; ++Round)
 		{
 			std::vector<Ct::MatrixNodeView> M;
 			E.GetMatrix(M);

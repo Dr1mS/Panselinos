@@ -94,7 +94,7 @@ Partie simulée par `sim_coop` : hôte (qui joue aussi) et 3 joueurs, avec les v
 | Passage d'un autre joueur affiché, 75 ms par trajet (150 ms aller-retour), 1 % de pertes | < 400 ms | médiane 192 ms, 99 % : 384 ms |
 | Son propre passage confirmé par l'hôte, mêmes conditions (R4 : « action confirmée ») | < 400 ms | médiane 192 ms, 99 % : 384 ms |
 | Mêmes mesures à 150 ms par trajet (300 ms aller-retour), 1 % de pertes | < 400 ms | médiane 352 ms ; 95 % : 576 ms (autre joueur), 640 ms (confirmation) |
-| Empreinte de la partie | la même partout | `a56febb5f1d36634` avec g++ 13 (C++17) et clang 18 (C++20), le 15 décembre 2026 (prix de la Matrice recalés par E0-17 pour le hub ; avant : `4040d95d7013a320`, ère 0 raccourcie : outils à 3,5 m/s de tête, brosse en un passage, nouvelle Matrice ; avant : `4d33618d39e72762`, brosse en quarts de couche, PR #15 ; encore avant : `cf8a01f78096f78e`) |
+| Empreinte de la partie | la même partout | `45045cc4029f9d58` avec g++ 13 (C++17) et clang 18 (C++20), le 15 décembre 2026 (arbre d'améliorations enrichi ; avant : `a56febb5f1d36634`, prix de la Matrice recalés par E0-17 pour le hub ; avant : `4040d95d7013a320`, ère 0 raccourcie : outils à 3,5 m/s de tête, brosse en un passage, nouvelle Matrice ; avant : `4d33618d39e72762`, brosse en quarts de couche, PR #15 ; encore avant : `cf8a01f78096f78e`) |
 
 **À lire.** Le seuil R4 tient si « 150 ms de latence » veut dire 150 ms aller-retour (réglage `PktLag=75` de chaque côté). À 150 ms par trajet, la médiane tient mais pas la queue. Une perte bloque le canal fiable et ordonné pendant un renvoi (~320 ms), et tout ce qui suit attend. C'est le prix de l'ordre strict. Parade possible, non faite : la prédiction locale ci-dessous.
 

@@ -77,7 +77,7 @@ Vrais cœurs E0-1, E0-3, E0-4, E0-10 et E0-19, `Data/Balance/ere0.json`. Toute l
 | 2 hôtes × 4 joueurs, zones qui se touchent (5 tuiles nettoyées des deux côtés) | toutes les cartes identiques | 0 différente sur 10 (8 joueurs, 2 hôtes, Vérité) |
 | Débit hôte B ↔ Vérité | | 0,12 Kio/s montant, 0,13 Kio/s descendant |
 | Chantier d'un joueur de B sur la carte des joueurs de A | < 5 s | 2,2 s (médiane), 2,4 s (max) |
-| Empreinte | la même partout | `coop_carte=ffd412b8c1a32cab` avec g++ 13 (C++17), clang 18 (C++20) et clang 18 en fast-math |
+| Empreinte | la même partout | `coop_carte=b1da43ca587142a4` avec g++ 13 (C++17), clang 18 (C++20) et clang 18 en fast-math (gants de précision de l'arbre d'améliorations, +10 % de largeur ; avant : `ffd412b8c1a32cab`) |
 
 L'économie des deux hôtes est séparée dans la simulation à 2 hôtes (chacun achète sa Matrice) : c'est la PR 20 qui la partage par la Vérité ; seule la carte est éprouvée ici.
 

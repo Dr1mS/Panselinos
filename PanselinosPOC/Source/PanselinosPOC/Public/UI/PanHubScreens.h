@@ -47,6 +47,7 @@ namespace Pan::Visor
 		Tools = 0,      // brosse à dents, balayette, balai-brosse, aspirateur
 		Machines = 1,   // autolaveuse (garage du QG)
 		Rockets = 2,    // fusées du pas de tir (E0-16)
+		Gear = 3,       // équipement du joueur : bottes, saut, visière, combinaison (15 décembre 2026)
 	};
 
 	/** Amélioration d'un outil, affichée sous lui une fois l'outil acheté. */
@@ -83,7 +84,7 @@ namespace Pan::Visor
 		VisorText Title;          // « MUR D'ÉQUIPEMENT »
 		VisorText Subtitle;       // « Matrice de Productivité · achats partagés par l'équipe »
 		VisorText Balance;        // « Solde de l'équipe : 1 240 CA »
-		VisorText GroupTitles[3];
+		VisorText GroupTitles[4];
 		VisorText Footer;         // « E : acheter ici · Tab : consulter partout »
 		std::vector<WallItem> Items;  // par groupe, puis dans l'ordre de la Matrice
 		uint64_t Signature = 0;       // change quand la liste change

@@ -11,18 +11,25 @@
     "periode_certification_ms": 10000,
     "alea_efficacite_permil": 50,
     "alea_accueil_ms": 30000,
-    "graines": 20
+    "graines": 20,
+    "portee_depot_mm": 4000,
+    "efficacite_fonctions_permil": {
+      "_commentaire": "Hypothèse du simulateur (15 décembre 2026, Proposition) : gain d'efficacité d'une fonction de la visière. Le guide de bande trace le bord de la passe précédente (moins de recouvrement) ; le détecteur d'oublis montre les taches laissées.",
+      "guide_de_bande": 1080,
+      "detecteur_oublis": 1030
+    }
   },
   "profils": {
     "applique": {
       "nom": "appliqué",
-      "_commentaire": "Suit les objectifs de P.É.N.É.L.O.P.E., nettoie sans relâche en marchant (3,5 m/s, MoonCharacter::WalkSpeed), achète le moins cher dès qu'il peut.",
+      "_commentaire": "Suit les objectifs de P.É.N.É.L.O.P.E., nettoie sans relâche en marchant (3,5 m/s, MoonCharacter::WalkSpeed), achète le moins cher dès qu'il peut, sauf les gros achats facultatifs (plus de 12 % du prix de l'autolaveuse), remis à après elle.",
       "accueil_ms": 90000,
       "efficacite_permil": 700,
       "marche_mm_s": 3000,
       "nettoyage_max_mm_s": 3500,
       "scan_apres_ms": 1500000,
-      "achats": "moins_cher"
+      "achats": "moins_cher",
+      "achat_facultatif_max_permil_autolaveuse": 120
     },
     "flaneur": {
       "nom": "flâneur",
@@ -34,7 +41,8 @@
       "pause_toutes_ms": 900000,
       "pause_ms": 120000,
       "scan_apres_ms": 600000,
-      "achats": "moins_cher"
+      "achats": "moins_cher",
+      "achat_facultatif_max_permil_autolaveuse": 120
     },
     "optimiseur": {
       "nom": "optimiseur",
@@ -56,6 +64,16 @@
       "scan_apres_ms": 1500000,
       "achats": "prerequis_seulement"
     },
+    "collectionneur": {
+      "nom": "collectionneur",
+      "_commentaire": "Comme l'appliqué, mais achète tout ce qu'il peut avant l'autolaveuse, gros achats d'équipement compris (15 décembre 2026 : mesure ce que coûte de tout acheter pendant l'ère 0).",
+      "accueil_ms": 90000,
+      "efficacite_permil": 700,
+      "marche_mm_s": 3000,
+      "nettoyage_max_mm_s": 3500,
+      "scan_apres_ms": 1500000,
+      "achats": "moins_cher"
+    },
     "attentiste": {
       "nom": "attentiste",
       "_commentaire": "Ne fait rien (règle 5 du GDD §3.5 : attendre n'est jamais la meilleure stratégie).",
@@ -69,6 +87,7 @@
     { "cle": "optimiseurs_4", "nom": "4 optimiseurs", "joueurs": ["optimiseur", "optimiseur", "optimiseur", "optimiseur"] },
     { "cle": "mixte_4", "nom": "équipe mixte de 4", "joueurs": ["optimiseur", "applique", "applique", "flaneur"] },
     { "cle": "economes_4", "nom": "4 économes", "joueurs": ["econome", "econome", "econome", "econome"] },
+    { "cle": "collectionneurs_4", "nom": "4 collectionneurs", "joueurs": ["collectionneur", "collectionneur", "collectionneur", "collectionneur"] },
     { "cle": "attentiste", "nom": "3 appliqués et 1 attentiste", "joueurs": ["applique", "applique", "applique", "attentiste"] },
     { "cle": "appliques_1", "nom": "1 appliqué seul", "joueurs": ["applique"] },
     { "cle": "appliques_2", "nom": "2 appliqués", "joueurs": ["applique", "applique"] },

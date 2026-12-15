@@ -32,6 +32,8 @@ namespace Pan::ProgSim
 		C::ToolModifiers GetToolModifiers(C::ToolId Tool) const override;
 		bool IsToolUnlocked(C::ToolId Tool) const override;
 		bool IsMachineUnlocked(C::MachineId Machine) const override;
+		C::PlayerModifiers GetPlayerModifiers() const override;
+		bool IsFeatureUnlocked(C::FeatureId Feature) const override;
 		uint64_t StateHash() const override;
 
 		/** Certification par l'hôte (même nom et même rôle que chez E0-4). */

@@ -87,6 +87,31 @@ def main(argv):
                for n in nodes.values() for e in n.get("effects", [])):
         errors.append("matrice : aucun nœud ne débloque l'autolaveuse (fin de la slice)")
 
+    # Améliorations du joueur (15 décembre 2026, Contracts/PanPlayer.h) : plafonds
+    # du produit de tous les nœuds (GDD §3.4.4), fonction débloquée une seule fois.
+    player_path = header_path.parent / "PanPlayer.h"
+    caps = {"move_speed": 1450, "jump_height": 1600, "depot_reach": 4000}
+    if player_path.exists():
+        text = player_path.read_text(encoding="utf-8")
+        for stat, name in (("move_speed", "kMaxPlayerMoveSpeed"), ("jump_height", "kMaxPlayerJumpHeight"), ("depot_reach", "kMaxPlayerDepotReach")):
+            m = re.search(r"%s = (\d+);" % name, text)
+            if m:
+                caps[stat] = int(m.group(1))
+    product = {k: 1000 for k in caps}
+    features = {}
+    for key, node in nodes.items():
+        for e in node.get("effects", []):
+            if e.get("kind") == "player_modifier" and e.get("stat") in product:
+                stat = e["stat"]
+                product[stat] = product[stat] * int(e.get("factor_permil", 1000)) // 1000
+                if product[stat] > caps[stat]:
+                    errors.append("matrice : %s porte %s à %d ‰, au-dessus du plafond de %d ‰ (GDD §3.4.4)" % (key, stat, product[stat], caps[stat]))
+            if e.get("kind") == "unlock_feature":
+                f = e.get("feature")
+                if f in features:
+                    errors.append("matrice : fonction %s débloquée par %s et %s" % (f, features[f], key))
+                features[f] = key
+
     for e in errors:
         print("ECHEC", e)
     print("OK" if not errors else "%d ECHEC(S)" % len(errors))
