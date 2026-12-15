@@ -28,6 +28,20 @@ LICENCES = {
         "usage_commercial": True,
         "detail": "Sons synthétisés par les scripts de tools/audio/, sans aucun échantillon externe. Propriété du projet.",
     },
+    "voix_piper": {
+        "nom": "Voix générée hors ligne avec Piper, voix fr-FR SIWIS (medium)",
+        "usage_commercial": True,
+        "moteur": "piper-tts 1.9.1 (PyPI), modèle fr-siwis-medium de la publication v0.0.2 de rhasspy/piper sur GitHub",
+        "licence_moteur": "GPL-3.0-or-later pour piper-tts : outil de fabrication hors jeu, ni livré ni lié au jeu (comme Sculta). Le modèle de voix est entraîné sur la base SIWIS French Speech Synthesis (Université d'Édimbourg), sous CC BY 4.0 d'après la fiche du modèle (MODEL_CARD).",
+        "sortie": "Les fichiers produits sont des créations du projet ; la CC BY 4.0 de la base SIWIS demande de la créditer.",
+        "attribution": "Mention à mettre au générique : « Voix de P.É.N.É.L.O.P.E. : synthèse Piper, voix entraînée sur la base SIWIS French Speech Synthesis (University of Edinburgh), CC BY 4.0 ».",
+        "sources": [
+            "https://github.com/rhasspy/piper/releases/tag/v0.0.2",
+            "https://datashare.is.ed.ac.uk/handle/10283/2353",
+            "https://creativecommons.org/licenses/by/4.0/",
+        ],
+        "verifie_le": "2026-12-15",
+    },
     "voix_pico": {
         "nom": "Voix générée hors ligne avec SVOX Pico (Apache-2.0)",
         "usage_commercial": True,
@@ -75,7 +89,7 @@ def write_manifest(root: str, sfx_entries: list[dict], voice: dict) -> dict:
             "categorie": "voix",
             "boucle": False,
             "origine": f"tools/audio/make_voice.py : {make_voice.ENGINE} ({voice['version_moteur']}), filtre radio v{make_voice.FILTER_VERSION}, ligne de {voice['source_lignes']}",
-            "licence": "voix_pico",
+            "licence": "voix_piper" if make_voice.ENGINE_KIND == "piper" else "voix_pico",
             "cible_lufs": make_sfx.CATEGORY_LUFS["voix"],
         }
         e.update(describe(root, e["fichier"]))

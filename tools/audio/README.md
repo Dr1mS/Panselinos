@@ -12,7 +12,7 @@
 |---|---|---|
 | Contact (corps et combinaison, coupé à 1,2 kHz) | pas sur le régolithe (6 variantes) et sur le métal (4), atterrissage après un saut (2), les 4 outils en boucle, caisse du dépôt | synthèse par script |
 | Casque | respiration (plus forte quand on travaille), ventilation, 8 bips : outil équipé, réserve pleine, vente, achat, refus, objectif, jalon, scan | synthèse par script |
-| Radio | bips Quindar (2 525 Hz à l'ouverture, 2 475 Hz à la fermeture, 250 ms), voix de P.É.N.É.L.O.P.E. | synthèse par script ; voix SVOX Pico |
+| Radio | bips Quindar (2 525 Hz à l'ouverture, 2 475 Hz à la fermeture, 250 ms), voix de P.É.N.É.L.O.P.E. | synthèse par script ; voix Piper fr-siwis-medium |
 
 Rien n'est placé dans le monde : tout est joué en 2D, dans la combinaison du joueur local. L'outil ou les pas d'un autre joueur ne s'entendent pas. Les nouvelles d'équipe (achat, jalon, objectif atteint) sonnent dans le casque de chacun.
 
@@ -20,11 +20,11 @@ La liste complète, avec licence, sonie et empreinte de chaque fichier, est dans
 
 ## Voix de P.É.N.É.L.O.P.E.
 
-- **Moteur : SVOX Pico, voix fr-FR**, licence Apache 2.0 (code d'AOSP ; détail et nuance sur les données de langue dans art/audio/README.md). Choisi parce que sa licence autorise l'usage commercial et qu'il s'installe en une commande (`apt install libttspico-utils`) sur Linux, dans WSL et en CI. Son grain un peu daté passe bien pour une IA d'entreprise à la radio.
-- **Écarté pour l'instant : Kokoro-82M** (poids Apache 2.0, voix française `ff_siwis` entraînée sur la base SIWIS, CC BY 4.0), plus naturel, mais Hugging Face n'est pas joignable depuis le cloud de ce projet. Le script a été écrit pour qu'un autre moteur se branche dans `synthesize()` (**Proposition** pour plus tard, à écouter d'abord).
+- **Moteur : Piper, voix fr_FR-siwis-medium** (choisi par Adrien le 15 décembre 2026 après un comparatif d'écoute ; remplace SVOX Pico, mal compris derrière l'ancien filtre). `piper-tts` 1.9.1 (GPL-3.0, outil hors jeu) ; voix SIWIS sous CC BY 4.0, **crédit obligatoire au générique** (texte dans art/audio/README.md). La voix est téléchargée une fois dans `tools/audio/.voix_piper/` (ignoré par git, ou dossier donné par `PAN_PIPER_DIR`) avec `python -I tools/audio/make_voice.py --telecharger-voix`, contrôle SHA-256 compris. Débit réglé par `length_scale` selon le ton (humour 1.0, défaut 1.03, sobre 1.08).
+- **Repli** : `ENGINE_KIND = "pico"` dans `make_voice.py` remet SVOX Pico (`apt install libttspico-utils`).
 - **Lignes** : `PanselinosPOC/Data/Narrative/*.json` (E0-6). Tout objet avec `"cle"` et `"texte"` est une ligne ; `"texte_dit"` prime pour la prononciation ; `"ton"` (`humour` ou `sobre`) règle un peu le débit et la hauteur ; `"voix": false` exclut une ligne. Format convenu avec E0-6 le 5 décembre 2026. Les 45 lignes livrées viennent de `ere0.json` de E0-6 (branche `lot/e0-6-penelope`, commit 49a5575), générées avec `--narratif` pour ne pas copier le fichier de E0-6 dans cette branche. Sans lignes de E0-6, le script retombe sur les 6 exemples du GDD §1.4 (`art/audio/voix/lignes_gdd.json`).
 - **Prononciation** : `art/audio/voix/prononciation.json` (sigles, « P.É.N.É.L.O.P.E. » dit « Pénélope »), puis des règles : nombres en toutes lettres, unités (« 1 m² » → « un mètre carré »), mots en capitales d'insistance, écriture inclusive dite en toutes lettres (« collaborateur·rice » → « collaborateur ou collaboratrice », **Proposition** : ça sonne comme une note RH).
-- **Filtre radio** : bande 300 Hz à 3 kHz, présence vers 1,8 kHz, saturation douce, souffle qui s'ouvre 120 ms avant la voix et se ferme 150 ms après. Déterministe : la même ligne donne le même fichier.
+- **Filtre radio (version 2, « radio légère »)** : bande 200 Hz à 4,5 kHz (ordre 3), présence +2 dB vers 2,5 kHz, saturation très douce, souffle à -48 dB qui s'ouvre 120 ms avant la voix et se ferme 150 ms après. Déterministe : la même ligne donne le même fichier.
 - **Table des durées** : `PanselinosPOC/Data/Audio/voix_penelope.json`. Pour chaque clé : `id` (= `KeyToId(cle)`), `duree_ms` (du début du bip d'ouverture au moment où E0-6 émet `bip_radio` Ref 2, soit 250 + 50 + voix + 50 ms), `voix_ms`, `fichier`, `texte_dit`, `empreinte_texte`.
 
 ## Radio : protocole avec E0-6
@@ -34,8 +34,8 @@ E0-6 émet `bip_radio` Ref 1 et `penelope` au même instant, puis `bip_radio` Re
 ## Comment régénérer et tester
 
 ```
-sudo apt install libttspico-utils        # moteur de voix (Linux ou WSL)
-pip install -r tools/audio/requirements.txt
+pip install -r tools/audio/requirements.txt   # numpy, scipy, piper-tts
+python -I tools/audio/make_voice.py --telecharger-voix   # voix Piper, une fois
 python -I tools/audio/regenerer.py       # sons + voix des lignes changées + manifeste
 python -I tools/audio/check_audio.py     # critères du lot
 
@@ -66,7 +66,7 @@ Maquette d'écoute de 40 s (pas, brosse, dépôt, bips, P.É.N.É.L.O.P.E.) : `p
 - **E0-6** : prévenir quand `ere0.json` change, pour régénérer. E0-6 lit `duree_ms` dans `Data/Audio/voix_penelope.json` et émet Ref 2 à début + `duree_ms`.
 - **E0-12 (fil POC)** : poser le composant sur le personnage et l'abonner au bus ; importer les sons (voir [INTEGRATION.md](INTEGRATION.md)).
 - **E0-10** : donner au composant l'identifiant stable du joueur local (`SetLocalPlayerId`) ; en partie seule, rien à faire.
-- **E0-11** : ajouter `tools/audio/` au CMake racine et à `proprietaires.json` (dossiers ci-dessus) ; en CI, `apt install libttspico-utils` n'est utile que pour régénérer, `--verifier` suffit pour contrôler.
+- **E0-11** : ajouter `tools/audio/` au CMake racine et à `proprietaires.json` (dossiers ci-dessus) ; en CI, Piper n'est utile que pour régénérer, `--verifier` suffit pour contrôler.
 
 ## Propositions et décisions prises par le lot
 

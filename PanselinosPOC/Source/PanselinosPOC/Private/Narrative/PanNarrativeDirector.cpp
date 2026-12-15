@@ -65,6 +65,20 @@ namespace Pan::Narrative
 		}
 	}
 
+	void NarrativeDirector::SetFlag(const std::string& Key, bool bOn)
+	{
+		const uint64_t Id = Ct::KeyToId(Key.c_str());
+		const auto It = std::lower_bound(Flags.begin(), Flags.end(), Id);
+		const bool bPresent = It != Flags.end() && *It == Id;
+		if (bOn && !bPresent) Flags.insert(It, Id);
+		else if (!bOn && bPresent) Flags.erase(It);
+	}
+
+	bool NarrativeDirector::IsFlagSet(const std::string& Key) const
+	{
+		return std::binary_search(Flags.begin(), Flags.end(), Ct::KeyToId(Key.c_str()));
+	}
+
 	void NarrativeDirector::SetLocalPlayerPosition(const Ct::Vec3d& Where)
 	{
 		Position = Where;
@@ -345,11 +359,25 @@ namespace Pan::Narrative
 		}
 	}
 
+	bool NarrativeDirector::ConditionsMet(const LineDef& Line) const
+	{
+		for (const uint64_t Id : Line.RequiredFlags)
+		{
+			if (!std::binary_search(Flags.begin(), Flags.end(), Id)) return false;
+		}
+		for (const uint64_t Id : Line.ExcludedFlags)
+		{
+			if (std::binary_search(Flags.begin(), Flags.end(), Id)) return false;
+		}
+		return !Line.bHasAfter || CountOf(Line.AfterEvent, false, 0) >= Line.AfterCount;
+	}
+
 	bool NarrativeDirector::CanEnqueue(size_t LineIndex) const
 	{
 		const LineDef& Line = Data.Lines[LineIndex];
 		const LineState& State = LineStates[LineIndex];
 		if (Line.bOnce && State.bPlayed) return false;
+		if (!ConditionsMet(Line)) return false;
 		auto Busy = [this](size_t J)
 		{
 			if (bActive && ActiveIndex == J) return true;
@@ -568,6 +596,7 @@ namespace Pan::Narrative
 			if (Line.bOnce && State.bPlayed) continue;
 			if (State.bPlayed && Line.CooldownMs > 0 && Now < State.LastStartMs + Line.CooldownMs) continue;
 			if (bHumorBlocked && Line.Tone == LineTone::Humorous) continue;
+			if (!ConditionsMet(Line)) continue;
 			StartLine(I);
 			return;
 		}

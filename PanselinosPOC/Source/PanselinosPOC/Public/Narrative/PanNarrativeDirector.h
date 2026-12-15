@@ -89,6 +89,13 @@ namespace Pan::Narrative
 
 		// --- Entrées --------------------------------------------------------
 
+		/** Drapeau d'état lu par les conditions « si » / « sauf » des lignes
+		 *  (lot E0-23, Proposition). Posé par la colle sur chaque machine, par
+		 *  exemple « nuit_pas_de_tir » (HubArt : Soleil sous l'horizon au pas de
+		 *  tir). Un drapeau jamais posé est baissé. */
+		void SetFlag(const std::string& Key, bool bOn);
+		bool IsFlagSet(const std::string& Key) const;
+
 		void SetLocalPlayerPosition(const Ct::Vec3d& Where);
 		void SetTeamCleanedCm2(Ct::AreaCm2 Cm2);
 
@@ -168,6 +175,7 @@ namespace Pan::Narrative
 		std::vector<std::pair<std::string, Ct::Vec3d>> Anchors;
 		bool bHasPosition = false;
 		Ct::Vec3d Position;
+		std::vector<uint64_t> Flags;                // drapeaux levés (KeyToId), triés
 		std::vector<Ct::SiteId> QuietSitesByEvent;  // site_proche reçus pour le joueur local
 		std::vector<uint8_t> ApproachInside;        // par (ligne, déclencheur) d'approche : déjà dedans
 
@@ -201,6 +209,7 @@ namespace Pan::Narrative
 		void UpdateMirrorChain(const Ct::GameEvent& Event);
 
 		bool TriggerMatches(const LineTrigger& Trigger, const Ct::GameEvent& Event) const;
+		bool ConditionsMet(const LineDef& Line) const;
 		bool CanEnqueue(size_t LineIndex) const;
 		void Enqueue(size_t LineIndex, Ct::ObjectiveId Bound);
 		Ct::GameTimeMs TtlFor(const LineDef& Line) const;

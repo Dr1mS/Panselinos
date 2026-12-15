@@ -108,9 +108,7 @@ Matrice loin du mur, Matrice au mur ; les comparer aux maquettes.
 
 ### Attentes du hub envers les autres lots
 
-- **E0-6 / E0-21** : les répliques `obj_premier_depot` (« Videz une réserve au
-  dépôt ») et `obj_balayette` (« Achetez la balayette dans la Matrice ») parlent
-  encore du dépôt et de la Matrice ; avec le hub, c'est la trémie et le mur du QG.
+- **E0-6 / E0-21** : ~~répliques `obj_premier_depot` et `obj_balayette` à réécrire~~ fait par le lot E0-23 (« Videz votre réserve dans la trémie du QG », « Achetez la balayette au mur d'équipement »).
 - **E0-16** : `SaleCompleted` sur le canal machine (joueur ≥ `0xFF000000`) à la
   livraison sur Terre ; la visière en fait « Livraison reçue sur Terre ».
 - **E0-18** : l'emplacement du mur (`hall`, sinon `capsule_equipe`) ; une clé

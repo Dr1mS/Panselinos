@@ -93,6 +93,16 @@ namespace Pan::Narrative
 		std::string Group;                // "groupe" : variantes d'une même réaction ; la première
 		                                  // disponible est dite, le réarmement vaut pour le groupe
 		std::vector<LineTrigger> Triggers;
+
+		// Conditions d'état (lot E0-23, Proposition) : vérifiées à la mise en file
+		// et, pour les lignes d'ambiance, au moment de parler.
+		std::vector<uint64_t> RequiredFlags;   // "si" : drapeaux qui doivent être levés (KeyToId)
+		std::vector<std::string> RequiredFlagKeys;
+		std::vector<uint64_t> ExcludedFlags;   // "sauf" : drapeaux qui doivent être baissés (KeyToId)
+		std::vector<std::string> ExcludedFlagKeys;
+		bool bHasAfter = false;               // "apres" : au moins AfterCount événements AfterEvent reçus
+		Ct::GameEventType AfterEvent = Ct::GameEventType::None;
+		int64_t AfterCount = 0;
 	};
 
 	/** Comment un objectif se termine. Les conditions ne lisent que des faits
