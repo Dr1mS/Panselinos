@@ -53,13 +53,14 @@ ctest --test-dir build -R carte --output-on-failure
   repli en cellules sans perte d'aire), projection, propreté (un trait de brosse de
   2 cm reste visible), relief, repères, carte de poche, globe.
   `EMPREINTE carte=8cea951d8cbee9f1`.
-- `carte_scenario` : fin d'ère 0 (9 028 m², 128 vignettes, 182 Kio, état complet de
-  13 077 octets pour un joueur qui arrive), de la vue à 3 km à la Lune entière.
-  `EMPREINTE fin_ere0=f21747e992230683`.
+- `carte_scenario` : fin d'ère 0 (9 030 m², 128 vignettes, 182 Kio, état complet de
+  13 075 octets pour un joueur qui arrive), de la vue à 3 km à la Lune entière.
+  `EMPREINTE fin_ere0=4435145e44fe1840`.
 
 Empreintes changées le 15 décembre 2026 par la carte partagée en coop (format 2 :
 16 niveaux par pixel, pixels changés seulement, fusion au maximum ; voir
-`tools/coop/CARTE.md`).
+`tools/coop/CARTE.md`). `fin_ere0` remesurée le même jour après la correction
+du propre fantôme d'E0-1 (9 030 m² au lieu de 9 028).
 
 Mêmes empreintes avec g++ 13 (C++17), clang 18 (C++20) et clang 18 en fast-math
 (2026-12-15). MSVC : `check_msvc.ps1` sur le PC.

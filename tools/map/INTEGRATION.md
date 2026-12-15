@@ -19,7 +19,7 @@ Dépendances du module déjà présentes : Slate, SlateCore, CesiumRuntime (géo
 ## Étapes sur le PC
 
 1. Compiler. `check_msvc.ps1` d'abord : il doit afficher
-   `EMPREINTE carte=8cea951d8cbee9f1`, `EMPREINTE fin_ere0=f21747e992230683` et `OK`,
+   `EMPREINTE carte=8cea951d8cbee9f1`, `EMPREINTE fin_ere0=4435145e44fe1840` et `OK`,
    en `/fp:precise` comme en `/fp:fast`.
 2. Lancer la carte de la slice, appuyer sur **M** (ou **,**) : la carte de poche
    s'ouvre à 3 km, on peut continuer à marcher ; molette pour zoomer. Les deux
