@@ -111,7 +111,7 @@
                   "properties": {
                     "kind": { "const": "tool_modifier" },
                     "tool": { "enum": ["brosse_a_dents", "balayette", "balai_brosse", "aspirateur_dorsal"] },
-                    "stat": { "enum": ["width", "head_speed", "reserve_capacity"] },
+                    "stat": { "enum": ["width", "head_speed", "reserve_capacity", "transit_speed"] },
                     "factor_permil": { "type": "integer", "minimum": 1001, "description": "1500 = ×1,5 (GDD §3.5 règle 4 : gains ×2 à ×10 par technologie)." }
                   }
                 },
