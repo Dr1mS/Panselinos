@@ -51,11 +51,15 @@ namespace
 		Balance Example;
 		Check(LoadBalance(RepoPath("docs/contrats/exemples/balance_ere0.exemple.json"), Example, Err), ("chargement de l'exemple des contrats : " + Err).c_str());
 
-		// Largeurs et vitesses de base : celles du GDD §3.4.1 (kGddEra0Tools des contrats).
+		// Largeurs de base : celles du GDD §3.4.1 (kGddEra0Tools des contrats). La vitesse
+		// de tête est le plafond de la pleine largeur : au moins celle du GDD, et au moins
+		// la marche (3,5 m/s) depuis la décision du 15 décembre 2026 (toute la largeur,
+		// même en marchant).
 		for (const C::GddToolReference& G : C::kGddEra0Tools)
 		{
 			const C::ToolSpec& S = Bal.Tool(G.Tool).Base;
-			Check(S.WidthMm == G.WidthMm && S.HeadSpeedMmPerS == G.HeadSpeedMmPerS && S.ThroughputMm2PerS() == G.ThroughputMm2PerS, "outils de base = GDD §3.4.1");
+			Check(S.WidthMm == G.WidthMm, "largeurs de base = GDD §3.4.1");
+			Check(S.HeadSpeedMmPerS >= G.HeadSpeedMmPerS && S.HeadSpeedMmPerS >= 3500, "vitesse de tête : au moins le GDD et la marche");
 		}
 		Check(Bal.Tool(C::ToolId::Toothbrush).bUnlockedAtStart, "la brosse à dents est fournie");
 		Check(Bal.FinalNode() >= 0, "un nœud débloque l'autolaveuse");
@@ -79,10 +83,10 @@ namespace
 		const int64_t Price = Bal.RawDustPriceCreditsPerKg;
 
 		// Vente : floor(g × prix / 1000).
-		C::TxRecord S1 = Eco.Submit(Tx(1, 1, C::TxKind::Sale, Dust, 1234));
-		Check(S1.IsAccepted() && S1.Delta[C::Currency::Credits] == 1234 * Price / 1000 && S1.LedgerIndex == 1, "vente : crédits = floor(g × prix / 1000)");
+		C::TxRecord S1 = Eco.Submit(Tx(1, 1, C::TxKind::Sale, Dust, 12345));
+		Check(S1.IsAccepted() && S1.Delta[C::Currency::Credits] == 12345 * Price / 1000 && S1.LedgerIndex == 1, "vente : crédits = floor(g × prix / 1000)");
 		// Idempotence : même commande, même enregistrement, rien ne change.
-		C::TxRecord S1b = Eco.Submit(Tx(1, 1, C::TxKind::Sale, Dust, 1234));
+		C::TxRecord S1b = Eco.Submit(Tx(1, 1, C::TxKind::Sale, Dust, 12345));
 		Check(S1b.LedgerIndex == S1.LedgerIndex && Eco.GetWallet().LedgerSize == 1, "vente : commande en double sans effet");
 		Check(!Eco.Submit(Tx(1, 2, C::TxKind::Sale, 99, 10)).IsAccepted(), "vente : produit inconnu refusé");
 		Check(!Eco.Submit(Tx(1, 3, C::TxKind::Sale, Dust, 0)).IsAccepted(), "vente : quantité nulle refusée");
@@ -116,7 +120,7 @@ namespace
 
 		// Rejouer le même journal donne la même empreinte.
 		EconomyStub Replay(Bal);
-		Replay.Submit(Tx(1, 1, C::TxKind::Sale, Dust, 1234));
+		Replay.Submit(Tx(1, 1, C::TxKind::Sale, Dust, 12345));
 		Replay.Submit(Tx(2, 2, C::TxKind::Purchase, First, 1));
 		Replay.Submit(Tx(0, 1, C::TxKind::Certification, 0, Per + Per / 2));
 		Replay.Submit(Tx(0, 2, C::TxKind::Certification, 0, Per / 2));
