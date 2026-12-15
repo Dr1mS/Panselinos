@@ -1,5 +1,6 @@
 # Pansélinos - lot E0-10 (coop) : tests sous MSVC, en /fp:precise puis en /fp:fast /arch:AVX2,
-# sans exceptions ni RTTI comme Unreal. Les deux doivent afficher « EMPREINTE coop=4d33618d39e72762 » et « OK ».
+# sans exceptions ni RTTI comme Unreal. Les deux doivent afficher « EMPREINTE coop=02b071e5f8142548 »,
+# « EMPREINTE coop_carte=ffd412b8c1a32cab » et « OK ».
 #   powershell -ExecutionPolicy Bypass -File tools/coop/check_msvc.ps1
 $ErrorActionPreference = "Stop"
 $Root = Resolve-Path (Join-Path $PSScriptRoot "..\..")
@@ -14,4 +15,6 @@ foreach ($Fast in @("OFF", "ON")) {
     if ($LASTEXITCODE -ne 0) { throw "tests en échec (PAN_FAST_FP=$Fast)" }
     & (Join-Path $Build "Release\sim_coop.exe")
     if ($LASTEXITCODE -ne 0) { throw "scénarios en échec (PAN_FAST_FP=$Fast)" }
+    & (Join-Path $Build "Release\sim_carte_coop.exe")
+    if ($LASTEXITCODE -ne 0) { throw "carte partagée en échec (PAN_FAST_FP=$Fast)" }
 }

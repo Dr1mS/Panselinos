@@ -67,6 +67,9 @@ namespace Pan::Coop
 		virtual void OnFootprintTile(MaskTileId Tile, const uint8_t* Data, size_t Size) { (void)Tile; (void)Data; (void)Size; }
 		/** Tuile du masque rendue à l'hôte (TileRelease) : ses empreintes aussi (FootprintStore::ReleaseTile). */
 		virtual void OnTileReleased(MaskTileId Tile) { (void)Tile; }
+		/** Couverture de la carte de l'équipe (lot E0-19), octets bruts pour MapCoverage::Import :
+		 *  état complet à l'arrivée, puis pixels changés. */
+		virtual void OnMapCoverage(const std::vector<uint8_t>& Payload) { (void)Payload; }
 	};
 
 	struct ClientConfig
@@ -89,6 +92,8 @@ namespace Pan::Coop
 		uint64_t LedgerApplied = 0;
 		uint64_t LedgerResyncs = 0;      // miroir décroché : instantané redemandé
 		uint64_t BadMessages = 0;
+		uint64_t MapMessages = 0;        // couverture de la carte reçue
+		uint64_t MapBytes = 0;
 	};
 
 	class ClientSession

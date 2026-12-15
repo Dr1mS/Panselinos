@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <limits>
+#include <utility>
 #include <vector>
 
 using namespace Pan::Contracts;
@@ -598,6 +599,158 @@ namespace
 		CHECK(Small.TeamCleanedCm2() == Host.TeamCleanedCm2());
 	}
 
+	/** Somme des couvertures (0..255) des texels d'une tuile chargée, et nombre de texels non nuls. */
+	uint64_t TileCoverageSum(const CleanlinessAuthority& A, MaskTileId Tile, size_t* OutNonZero = nullptr)
+	{
+		std::vector<uint8_t> Texels(kTileBytes);
+		if (!A.CopyTexels(Tile, 0, 0, kTexelsPerSide, kTexelsPerSide, Texels.data())) return ~uint64_t(0);
+		uint64_t Sum = 0;
+		size_t NonZero = 0;
+		for (const uint8_t T : Texels)
+		{
+			Sum += T;
+			NonZero += T != 0 ? 1u : 0u;
+		}
+		if (OutNonZero) *OutNonZero = NonZero;
+		return Sum;
+	}
+
+	/** Pas de propre fantôme (constat du lot E0-19, corrigé le 15 décembre 2026) :
+	 *  une tuile jamais nettoyée se charge sale, même quand sa cellule de
+	 *  propreté a déjà des milliers de m² nettoyés ailleurs. Une tuile fondue
+	 *  (budget de repos dépassé) revient avec sa propre part de propre. */
+	void TestNoGhostClean()
+	{
+		const LocalPlane L = PanTest::MakePlane(kApolloLat, kApolloLon, -1900.0);
+
+		// Un carré de 900 m tout entier dans une cellule de propreté (~1,2 km de côté).
+		int64_t OX = 0, OY = 0;
+		bool bFound = false;
+		for (int64_t GX = -15; GX <= 15 && !bFound; ++GX)
+		{
+			for (int64_t GY = -15; GY <= 15 && !bFound; ++GY)
+			{
+				const CellId C0 = CleanlinessAuthority::CellOfTile(CleanlinessAuthority::TileIdAt(PanTest::At(L, double(GX * 100), double(GY * 100))));
+				bool bSame = true;
+				for (int64_t DX = -400; DX <= 500 && bSame; DX += 100)
+				{
+					for (int64_t DY = -400; DY <= 500 && bSame; DY += 100)
+					{
+						bSame = CleanlinessAuthority::CellOfTile(CleanlinessAuthority::TileIdAt(PanTest::At(L, double(GX * 100 + DX), double(GY * 100 + DY)))) == C0;
+					}
+				}
+				if (bSame) { OX = GX * 100; OY = GY * 100; bFound = true; }
+			}
+		}
+		CHECK(bFound);
+		const auto Pt = [&](double X, double Y) { return PanTest::At(L, double(OX) + X, double(OY) + Y); };
+		const auto Mm = [&](int64_t X, int64_t Y, int64_t X2, int64_t Y2, LengthMm W, CleanStroke& S)
+		{
+			PanTest::StrokeMm(L, OX * 1000 + X, OY * 1000 + Y, OX * 1000 + X2, OY * 1000 + Y2, W, S);
+		};
+
+		// 1. Vrai nettoyage : ~101 m × 80 m à l'aspirateur large (10 m), assez pour
+		//    que l'octet de la cellule passe à 1 (≈ 5 900 m²).
+		CleanlinessAuthority A;
+		uint32_t Seq = 0;
+		for (int Row = 0; Row < 8; ++Row)
+		{
+			for (int Seg = 0; Seg < 26; ++Seg)
+			{
+				CleanStroke S;
+				Mm(Seg * 3900, 5000 + Row * 10000, (Seg + 1) * 3900, 5000 + Row * 10000, kMaxStrokeWidthMm, S);
+				CHECK(A.ApplyStroke(Prepare(S, 1, ++Seq), OpenLimits()).IsAccepted());
+			}
+		}
+		const CellId Cell = CleanlinessAuthority::CellOfTile(CleanlinessAuthority::TileIdAt(Pt(50.0, 40.0)));
+		CellView V;
+		CHECK(A.GetCellView(Cell, V));
+		std::printf("propre fantôme : %.0f m² nettoyés dans la cellule, octet %u\n", double(V.CleanedCm2) / 1e4, unsigned(V.Cleanliness));
+		CHECK(V.Cleanliness >= 1);
+
+		// Des tuiles neuves de la même cellule, loin du nettoyage : toutes sales.
+		const double Probes[][2] = { { 400.0, 40.0 }, { -300.0, 40.0 }, { 50.0, 400.0 }, { 50.0, -300.0 } };
+		for (const auto& Pr : Probes)
+		{
+			const MaskTileId Tile = CleanlinessAuthority::TileIdAt(Pt(Pr[0], Pr[1]));
+			CHECK(CleanlinessAuthority::CellOfTile(Tile) == Cell && !A.IsTileLoaded(Tile));
+			CHECK(A.LoadTile(Tile));
+			size_t NonZero = 0;
+			CHECK(TileCoverageSum(A, Tile, &NonZero) == 0);
+			if (NonZero != 0) std::printf("ECHEC : tuile neuve %016" PRIx64 " avec %zu texels propres\n", Tile, NonZero);
+			CleanlinessAuthority Fresh;
+			CHECK(Fresh.LoadTile(Tile));
+			CHECK(A.TileHash(Tile) == Fresh.TileHash(Tile));
+		}
+
+		// 2. Cumul imposé (Vérité, client) : la moitié de la cellule propre ne
+		//    rend pas propre une tuile dont on ne sait rien, ni chez l'hôte ni chez un client.
+		for (const bool bAuthority : { true, false })
+		{
+			CleanlinessConfig Cfg;
+			Cfg.bAuthority = bAuthority;
+			CleanlinessAuthority B(Cfg);
+			B.SetCellCleaned(Cell, V.TotalCm2 / 2);
+			CellView VB;
+			CHECK(B.GetCellView(Cell, VB) && VB.Cleanliness == 127);
+			const MaskTileId Tile = CleanlinessAuthority::TileIdAt(Pt(50.0, 40.0));
+			CHECK(B.LoadTile(Tile));
+			CHECK(TileCoverageSum(B, Tile) == 0);
+			CHECK(B.GetMemoryStats().RawTiles == 0);
+		}
+
+		// 3. Tuile fondue : son dessin est perdu, sa part de propre revient, pas
+		//    celle de la cellule ; ses voisines jamais nettoyées restent sales.
+		CleanlinessConfig Tiny;
+		Tiny.DormantBudgetBytes = 1;
+		CleanlinessAuthority Small(Tiny);
+		const Vec3d Here = Pt(50.0, 40.0);
+		const MaskTileId Cleaned = CleanlinessAuthority::TileIdAt(Here);
+		const std::vector<Vec3d> Focus = { Here };
+		const std::vector<Vec3d> Away = { Pt(5000.0, 0.0) };
+		Small.UpdateResidency(Focus);
+		Small.SetCellCleaned(Cell, V.CleanedCm2);  // la cellule a déjà son octet à 1
+		CleanStroke S;
+		Mm(48500, 40000, 51500, 40000, 1000, S);  // 3 m², au centre de la tuile
+		const CleanResult R = Small.ApplyStroke(Prepare(S, 1, 1), OpenLimits());
+		CHECK(R.IsAccepted() && R.CleanedCm2 > 29000 && R.CleanedCm2 < 31000);
+		const uint64_t SumBefore = TileCoverageSum(Small, Cleaned);
+		const AreaCm2 TeamBefore = Small.TeamCleanedCm2();
+		Small.UpdateResidency(Away);
+		const MaskMemoryStats SA = Small.GetMemoryStats();
+		std::printf("tuile fondue : %zu tuiles fondues (marges comprises)\n", SA.MeltedTiles);
+		CHECK(SA.DormantTiles == 0 && SA.MeltedTiles >= 1 && !Small.IsTileLoaded(Cleaned));
+
+		// La part fondue passe par la sauvegarde, à l'octet près.
+		std::vector<uint8_t> Save1, Save2;
+		Small.SaveState(Save1);
+		CleanlinessAuthority Reloaded(Tiny);
+		CHECK(Reloaded.LoadState(Save1));
+		Reloaded.SaveState(Save2);
+		CHECK(Save1 == Save2);
+		CHECK(Reloaded.StateHash() == Small.StateHash());
+		CHECK(Reloaded.GetMemoryStats().MeltedTiles == SA.MeltedTiles);
+
+		Small.UpdateResidency(Focus);
+		Reloaded.UpdateResidency(Focus);
+		CHECK(Small.TeamCleanedCm2() == TeamBefore);
+		CHECK(Small.GetMemoryStats().MeltedTiles == 0);  // la tuile rechargée porte l'information
+		CHECK(Small.TileHash(Cleaned) == Reloaded.TileHash(Cleaned));
+		const uint64_t SumAfter = TileCoverageSum(Small, Cleaned);
+		std::printf("tuile fondue : couverture %" PRIu64 " avant, %" PRIu64 " après rematérialisation\n", SumBefore, SumAfter);
+		CHECK(SumAfter > SumBefore * 9 / 10 && SumAfter < SumBefore * 11 / 10);
+		int Neighbors = 0;
+		for (const auto& Pr : { std::make_pair(80.0, 40.0), std::make_pair(20.0, 40.0), std::make_pair(50.0, 70.0), std::make_pair(50.0, 10.0) })
+		{
+			const MaskTileId Tile = CleanlinessAuthority::TileIdAt(Pt(Pr.first, Pr.second));
+			if (Tile == Cleaned) continue;
+			CHECK(Small.IsTileLoaded(Tile));
+			CHECK(TileCoverageSum(Small, Tile) == 0);
+			++Neighbors;
+		}
+		CHECK(Neighbors >= 3);
+	}
+
 	/** Scénario de référence : son empreinte doit être la même partout. */
 	uint64_t ReferenceScenario()
 	{
@@ -637,6 +790,7 @@ int main()
 	TestRefusals();
 	TestDustAndEvents();
 	TestReplayExportSave();
+	TestNoGhostClean();
 
 	const uint64_t Hash = ReferenceScenario();
 	std::printf("empreinte propreté %016" PRIx64 "\n", Hash);

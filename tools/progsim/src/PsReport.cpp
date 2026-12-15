@@ -2,6 +2,7 @@
 #include "PsReport.h"
 
 #include <cstdio>
+#include <cstdlib>
 #include <sstream>
 
 namespace Pan::ProgSim
@@ -80,8 +81,10 @@ namespace Pan::ProgSim
 					S += " ; ";
 				if (E.Kind == C::MatrixEffectKind::UnlockTool)
 					S += "débloque " + ToolName(E.Tool);
-				else if (E.Kind == C::MatrixEffectKind::UnlockMachine)
+				else if (E.Kind == C::MatrixEffectKind::UnlockMachine && E.Machine == C::MachineId::RideOnScrubber)
 					S += "débloque l'autolaveuse (fin de la slice)";
+				else if (E.Kind == C::MatrixEffectKind::UnlockMachine)
+					S += std::string("débloque la fusée ") + C::MachineKey(E.Machine) + " (hub)";
 				else
 				{
 					const char* Stat = E.Stat == C::ToolStat::Width ? "largeur" : E.Stat == C::ToolStat::HeadSpeed ? "vitesse de tête" : "réserve";
@@ -111,12 +114,20 @@ namespace Pan::ProgSim
 		std::ostringstream O;
 		O << "graine " << R.Seed << " : premier m² " << FormatMinutes(R.FirstM2Ms) << ", parking " << FormatMinutes(R.ParkingMs)
 		  << ", autolaveuse " << FormatMinutes(R.FinalMs) << ", plus long intervalle " << FormatMinutes(R.MaxGapMs) << "\n";
+		if (R.FirstPaidMs >= 0 || R.RocketsLaunched > 0)
+			O << "  hub : premier vidage " << FormatMinutes(R.FirstDepositMs) << ", premiers Crédits " << FormatMinutes(R.FirstPaidMs) << ", " << R.RocketsLaunched
+			  << " fusées, silo engorgé " << FormatMinutes(R.BacklogMs) << " au total, silo au plus " << R.MaxSiloG / 1000 << " kg, plus long intervalle entre deux paiements "
+			  << FormatMinutes(R.MaxPayGapMs) << ", pas encore payé à la fin " << R.SiloAtEndG / 1000 << " kg\n";
+		if (std::getenv("PROGSIM_COURBE"))
+			for (const Sample& S : R.Samples)
+				if ((S.TimeMs / kMinuteMs) % 2 == 0)
+					O << "    min " << S.TimeMs / kMinuteMs << " : " << S.TeamCm2 / 10000 << " m², " << S.Credits << " CA, nominal " << S.NominalTeamMm2PerS / 1000 << " mm²/ms, silo " << S.SiloG / 1000 << " kg\n";
 		for (const UnlockEvent& U : R.Unlocks)
 			O << "  " << FormatMinutes(U.TimeMs) << "  " << Bal.Matrix[size_t(U.NodeIndex)].Key << " (joueur " << U.Buyer << ")\n";
 		return O.str();
 	}
 
-	std::string MakeReport(const Balance& Bal, const SimConfig& Cfg, const Study& St, const std::string& BalancePath, const std::string& ConfigPath)
+	std::string MakeReport(const Balance& Bal, const SimConfig& Cfg, const Study& St, const std::string& BalancePath, const std::string& ConfigPath, const std::string& LaunchPath)
 	{
 		std::ostringstream O;
 		char HashBuf[32];
@@ -125,7 +136,8 @@ namespace Pan::ProgSim
 		O << "# Équilibrage de l'ère 0 : rapport du simulateur\n\n";
 		O << "*Fichier généré par `tools/progsim` (lot E0-5). Ne pas le modifier à la main : changer `" << BalancePath << "` ou `" << ConfigPath
 		  << "`, puis lancer `python3 -I tools/progsim/regenerer_rapport.py`. Les choix et leurs raisons sont dans [README.md](README.md).*\n\n";
-		O << "- Données : `" << BalancePath << "` ; bots et scénarios : `" << ConfigPath << "`.\n";
+		O << "- Données : `" << BalancePath << "` ; bots et scénarios : `" << ConfigPath << "`"
+		  << (Cfg.bRockets ? " ; fusées (lot E0-16) : `" + LaunchPath + "`" : std::string(" ; vente au dépôt, sans fusée")) << ".\n";
 		O << "- " << Cfg.World.Seeds << " parties par scénario (graines 1 à " << Cfg.World.Seeds << "), pas de " << Cfg.World.StepMs
 		  << " ms, entiers seulement. Empreinte de l'étude : `" << HashBuf << "` (identique sur toute machine pour les mêmes données).\n";
 		O << "- Durées : médiane, puis plus courte et plus longue des " << Cfg.World.Seeds << " parties.\n\n";
@@ -153,6 +165,44 @@ namespace Pan::ProgSim
 			  << " | " << Fmt("%.0f", double(Walk.Median) / 10.0) << " % | " << M2PerS(Nom.Median) << " | " << M2(Area.Median) << " |\n";
 		}
 		O << "\n";
+
+		if (Cfg.bRockets)
+		{
+			const Pan::Launch::LaunchBalance& L = Cfg.Launch;
+			O << "## Hub : fusées et silo\n\n";
+			O << "Depuis le 15 décembre 2026 (décision d'Adrien), vider au dépôt ne vend plus : la poussière va au silo, une fusée part quand elle est pleine et l'équipe est payée à son arrivée sur Terre. "
+			  << "Le simulateur joue le vrai pas de tir du lot E0-16 et le vrai dépôt du lot E0-3 en mode silo, avec `" << LaunchPath << "` : cycle de "
+			  << Fmt("%.0f", double(L.MinCycleMs()) / 1000.0) << " s au plus court (préparation " << Fmt("%.0f", double(L.PrepareMs) / 1000.0) << " s, remplissage " << Fmt("%.0f", double(L.FillMinMs) / 1000.0)
+			  << " s, compte à rebours " << Fmt("%.0f", double(L.CountdownMs) / 1000.0) << " s), vol de " << Fmt("%.0f", double(L.FlightMs) / 1000.0) << " s.\n\n";
+			O << "| Fusée | Charge | Valeur | Débit maximal du pas de tir | Nœud de la Matrice |\n|---|---|---|---|---|\n";
+			for (const Pan::Launch::RocketDef& R : L.Rockets)
+			{
+				std::string Node = "au départ";
+				for (const MatrixNodeBalance& N : Bal.Matrix)
+					for (const C::MatrixEffect& E : N.Effects)
+						if (E.Kind == C::MatrixEffectKind::UnlockMachine && E.Machine == R.Machine && R.Machine != C::MachineId::None)
+							Node = "`" + N.Key + "`, " + CostText(N.Cost);
+				O << "| `" << R.Key << "` | " << Thousands(R.PayloadG) << " g | " << Fmt("%.0f", double(R.PayloadG * Bal.RawDustPriceCreditsPerKg) / 1000.0) << " CA | "
+				  << Fmt("%.0f", double(L.MaxThroughputGPerHour(R)) / 3600.0) << " g/s | " << Node << " |\n";
+			}
+			O << "\nFusée en service : la plus grosse débloquée que le silo remplit déjà, sinon le Colis. « Silo engorgé » : au moins " << L.BacklogRockets
+			  << " fois la plus grosse fusée débloquée en attente (P.É.N.É.L.O.P.E. invite alors à acheter la suivante, et les bots le font). "
+			  << "Un bot dont l'achat voulu vient d'être payé rentre au QG s'il a rempli la moitié de sa réserve (Proposition).\n\n";
+			O << "| Scénario | Premier vidage | Premiers Crédits | Fusées par minute | Silo engorgé (total) | Silo au plus haut | Plus long intervalle entre deux paiements (pire) | Pas encore payé à la fin |\n|---|---|---|---|---|---|---|---|\n";
+			for (const ScenarioResult& S : St.Scenarios)
+			{
+				Stat Dep = StatOf(S, [](const RunResult& R) { return R.FirstDepositMs; });
+				Stat Paid = StatOf(S, [](const RunResult& R) { return R.FirstPaidMs; });
+				Stat Rate = StatOf(S, [](const RunResult& R) { return R.FirstDepositMs >= 0 && R.EndMs > R.FirstDepositMs ? R.RocketsLaunched * 60000 * 10 / (R.EndMs - R.FirstDepositMs) : 0; });
+				Stat Back = StatOf(S, [](const RunResult& R) { return R.BacklogMs; });
+				Stat Max = StatOf(S, [](const RunResult& R) { return R.MaxSiloG; });
+				Stat Gap = StatOf(S, [](const RunResult& R) { return R.MaxPayGapMs; });
+				Stat End = StatOf(S, [](const RunResult& R) { return R.SiloAtEndG; });
+				O << "| " << S.Scen->Label << " | " << StatText(Dep) << " | " << StatText(Paid) << " | " << Fmt("%.1f", double(Rate.Median) / 10.0) << " | " << FormatMinutes(Back.Median)
+				  << " | " << Thousands(Max.Median / 1000) << " kg | " << FormatMinutes(Gap.Max) << " | " << Thousands(End.Median / 1000) << " kg |\n";
+			}
+			O << "\nMédianes des " << Cfg.World.Seeds << " parties, sauf mention. « Pas encore payé à la fin » : silo, fusée sur le pas de tir et fusées en vol au moment de l'achat de l'autolaveuse (ou de la limite de durée).\n\n";
+		}
 
 		const ScenarioResult* Ref = St.Find("appliques_4");
 		if (Ref && !Ref->Runs.empty())

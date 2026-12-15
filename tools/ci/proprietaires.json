@@ -42,7 +42,8 @@
       "dossiers": ["tools/economy/"]
     },
     "E0-5": {
-      "nom": "Simulateur de progression",
+      "nom": "Simulateur de progression et équilibrage (repris par E0-17 pour le hub)",
+      "branches": ["claude/project-thread-oykmtk", "lot/e0-17-*"],
       "modules": [],
       "dossiers": ["tools/progsim/", "PanselinosPOC/Data/Balance/", "docs/equilibrage/"]
     },
@@ -52,9 +53,9 @@
       "dossiers": ["PanselinosPOC/Data/Narrative/", "tools/narrative/"]
     },
     "E0-7": {
-      "nom": "Visière et Matrice à l'écran",
-      "modules": ["UI"],
-      "dossiers": ["tools/ui_integrate.py", "tools/ui/"]
+      "nom": "Visière et Matrice à l'écran (UI/ et tools/ui/ repris par E0-20)",
+      "modules": [],
+      "dossiers": ["tools/ui_integrate.py"]
     },
     "E0-8": {
       "nom": "Base Tranquillité",
@@ -95,6 +96,12 @@
       "modules": ["GroundDetail"],
       "dossiers": ["PanselinosPOC/Shaders/GroundDetail/", "tools/grounddetail/"]
     },
+    "E0-16": {
+      "nom": "Fusée et silo du hub (Proposition)",
+      "branches": ["claude/project-thread-gggro2", "lot/e0-16-*"],
+      "modules": ["Launch"],
+      "dossiers": ["PanselinosPOC/Data/Launch/", "tools/launch/"]
+    },
     "E0-18": {
       "nom": "QG évolutif (hub de l'ère 0, Proposition)",
       "branches": ["claude/project-thread-aeojfe"],
@@ -106,6 +113,12 @@
       "branches": ["claude/project-thread-cqe9d3"],
       "modules": ["Map"],
       "dossiers": ["tools/map/"]
+    },
+    "E0-20": {
+      "nom": "Visière du hub (reprend UI/ d'E0-7, Proposition)",
+      "branches": ["claude/project-thread-ar8m26"],
+      "modules": ["UI"],
+      "dossiers": ["tools/ui/"]
     },
     "E0-21": {
       "nom": "Art et son du hub (Proposition)",

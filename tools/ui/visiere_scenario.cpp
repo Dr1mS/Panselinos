@@ -16,6 +16,11 @@
 // à la fin : autolaveuse débloquée et chaîne d'objectifs terminée.
 // Avec --trames, écrit quelques trames rendues (texte et tons) pour la maquette
 // (tools/ui/maquette.py).
+//
+// Avec --hub (lot E0-20) : la visière du hub. Boussole (regard vers où va le
+// joueur 1), QG au dépôt, mur d'équipement à 3 m de la trémie : le joueur 1
+// n'achète qu'au mur, quand il revient vider sa réserve (E, puis « Acheter »),
+// et l'objectif doit toujours avoir un repère, texte ou boussole.
 #include "visor_test_support.h"
 
 #include "Heritage/PanHeritageCatalog.h"
@@ -172,10 +177,12 @@ int main(int Argc, char** Argv)
 	}
 	std::string NarrativePath;
 	std::string FramesPath;
-	for (int I = 4; I + 1 < Argc; I += 2)
+	bool bHub = false;
+	for (int I = 4; I < Argc; ++I)
 	{
-		if (std::strcmp(Argv[I], "--narratif") == 0) NarrativePath = Argv[I + 1];
-		else if (std::strcmp(Argv[I], "--trames") == 0) FramesPath = Argv[I + 1];
+		if (std::strcmp(Argv[I], "--hub") == 0) bHub = true;
+		else if (I + 1 < Argc && std::strcmp(Argv[I], "--narratif") == 0) NarrativePath = Argv[++I];
+		else if (I + 1 < Argc && std::strcmp(Argv[I], "--trames") == 0) FramesPath = Argv[++I];
 	}
 	if (NarrativePath.empty())
 	{
@@ -232,6 +239,7 @@ int main(int Argc, char** Argv)
 	const Ct::Vec3d Depot = Offset(Site, 150.0, 0.0);
 	const Ct::Vec3d Worksite = Offset(Site, -300.0, 20.0);
 	const Ct::Vec3d ScanSpot = Offset(Lm->Where, 0.0, -Zones[0].RadiusM - 4.0);
+	const Ct::Vec3d HubWall = Offset(Site, 150.0, 3.0);  // hub : mur d'équipement à 3 m de la trémie
 
 	// --- Partie -------------------------------------------------------------
 	Ct::GameEventBus Bus;
@@ -422,10 +430,54 @@ int main(int Argc, char** Argv)
 		In.Depot = Depot;
 		In.bDepotInReach = Ct::DistanceM(P1, Depot) < 4.0;
 		FillFromEconomy(Economy, In);
+		if (bHub)
+		{
+			// Le regard suit le chemin : vers le dépôt à l'aller, vers le chantier sinon.
+			const Ct::Vec3d Toward = (Bots[0].TravelS > DepotTripS / 2) ? Depot : Worksite;
+			In.bHasHeading = true;
+			In.HeadingDeg = Ct::DistanceM(P1, Toward) > 1.0 ? Vz::BearingDeg(P1, Toward) : 90.0;
+			Vz::CompassMarkerInput HqMark;
+			HqMark.Kind = Vz::CompassKind::Hq;
+			HqMark.Id = 1;
+			HqMark.Where = Depot;
+			In.Markers.push_back(HqMark);
+			In.bHasWall = true;
+			In.Wall = HubWall;
+		}
 		Visor.Update(In);
 
 		// --- Achats par la visière : touche, « Acheter », touche ----------------
-		if (Now % 5000 == 0 && !Visor.IsMatrixOpen())
+		if (bHub && Ct::DistanceM(P1, Depot) < 1.0 && !Visor.IsMatrixOpen())
+		{
+			// Hub : au retour à la trémie, un pas vers le mur, E, « Acheter » (tant qu'il y a de quoi).
+			for (int Guard = 0; Guard < 4; ++Guard)
+			{
+				const int Next = Vz::PickNextPurchase(In.Matrix, In.Wallet, In.Objective.bValid ? In.Objective.TargetTool : Ct::ToolId::None,
+					In.Objective.bValid ? In.Objective.TargetMachine : Ct::MachineId::None);
+				if (Next < 0 || !Vz::IsZero(Vz::Missing(In.Matrix[size_t(Next)].Cost, In.Wallet))) break;
+				if (!Visor.OpenAtWall())
+				{
+					Fail(Clock(Now) + " : mur d'équipement hors de portée depuis la trémie");
+					break;
+				}
+				Visor.Update(In);
+				if (Purchases == 0) Capture("matrice_premier_achat");
+				Ct::TxRequest Req;
+				const uint32_t Seq = NextSeq(1);
+				if (!Visor.ConfirmPurchase(Seq, Req))
+				{
+					Fail(Clock(Now) + " : achat conseillé impossible au mur");
+					break;
+				}
+				MaxActions = std::max(MaxActions, Visor.ActionsSinceOpen());
+				if (!Economy.Submit(Req).IsAccepted()) Fail(Clock(Now) + " : achat refusé par l'économie");
+				++Purchases;
+				FillFromEconomy(Economy, In);
+				Visor.CloseMatrix();
+				Visor.Update(In);
+			}
+		}
+		if (!bHub && Now % 5000 == 0 && !Visor.IsMatrixOpen())
 		{
 			const int Next = Vz::PickNextPurchase(In.Matrix, In.Wallet, In.Objective.bValid ? In.Objective.TargetTool : Ct::ToolId::None,
 				In.Objective.bValid ? In.Objective.TargetMachine : Ct::MachineId::None);
@@ -465,7 +517,16 @@ int main(int Argc, char** Argv)
 		if (!Director.IsChainFinished() && Director.GetCurrentObjectiveIndex() >= 0 && !F.Objective.bVisible)
 			Fail(Clock(Now) + " : objectif courant absent de la visière");
 		if (F.Toasts.size() > 3) Fail(Clock(Now) + " : plus de 3 messages courts");
-		if (F.Objective.bVisible && F.Objective.Marker.IsEmpty()) Fail(Clock(Now) + " : objectif sans repère");
+		bool bCompassObjective = false;
+		for (const Vz::CompassMark& M : F.Compass.Marks) bCompassObjective = bCompassObjective || M.Kind == Vz::CompassKind::Objective;
+		if (F.Objective.bVisible && F.Objective.Marker.IsEmpty() && !bCompassObjective) Fail(Clock(Now) + " : objectif sans repère");
+		if (bHub && !F.Compass.bVisible) Fail(Clock(Now) + " : boussole absente");
+		if (bHub)
+		{
+			bool bHq = false;
+			for (const Vz::CompassMark& M : F.Compass.Marks) bHq = bHq || M.Kind == Vz::CompassKind::Hq;
+			if (!bHq) Fail(Clock(Now) + " : le QG a quitté la boussole");
+		}
 
 		// --- Trames pour la maquette --------------------------------------------
 		if (Now == 3000) Capture("debut");
@@ -478,7 +539,7 @@ int main(int Argc, char** Argv)
 	}
 
 	// --- Bilan ------------------------------------------------------------------
-	std::printf("Partie simulée : %d achats par la visière, %d actions au plus par achat\n", Purchases, MaxActions);
+	std::printf("Partie simulée%s : %d achats par la visière, %d actions au plus par achat\n", bHub ? " (hub, achat au mur)" : "", Purchases, MaxActions);
 	std::printf("Autolaveuse débloquée à %s, %lld m² nettoyés par l'équipe\n", EndMs >= 0 ? Clock(EndMs).c_str() : "jamais",
 		static_cast<long long>(TeamCm2 / Ct::kCm2PerM2));
 	if (EndMs < 0) Fail("autolaveuse jamais débloquée en 4 h simulées");

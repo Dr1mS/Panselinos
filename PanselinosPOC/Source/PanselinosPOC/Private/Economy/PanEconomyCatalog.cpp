@@ -118,7 +118,12 @@ namespace Pan::Economy
 
 		bool MachineFromKey(const std::string& K, MachineId& Out)
 		{
-			if (K == "autolaveuse") { Out = MachineId::RideOnScrubber; return true; }
+			// Clés du contrat (MachineKey) : autolaveuse, et depuis la v1.1 les
+			// fusées du pas de tir (lot E0-16).
+			for (MachineId M : kAllMachines)
+			{
+				if (K == MachineKey(M)) { Out = M; return true; }
+			}
 			return false;
 		}
 

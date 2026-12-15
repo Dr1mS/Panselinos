@@ -66,8 +66,8 @@ Le test vérifie que chaque nœud de `Data/Balance/ere0.json` qui débloque un o
 
 ## Points ouverts
 
-1. **Rythme.** Le hall (4 m de rayon, 75 % → 38 m²) se nettoie en ~45 s à la balayette avec les vitesses de la PR 22, mais en ~13 min avec l'équilibrage fusionné (0,05 m²/s). E0-17 recale rayons et seuil une fois la PR 22 fusionnée.
-2. **Coûts.** Balise (500 CA) et vestiaire (2 000 CA) sont de l'équilibrage : E0-17 les reprend dans `Data/Balance/`.
+1. **Rythme.** Recalé par E0-17 (15 déc.) : chaque emplacement se nettoie en 35 à 62 s avec l'outil qui le débloque, à 70 % d'efficacité (atelier porté à 6 m de rayon). Vérifié par `tools/progsim/verifier_hub.py`.
+2. **Coûts.** Repris par E0-17 dans `Data/Balance/hub_ere0.json` : dépôt avancé 2 000 CA, vestiaire 1 500 CA (**Proposition**) ; `verifier_hub.py` vérifie que `Data/Hq/qg_ere0.json` les recopie.
 3. **Contrats.** Les achats de bâtiments sont répétables : il faut une nature de transaction « construction » au contrat 5, et les 11 événements du QG au contrat 6 (noms dans `PanHq.h`). Demandes détaillées dans `INTEGRATION.md`.
 4. **Plusieurs QG.** Le cœur sait déjà en tenir plusieurs (choix d'agence, capsule au QG de l'acheteur). Promouvoir un dépôt en second QG est une affaire d'ère 1.
 

@@ -22,6 +22,7 @@
 #include <cstdio>
 #include <deque>
 #include <fstream>
+#include <functional>
 #include <map>
 #include <memory>
 #include <sstream>
@@ -214,6 +215,12 @@ namespace CoopWorld
 		void OnLedgerRecord(const TxRecord& Record) override;
 		void OnTxResult(const TxRecord& Record) override { TxResults.push_back(Record); }
 		void OnUnloadResult(const UnloadResultMsg& Result) override { Unloads.push_back(Result); }
+		/** Couverture de la carte reçue (sim_carte_coop) ; sans effet si vide. */
+		std::function<void(const std::vector<uint8_t>&)> OnMap;
+		void OnMapCoverage(const std::vector<uint8_t>& Payload) override
+		{
+			if (OnMap) OnMap(Payload);
+		}
 	};
 
 	struct World
@@ -246,6 +253,9 @@ namespace CoopWorld
 		uint32_t LocalStrokeOffset = 0;
 
 		std::vector<std::unique_ptr<Client>> Clients;
+
+		/** État complet de la carte pour un joueur qui arrive (sim_carte_coop) ; sans effet si vide. */
+		std::function<bool(std::vector<uint8_t>&)> MapExport;
 
 		// Mesures
 		std::map<uint64_t, GameTimeMs> SentAt;  // (joueur << 32 | séquence sur le réseau) -> instant d'envoi
@@ -286,6 +296,7 @@ namespace CoopWorld
 			Cores.Economy = &Economy;
 			Cores.Depots.push_back(Depot.get());
 			Cores.Events = &HostBus;
+			Cores.ExportMapCoverage = [this](std::vector<uint8_t>& Out) { return MapExport && MapExport(Out); };
 			Host = std::make_unique<HostSession>(Cores, Config);
 			HostLogSink.Wd = this;
 			HostBus.Subscribe(&HostLogSink);

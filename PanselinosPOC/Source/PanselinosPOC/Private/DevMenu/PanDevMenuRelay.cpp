@@ -312,7 +312,7 @@ void APanDevMenuRelay::BuildMenu()
 				Ctx.MatrixNodes.push_back({ std::to_string(Node.Id), Node.Key });
 				for (const Ct::MatrixEffect& E : Node.Effects)
 				{
-					if (E.Kind == Ct::MatrixEffectKind::UnlockMachine) ScrubberNode = Node.Id;
+					if (E.Kind == Ct::MatrixEffectKind::UnlockMachine && E.Machine == Ct::MachineId::RideOnScrubber) ScrubberNode = Node.Id;
 				}
 			}
 		}

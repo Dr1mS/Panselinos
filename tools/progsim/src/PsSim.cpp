@@ -3,6 +3,10 @@
 #include "PsEconomyStub.h"
 #include "PsJson.h"
 
+#include "CleaningTools/PanReserve.h"
+#include "Depot/PanDepot.h"
+#include "Launch/PanLaunchPad.h"
+
 #include <algorithm>
 #include <cstdio>
 #include <functional>
@@ -122,10 +126,13 @@ namespace Pan::ProgSim
 			return Clean * FillMs / std::max<int64_t>(1, FillMs + Ctx.TransitMs);
 		}
 
+		constexpr int kMachineSlots = 8;
+
 		struct Hypothesis
 		{
 			bool Unlocked[C::kNumEra0Tools] = {};
 			C::ToolModifiers Mods[C::kNumEra0Tools];
+			bool Machines[kMachineSlots] = {};  // indice = MachineId
 		};
 
 		Hypothesis CurrentHypothesis(const C::IEconomyAuthority& Eco)
@@ -136,7 +143,25 @@ namespace Pan::ProgSim
 				H.Unlocked[int(T) - 1] = Eco.IsToolUnlocked(T);
 				H.Mods[int(T) - 1] = Eco.GetToolModifiers(T);
 			}
+			for (C::MachineId M : C::kAllMachines)
+				if (int(M) < kMachineSlots)
+					H.Machines[int(M)] = Eco.IsMachineUnlocked(M);
 			return H;
+		}
+
+		/** Débit maximal du pas de tir (mm²/s de sol nettoyé) avec la plus grosse
+		 *  fusée de l'hypothèse ; -1 sans vente par fusée. */
+		int64_t PadCapMm2PerS(const Hypothesis& H, const Balance& Bal, const SimConfig& Cfg)
+		{
+			if (!Cfg.bRockets || Bal.DustDensityGPerM2 <= 0)
+				return -1;
+			const Pan::Launch::RocketDef* Best = nullptr;
+			for (const Pan::Launch::RocketDef& R : Cfg.Launch.Rockets)
+				if (R.Machine == C::MachineId::None || (int(R.Machine) < kMachineSlots && H.Machines[int(R.Machine)]))
+					Best = &R;
+			if (!Best)
+				return 0;
+			return Cfg.Launch.MaxThroughputGPerHour(*Best) * 1000000 / (3600 * Bal.DustDensityGPerM2);
 		}
 
 		void ApplyNode(Hypothesis& H, const MatrixNodeBalance& Node)
@@ -147,6 +172,8 @@ namespace Pan::ProgSim
 					H.Unlocked[int(E.Tool) - 1] = true;
 				else if (E.Kind == C::MatrixEffectKind::ToolModifier)
 					H.Mods[int(E.Tool) - 1].Compose(E.Stat, E.Factor);
+				else if (E.Kind == C::MatrixEffectKind::UnlockMachine && int(E.Machine) < kMachineSlots)
+					H.Machines[int(E.Machine)] = true;
 			}
 		}
 
@@ -171,7 +198,8 @@ namespace Pan::ProgSim
 			return Best;
 		}
 
-		int64_t TeamEffectiveRate(const Hypothesis& H, const Balance& Bal, const std::vector<Bot>& Bots, const RateContext& Ctx)
+		/** Débit effectif de l'équipe, plafonné par le pas de tir (CapMm2PerS, -1 : sans plafond). */
+		int64_t TeamEffectiveRate(const Hypothesis& H, const Balance& Bal, const std::vector<Bot>& Bots, const RateContext& Ctx, int64_t CapMm2PerS)
 		{
 			int64_t Sum = 0;
 			for (const Bot& B : Bots)
@@ -182,7 +210,7 @@ namespace Pan::ProgSim
 				BestTool(H, Bal, B.Eff, B.Prof->CleanSpeedMaxMmPerS, Ctx, &R);
 				Sum += R;
 			}
-			return Sum;
+			return CapMm2PerS >= 0 ? std::min(Sum, CapMm2PerS) : Sum;
 		}
 
 		bool Affordable(const C::CurrencyAmounts& Wallet, const C::CurrencyAmounts& Cost)
@@ -194,6 +222,14 @@ namespace Pan::ProgSim
 		}
 
 		uint64_t Mix(uint64_t H, int64_t V) { return C::HashU64(H, uint64_t(V)); }
+
+		bool IsRocketNode(const MatrixNodeBalance& N)
+		{
+			for (const C::MatrixEffect& E : N.Effects)
+				if (E.Kind == C::MatrixEffectKind::UnlockMachine && Pan::Launch::IsRocketMachine(E.Machine))
+					return true;
+			return false;
+		}
 	}
 
 	bool HasE04Economy()
@@ -364,6 +400,25 @@ namespace Pan::ProgSim
 		return true;
 	}
 
+	bool LoadLaunchConfig(const std::string& Path, SimConfig& InOut, std::string& Error)
+	{
+		std::string Text;
+		if (!ReadTextFile(Path, Text))
+		{
+			Error = "impossible de lire " + Path;
+			return false;
+		}
+		Pan::Launch::LaunchBalance L;
+		if (!Pan::Launch::ParseLaunchBalance(Text, L, Error))
+		{
+			Error = Path + " : " + Error;
+			return false;
+		}
+		InOut.Launch = L;
+		InOut.bRockets = true;
+		return true;
+	}
+
 	std::vector<bool> RequiredForFinal(const Balance& Bal)
 	{
 		std::vector<bool> Req(Bal.Matrix.size(), false);
@@ -419,6 +474,39 @@ namespace Pan::ProgSim
 		bool bFinal = false;
 		std::vector<C::MatrixNodeView> Matrix;
 
+		// Hub : silo (dépôt E0-3 en mode silo) et pas de tir (E0-16).
+		std::vector<bool> RocketNode(Bal.Matrix.size(), false);
+		for (size_t I = 0; I < Bal.Matrix.size(); ++I)
+			RocketNode[I] = IsRocketNode(Bal.Matrix[I]);
+		std::unique_ptr<Pan::Depot::Depot> Silo;
+		std::unique_ptr<Pan::Launch::LaunchPad> Pad;
+		if (Cfg.bRockets)
+		{
+			Pan::Depot::DepotConfig Dc;
+			Dc.Depot = C::KeyToId("depot_tranquillite");
+			Dc.Position = C::Vec3d{ 1737400.0, 0.0, 0.0 };
+			Dc.PricePerKg = Bal.RawDustPriceCreditsPerKg;
+			Dc.bSellOnUnload = false;
+			Silo = std::make_unique<Pan::Depot::Depot>(Dc);
+			Pan::Launch::PadConfig Pc;
+			Pc.Pad = C::KeyToId("pas_de_tir_tranquillite");
+			Pc.Channel = 0;
+			Pc.Position = C::Vec3d{ 1737400.0, 15.0, 0.0 };
+			Pad = std::make_unique<Pan::Launch::LaunchPad>(Pc, Cfg.Launch);
+		}
+		auto SiloBacklogged = [&]() {
+			// Comme le pas de tir (« silo_engorge ») : au moins BacklogRockets fois
+			// la plus grosse fusée débloquée.
+			if (!Pad || Cfg.Launch.BacklogRockets <= 0)
+				return false;
+			const Pan::Launch::RocketDef* R = nullptr;
+			for (const Pan::Launch::RocketDef& X : Cfg.Launch.Rockets)
+				if (X.Machine == C::MachineId::None || Eco->IsMachineUnlocked(X.Machine))
+					R = &X;
+			return R && Silo->StockG() >= int64_t(Cfg.Launch.BacklogRockets) * R->PayloadG;
+		};
+		int64_t LastPaidMs = -1;
+
 		auto FrontDistanceMm = [&]() {
 			int64_t Cm2 = TeamMm2 / 100;
 			return W.FrontStartMm + 10 * ISqrt(Cm2 * 1000000 / 3141593);
@@ -443,6 +531,8 @@ namespace Pan::ProgSim
 			if (!Rec.IsAccepted())
 				return false;
 			Res.Unlocks.push_back({ T, NodeIndex, B.Id });
+			if (RocketNode[size_t(NodeIndex)])
+				Res.RocketUnlocks.push_back({ T, NodeIndex, B.Id });
 			if (NodeIndex == FinalIndex)
 				bFinal = true;
 			return true;
@@ -461,13 +551,25 @@ namespace Pan::ProgSim
 					return;
 				}
 				int Pick = -1;
+				// Silo engorgé : P.É.N.É.L.O.P.E. invite à acheter la fusée suivante
+				// (« silo_engorge », lot E0-16) ; tout bot qui achète l'écoute (Proposition).
+				if (SiloBacklogged())
+				{
+					for (size_t I = 0; I < Matrix.size(); ++I)
+						if (RocketNode[I] && Matrix[I].State == C::MatrixNodeState::Available && Affordable(Wallet, Matrix[I].Cost)
+							&& (Pick < 0 || Matrix[I].Cost[C::Currency::Credits] < Matrix[size_t(Pick)].Cost[C::Currency::Credits]))
+							Pick = int(I);
+					if (Pick >= 0 && Buy(B, Pick, T))
+						continue;
+					Pick = -1;
+				}
 				if (B.Prof->Policy == PurchasePolicy::BestRatio)
 				{
 					// Gain de débit d'équipe par Crédit ; on n'achète que ce qui se
 					// rembourse avant la fin estimée de l'ère (gain relatif > coût relatif).
 					RateContext Ctx = Context(B);
 					Hypothesis Now = CurrentHypothesis(*Eco);
-					int64_t Base = TeamEffectiveRate(Now, Bal, Bots, Ctx);
+					int64_t Base = TeamEffectiveRate(Now, Bal, Bots, Ctx, PadCapMm2PerS(Now, Bal, Cfg));
 					int64_t FinalCredits = Matrix[size_t(FinalIndex)].Cost[C::Currency::Credits];
 					int64_t Remaining = std::max<int64_t>(1, FinalCredits - Wallet[C::Currency::Credits]);
 					int64_t BestNum = 0, BestDen = 1;
@@ -479,7 +581,7 @@ namespace Pan::ProgSim
 							continue;
 						Hypothesis H = Now;
 						ApplyNode(H, Bal.Matrix[I]);
-						int64_t Gain = TeamEffectiveRate(H, Bal, Bots, Ctx) - Base;
+						int64_t Gain = TeamEffectiveRate(H, Bal, Bots, Ctx, PadCapMm2PerS(H, Bal, Cfg)) - Base;
 						int64_t Cost = std::max<int64_t>(1, Matrix[I].Cost[C::Currency::Credits]);
 						bool bUnlocksTool = false;
 						for (const C::MatrixEffect& E : Bal.Matrix[I].Effects)
@@ -517,6 +619,24 @@ namespace Pan::ProgSim
 			}
 		};
 
+		// Hub : P.É.N.É.L.O.P.E. annonce chaque livraison ; un joueur dont l'achat
+		// voulu vient d'être payé rentre au QG sans attendre d'avoir rempli sa
+		// réserve, s'il l'a au moins à moitié remplie (Proposition du lot E0-17).
+		auto WantsToBuy = [&](const Bot& B) {
+			if (B.Prof->Policy == PurchasePolicy::None || bFinal)
+				return false;
+			Eco->GetMatrix(Matrix);
+			C::CurrencyAmounts Wallet = Eco->GetWallet().Balances;
+			for (size_t I = 0; I < Matrix.size(); ++I)
+			{
+				if (Matrix[I].State != C::MatrixNodeState::Available || !Affordable(Wallet, Matrix[I].Cost))
+					continue;
+				if (int(I) == FinalIndex || B.Prof->Policy != PurchasePolicy::RequiredOnly || Required[I])
+					return true;
+			}
+			return false;
+		};
+
 		auto Equip = [&](Bot& B) {
 			Hypothesis H = CurrentHypothesis(*Eco);
 			C::ToolId T = BestTool(H, Bal, B.Eff, B.Prof->CleanSpeedMaxMmPerS, Context(B), nullptr);
@@ -541,6 +661,7 @@ namespace Pan::ProgSim
 					if (!B.Prof->bIdle && B.State != BotState::Onboarding)
 						S.NominalTeamMm2PerS += NominalMm2PerS(Spec(B.Tool), B.Prof->CleanSpeedMaxMmPerS);
 				S.FrontDistanceMm = FrontDistanceMm();
+				S.SiloG = Silo ? Silo->StockG() : 0;
 				Res.Samples.push_back(S);
 				History.push_back(TeamMm2);
 				NextSample += kMinuteMs;
@@ -549,6 +670,29 @@ namespace Pan::ProgSim
 			{
 				Economy.Certify(TeamMm2 / 100 - CertifiedMm2 / 100, T);
 				CertifiedMm2 = (TeamMm2 / 100) * 100;
+			}
+			if (Pad)
+			{
+				const int64_t Before = Eco->GetWallet().Balances[C::Currency::Credits];
+				Pad->Tick(T, *Silo, *Eco, nullptr);
+				if (Eco->GetWallet().Balances[C::Currency::Credits] > Before)
+				{
+					if (Res.FirstPaidMs < 0)
+						Res.FirstPaidMs = T;
+					else
+						Res.MaxPayGapMs = std::max(Res.MaxPayGapMs, T - LastPaidMs);
+					LastPaidMs = T;
+					for (Bot& B : Bots)
+						if (B.State == BotState::Cleaning && 2 * B.FillMm2 >= FullMm2(Spec(B.Tool), Bal.DustDensityGPerM2) && WantsToBuy(B))
+						{
+							B.State = BotState::ToDepot;
+							B.StateEndMs = T + WalkMsFor(B);
+							B.AccMicro = 0;
+						}
+				}
+				Res.MaxSiloG = std::max<int64_t>(Res.MaxSiloG, Silo->StockG());
+				if (SiloBacklogged())
+					Res.BacklogMs += W.StepMs;
 			}
 
 			for (Bot& B : Bots)
@@ -611,7 +755,18 @@ namespace Pan::ProgSim
 					if (T >= B.StateEndMs)
 					{
 						int64_t Grams = B.FillMm2 * Bal.DustDensityGPerM2 / kM2Mm2;
-						if (Grams > 0)
+						if (Grams > 0 && Silo)
+						{
+							// Hub : la réserve va au silo, la fusée vendra (lot E0-16).
+							Pan::CleaningTools::Reserve R;
+							R.SetCapacity(Grams);
+							R.Add(Grams);
+							Pan::Depot::UnloadRequest Rq{ C::CommandId{ B.Id, ++B.TxSeq }, Silo->Config().Depot, T };
+							Silo->Unload(Rq, Silo->Config().Position, R, *Eco, nullptr);
+							if (Res.FirstDepositMs < 0)
+								Res.FirstDepositMs = T;
+						}
+						else if (Grams > 0)
 						{
 							C::TxRequest Rq;
 							Rq.Id = { B.Id, ++B.TxSeq };
@@ -660,6 +815,15 @@ namespace Pan::ProgSim
 			}
 		}
 		Res.EndMs = bFinal ? T : W.MaxMs;
+		if (Pad)
+		{
+			const Pan::Launch::PadSnapshot Snap = Pad->Save();
+			Res.RocketsLaunched = Snap.FlightsLaunched;
+			Res.CreditsEarned = Snap.CreditsEarned;
+			Res.SiloAtEndG = Silo->StockG() + Snap.LoadedG;
+			for (const Pan::Launch::Flight& F : Snap.InFlight)
+				Res.SiloAtEndG += F.PayloadG;
+		}
 		if (bFinal)
 			Res.FinalMs = T;
 
@@ -715,6 +879,11 @@ namespace Pan::ProgSim
 		// Comportement seulement (pas StateHash, propre à chaque économie) : le
 		// bouchon et le cœur de E0-4 doivent donner la même empreinte.
 		H = Mix(H, Res.CreditsEarned);
+		H = Mix(H, Res.FirstPaidMs);
+		H = Mix(H, Res.RocketsLaunched);
+		H = Mix(H, Res.MaxSiloG);
+		H = Mix(H, Res.BacklogMs);
+		H = Mix(H, Res.SiloAtEndG);
 		{
 			C::WalletView Wv = Eco->GetWallet();
 			for (int Cur = 0; Cur < C::kNumCurrencies; ++Cur)
@@ -862,6 +1031,25 @@ namespace Pan::ProgSim
 			St.Criteria.push_back(C);
 		}
 
+		// Hub (lot E0-17) : le joueur seul est payé vite malgré la fusée (plan du
+		// hub, réponse n° 4 : « payé environ 5 minutes après son arrivée »).
+		if (Cfg.bRockets)
+		{
+			Criterion C;
+			const ScenarioResult* S = St.Find("appliques_1");
+			C.Label = "Premiers Crédits du joueur seul (1 appliqué, vente par fusée)";
+			C.Threshold = "6 min au plus (plan du hub, réponse n° 4 : environ 5 min)";
+			if (S)
+			{
+				Stat X = StatOf(*S, [](const RunResult& R) { return R.FirstPaidMs; });
+				C.Measured = Range(X);
+				C.bOk = X.bAllReached && X.Max <= 6 * kMinuteMs;
+			}
+			else
+				C.Measured = "scénario absent";
+			St.Criteria.push_back(C);
+		}
+
 		// Règle 5 : attendre n'est jamais la meilleure stratégie.
 		{
 			Criterion C;
@@ -890,23 +1078,25 @@ namespace Pan::ProgSim
 		{
 			Criterion C;
 			C.Label = "Les améliorations facultatives se remboursent (appliqués contre économes)";
-			C.Threshold = "autolaveuse plus tôt en achetant tout que les seuls prérequis, à chaque graine (Proposition, règle 5)";
+			// Depuis le hub (lot E0-17), la vente par fusée rend chaque partie plus
+			// irrégulière (vidages en vagues, paiement à l'arrivée) : on compare les
+			// médianes, et on rapporte le nombre de graines où les appliqués gagnent.
+			C.Threshold = "autolaveuse plus tôt, en médiane, en achetant tout que les seuls prérequis (Proposition, règle 5 ; par graine avant le hub)";
 			const ScenarioResult* A = St.Find("appliques_4");
 			const ScenarioResult* E = St.Find("economes_4");
 			if (A && E && A->Runs.size() == E->Runs.size())
 			{
-				bool Ok = true;
-				int64_t WorstLead = -1;
+				int Wins = 0;
 				for (size_t I = 0; I < A->Runs.size(); ++I)
 				{
 					int64_t Fa = A->Runs[I].FinalMs, Fe = E->Runs[I].FinalMs < 0 ? Cfg.World.MaxMs : E->Runs[I].FinalMs;
-					Ok = Ok && Fa >= 0 && Fa < Fe;
-					int64_t Lead = Fe - Fa;
-					WorstLead = WorstLead < 0 ? Lead : std::min(WorstLead, Lead);
+					Wins += (Fa >= 0 && Fa < Fe) ? 1 : 0;
 				}
+				Stat Sa = StatOf(*A, Final);
 				Stat Se = StatOf(*E, Final);
-				C.Measured = "économes : " + Range(Se) + " ; avance des appliqués au pire " + FormatMinutes(WorstLead);
-				C.bOk = Ok;
+				C.Measured = "appliqués " + FormatMinutes(Sa.Median) + ", économes " + FormatMinutes(Se.Median) + " (médianes) ; appliqués devant à "
+					+ std::to_string(Wins) + " graines sur " + std::to_string(A->Runs.size());
+				C.bOk = Sa.bAllReached && Sa.Median < Se.Median;
 			}
 			St.Criteria.push_back(C);
 		}

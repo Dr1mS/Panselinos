@@ -4,7 +4,37 @@
 
 **Branche.** `lot/e0-5-equilibrage`, partie de `claude/project-thread-krksq5` (contrats E0-0 v1, PR #1), vers `main` par PR. Le fil POC intègre.
 
-**Résultat** (détail et preuves dans le rapport généré [ere0.md](ere0.md)) : à 4 joueurs appliqués, premier m² vers 1 min 47 s, parking de 10³ m² vers 12 min, autolaveuse achetée vers **1 h 00** (59 min à 1 h 02), jamais plus de 24 min sans déblocage. Les 12 critères du lot sont tenus sur 20 parties par scénario. Avant la révision du 15 décembre 2026 : 4 min 40 s, 54 min et 2 h 02.
+**Résultat** (détail et preuves dans le rapport généré [ere0.md](ere0.md)), avec la vente par fusée du hub : à 4 joueurs appliqués, premier m² vers 1 min 47 s, premiers Crédits vers 4 min 24 s, parking de 10³ m² vers 14 min 30 s, autolaveuse achetée vers **1 h 00** (59 min 27 s à 1 h 02), jamais plus de 19 min sans déblocage ; un joueur seul est payé vers 4 min 33 s. Les 13 critères sont tenus sur 20 parties par scénario. Avant le hub (vente au dépôt, 15 décembre 2026, PR 22) : 1 min 47 s, 12 min et 1 h 00 ; avant la PR 22 : 4 min 40 s, 54 min et 2 h 02.
+
+## Hub de l'ère 0 : fusées, dépôt avancé, vestiaire (lot E0-17, 15 décembre 2026)
+
+Décidé par Adrien le 15 décembre 2026 (plan du hub, https://claude.ai/artifact/Wq9ynB3QRbu3MuLasFQqTB) : on vend en remplissant une fusée qui part vers la Terre quand elle est pleine, et l'équipe est payée quand la Terre reçoit la livraison. Le lot E0-16 (PR 24) a codé le pas de tir ; E0-17 recale ses chiffres sur l'ère 0 en 1 h et vérifie le tout au simulateur. Tout ce qui suit est une **Proposition**, sauf la règle des 2 minutes (plan validé), le vol de 90 s (réponse par défaut n° 3 du plan) et la cible d'1 h (décision du 15 décembre).
+
+**Le simulateur joue le vrai hub.** `progsim` compile le pas de tir du lot E0-16 (`Launch/PanLaunchPad`) et le dépôt du lot E0-3 en mode silo, et lit `Data/Launch/ere0.json`. Vider sa réserve ne paie plus : la poussière attend au silo, part par fusée pleine (cycle de 15 s au plus court), et les Crédits tombent 90 s après le décollage. `progsim --sans-fusee` rejoue l'ancienne vente au dépôt, pour comparer.
+
+**Ce que la fusée coûtait à l'ère 0, prix inchangés : 16 minutes.** Avec les prix de la PR 22, l'autolaveuse passait de 1 h 00 à 1 h 16 pour 4 appliqués. Mesures (même équilibrage, médianes sur 20 graines) :
+
+- payer les 3 fusées dans la Matrice : environ 6 min ;
+- le délai de paiement (remplissage, compte à rebours, vol) et les vidages en vagues : environ 10 min. Un vol de 30 s au lieu de 90 s ne regagne qu'1 min : le délai vient surtout de ce que l'argent arrive quand le joueur est reparti, et qu'il n'achète qu'en revenant au mur d'équipement.
+
+**Ce que E0-17 change pour revenir à 1 h :**
+
+1. **Charges des fusées** recalculées par `tools/launch/dimensionner.py` (règle du plan : environ 2 min de travail d'un joueur seul avec l'outil du moment, le Colis plafonné à une réserve de brosse) : **Colis 250 g, Navette-cargo 10 kg, Cargo 25 kg, Gros-porteur 40 kg**.
+2. **Nœuds des fusées dans la Matrice** : Navette-cargo **150 CA** (après la balayette), Cargo **2 000 CA** (après le balai-brosse et la Navette-cargo), Gros-porteur **8 000 CA** (après l'aspirateur et le Cargo). Dans la partie de référence (4 appliqués, graine 1), la balayette s'achète à 5 min 56 s, la Navette-cargo à 7 min 42 s, le Cargo à 17 min 36 s et le Gros-porteur à 35 min 31 s ; à 4 joueurs, le Cargo suffit presque jusqu'à la fin (le Gros-porteur sert surtout à 8 joueurs).
+3. **Tous les autres prix de la Matrice × 0,75**, arrondis : balayette 110 CA, bac 300, balai-brosse 6 800, sac 2 600, tête large 3 800, aspirateur 26 000, cyclone 6 000, filtres Apollo 4 500 + 1 DP, suceurs 9 000 puis 13 500 (palier ×1,5), autolaveuse **120 000 CA** + 1 000 PC. C'est le levier le plus simple qui garde l'ordre des achats et les paliers de la règle 4.
+4. **La fusée dressée est la plus grosse que le silo remplit déjà, sinon le Colis** (changement du pas de tir d'E0-16). Avant, c'était toujours la plus grosse débloquée : un joueur seul qui achetait la Navette-cargo attendait 10 kg avant d'être payé. Acheter une fusée ne ralentit donc jamais les paiements. « Silo engorgé » se mesure à la plus grosse fusée débloquée (2 pleines en attente).
+5. **Les bots écoutent P.É.N.É.L.O.P.E.** : silo engorgé, ils achètent la fusée suivante dès qu'ils le peuvent ; et un bot dont l'achat voulu vient d'être payé rentre au QG s'il a rempli au moins la moitié de sa réserve (sinon ils n'achetaient qu'en revenant réserve pleine, jusqu'à 5 min plus tard). L'optimiseur compte le débit maximal du pas de tir dans son calcul de gain.
+
+**Résultat** : 4 appliqués 1 h 00 (59 min 27 s à 1 h 02), optimiseurs 47 min, équipe mixte 58 min, flâneurs 1 h 27 ; un joueur seul est payé vers 4 min 33 s (seuil : 6 min, plan : « environ 5 minutes »). À 4 appliqués, le silo est engorgé environ 13 min en tout sur l'heure (médiane), surtout juste avant l'achat d'une nouvelle fusée : c'est le signal voulu pour l'acheter.
+
+**Constat à trancher par Adrien : les améliorations de réserve ne font presque plus gagner de temps.** Avec la fusée, une réserve plus grande veut dire des vidages plus gros et plus rares, donc des Crédits qui arrivent par vagues. Mesuré en retirant chaque amélioration (4 appliqués) : sans cyclone, sans filtres Apollo, sans sac ou sans bac, l'autolaveuse arrive à ±1 min près au même moment ; les améliorations de largeur (tête large, suceurs) gardent un vrai gain. Le critère « les améliorations facultatives se remboursent » compare donc maintenant les médianes (appliqués 1 h 00, économes 1 h 01 ; appliqués devant à 15 graines sur 20) et non plus chaque graine. Pistes : laisser les réserves comme confort (moins d'allers-retours), ou leur donner un autre effet.
+
+**Dépôt avancé et vestiaire** (`Data/Balance/hub_ere0.json`, repris dans `Data/Hq/qg_ere0.json` que lit le QG d'E0-18 ; `tools/progsim/verifier_hub.py` vérifie que les deux concordent) :
+
+- **dépôt avancé 2 000 CA** (500 avant) : il apporte un second pas de tir, donc autant de débit d'expédition qu'une fusée Cargo, au même prix ; il n'est utile qu'à 200 m ou plus du QG, ce que le simulateur ne joue pas (front en disque autour du QG) ;
+- **vestiaire 1 500 CA** (2 000 × 0,75) : il ne sert qu'au-delà de 16 joueurs par QG.
+
+**Nettoyage des emplacements de modules du QG** (part propre exigée : 75 %), par un joueur seul et appliqué avec l'outil qui arrive dans la capsule : hall 62 s (balayette), salle du globe 58 s (balai-brosse), atelier 35 s (aspirateur ; rayon porté de 4 à 6 m, il se faisait en 15 s), garage 47 s (aspirateur), vestiaire 62 s (balayette), disque d'un dépôt avancé 40 s (balai-brosse). À 4 joueurs, quatre fois moins. Bornes vérifiées par `verifier_hub.py` : 20 à 90 s.
 
 ## Révision du 15 décembre 2026 : ère 0 raccourcie vers 1 h
 
@@ -43,6 +73,8 @@ Ce que la révision change (tout est **Proposition**, sauf les deux décisions c
 | `tools/progsim/profils.json` | Les bots, le monde simulé et les scénarios (**Proposition**) |
 | `tools/progsim/tests/test_progsim.cpp` | Tests unitaires |
 | `tools/progsim/verifier_regles.py` | Règles du GDD vérifiables sur les données seules |
+| `PanselinosPOC/Data/Balance/hub_ere0.json` | Hub (E0-17) : coûts du dépôt avancé et du vestiaire, temps de nettoyage visé des emplacements du QG |
+| `tools/progsim/verifier_hub.py` | Hub (E0-17) : coûts repris par le QG, temps de nettoyage des emplacements, nœuds des fusées |
 | `tools/progsim/regenerer_rapport.py` | Régénère le rapport en une commande |
 | `docs/equilibrage/ere0.md`, `ere0_reference.csv` | Rapport généré, courbe minute par minute de la partie de référence |
 
@@ -64,7 +96,7 @@ python3 -I tools/progsim/regenerer_rapport.py
 
 Autres usages : `build/progsim/progsim --partie appliques_4 3` (déroulé d'une partie, graine 3), `--equilibrage <autre.json>` pour essayer d'autres chiffres sans toucher au fichier du jeu, `build/progsim/progsim_e04 --economie e04` pour jouer avec le cœur de E0-4.
 
-**Reproductible.** Le simulateur ne calcule qu'en entiers, à pas fixe de 100 ms, avec un générateur à graine (SplitMix64). L'étude complète (9 scénarios × 20 graines) donne la même empreinte en g++ 13 et clang 18, Release et Debug, C++17 et C++20 (`-DPAN_CXX_STANDARD=20`, la norme d'Unreal 5) : `ead5ccc980d0c2c4` pour les données livrées le 15 décembre 2026 (g++ 13 et clang 18 vérifiés ; avant : `0503717a6bf45cc0`). Vérifié le 5 décembre 2026 avec le cœur de E0-4 (branche `lot/e0-4-economie`) copié dans le dépôt : même empreinte qu'avec le bouchon, et le chargeur de E0-4 (`economie_catalogue`) accepte `ere0.json`. Une partie d'une heure à 4 joueurs prend environ 4 ms ; l'étude entière, environ 2 s.
+**Reproductible.** Le simulateur ne calcule qu'en entiers, à pas fixe de 100 ms, avec un générateur à graine (SplitMix64). L'étude complète (9 scénarios × 20 graines) donne la même empreinte en g++ 13 et clang 18, Release et Debug, C++17 et C++20 (`-DPAN_CXX_STANDARD=20`, la norme d'Unreal 5) : `3410c4a6dbc118c3` pour les données du hub (lot E0-17, 15 décembre 2026, g++ 13 en C++17 et clang 18 en C++20 vérifiés ; avant : `ead5ccc980d0c2c4` sans fusée, puis `0503717a6bf45cc0`). Vérifié le 5 décembre 2026 avec le cœur de E0-4 (branche `lot/e0-4-economie`) copié dans le dépôt : même empreinte qu'avec le bouchon, et le chargeur de E0-4 (`economie_catalogue`) accepte `ere0.json`. Une partie d'une heure à 4 joueurs prend environ 4 ms ; l'étude entière, environ 2 s.
 
 ## Le modèle (Proposition)
 

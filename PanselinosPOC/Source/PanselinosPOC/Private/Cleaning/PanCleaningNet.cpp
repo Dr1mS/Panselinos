@@ -15,6 +15,7 @@
 #include "Heritage/PanHeritageCatalog.h"
 #include "CleanFeel/PanCleanFeelSubsystem.h"
 #include "GroundDetail/PanFootprints.h"
+#include "Map/PanMapSubsystem.h"
 #include "Components/DecalComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "MoonCharacter.h"
@@ -221,6 +222,12 @@ struct APanCleaningNet::FCoop final : public Pan::Coop::IClientListener
 	{
 		if (Tools.IsValid()) { Tools->RefreshEconomy(); }
 	}
+	void OnMapCoverage(const std::vector<uint8_t>& Payload) override
+	{
+		// Carte de l'équipe (E0-19) : état complet à l'arrivée, puis pixels changés.
+		UPanMapSubsystem* Map = Net.IsValid() ? UPanMapSubsystem::Get(Net->GetWorld()) : nullptr;
+		if (Map) { Map->ReceiveCoverage(TArray<uint8>(Payload.data(), int32(Payload.size()))); }
+	}
 };
 
 void APanCleaningNet::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -291,7 +298,29 @@ void APanCleaningNet::TickCoop()
 			{
 				return WeakSelf.IsValid() && WeakSelf->Footprints && WeakSelf->Footprints->ExportTile(Tile, Out);
 			};
+			// Carte de l'équipe (E0-19) : état complet pour chaque joueur qui arrive, juste après Ready.
+			TWeakObjectPtr<UPanMapSubsystem> WeakMap(UPanMapSubsystem::Get(World));
+			Cores.ExportMapCoverage = [WeakMap](std::vector<uint8_t>& Out)
+			{
+				if (!WeakMap.IsValid()) { return false; }
+				TArray<uint8> Bytes;
+				WeakMap->ExportCoverage(Bytes);
+				Out.assign(Bytes.GetData(), Bytes.GetData() + Bytes.Num());
+				return !Out.empty();
+			};
 			Coop->Host = MakeUnique<Pan::Coop::HostSession>(Cores);
+			// ... et ses pixels changés, toutes les 1,5 s, à tous les joueurs arrivés.
+			if (WeakMap.IsValid())
+			{
+				WeakMap->CoverageSender = [WeakSelf](const TArray<uint8>& Payload)
+				{
+					APanCleaningNet* Self = WeakSelf.Get();
+					if (Self && Self->Coop && Self->Coop->Host)
+					{
+						Self->Coop->Host->BroadcastMapCoverage(std::vector<uint8_t>(Payload.GetData(), Payload.GetData() + Payload.Num()));
+					}
+				};
+			}
 			Coop->RelaySubscribed = &Coop->Host->EventRelay();
 			Era0->GetBus().Subscribe(Coop->RelaySubscribed);
 			UE_LOG(LogPanClean, Display, TEXT("Coop : session d'hôte ouverte (%d dépôt(s))."), int32(Cores.Depots.size()));

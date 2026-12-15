@@ -34,6 +34,18 @@ namespace Pan::Visor
 		Heritage = 4,   // textes du patrimoine (E0-8)
 	};
 
+	/** Ton d'un texte ou d'un repère : la colle en tire la couleur (palette de SPanVisor.h). */
+	enum class Tone : uint8_t
+	{
+		Normal = 0,
+		Dim = 1,
+		Good = 2,
+		Warning = 3,
+		Heritage = 4,  // sobre : musée en plein air (GDD §6)
+		Accent = 5,
+		Amber = 6,     // ambre du réseau Albédo : QG, dépôts, pylônes (plan du hub, E0-20)
+	};
+
 	/** Texte à afficher : une clé et ses arguments ({0}, {1}... dans le texte de la clé). */
 	struct VisorText
 	{

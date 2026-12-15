@@ -15,10 +15,23 @@
 //
 // Qui fait quoi :
 // - l'hôte (qui charge les tuiles sous tous les passages) relit les tuiles qui
-//   ont changé (UpdateFromMask), puis envoie les vignettes changées aux joueurs
-//   (TakeDelta, toutes les 1 à 2 s) ;
+//   ont changé (UpdateFromMask), puis envoie les pixels changés aux joueurs
+//   (TakeDelta, toutes les 1 à 2 s, message MapCoverage de la coop E0-10) ;
 // - un joueur qui arrive reçoit tout (ExportAll) ;
 // - chaque machine dessine sa carte avec sa propre couverture (PanMapView.h).
+//
+// Partage en coop (Proposition, voir tools/coop/CARTE.md) :
+// - un pixel ne fait que monter (le sol ne se resalit pas en ère 0) : toute
+//   fusion se fait au maximum, pixel par pixel. Recevoir deux fois la même
+//   chose, dans n'importe quel ordre, ou d'un hôte et de la Vérité à la fois,
+//   donne la même carte ;
+// - un pixel vaut l'un de 16 niveaux (0 à 15, rangé ×17 dans 0..255) : la
+//   carte est un résumé grossier, et un pixel ne change plus à chaque passage ;
+// - ce qui part : les seuls pixels changés depuis le dernier envoi, en plages
+//   (écart, longueur, niveau), jamais les texels du masque ;
+// - plusieurs « sorties » (outlets) : chacune garde ses propres pixels à
+//   envoyer. Un hôte de zone en a deux (ses joueurs, la Vérité), la Vérité une
+//   par hôte ; ce qui arrive d'une sortie ne lui est pas renvoyé.
 #pragma once
 
 #include "Contracts/PanContracts.h"
@@ -40,8 +53,9 @@ namespace Pan::Map
 	using Pan::Contracts::MaskTileId;
 	using Pan::Contracts::Vec3d;
 
-	/** Version du lot (format des deltas et des sauvegardes compris). */
-	constexpr uint32_t kMapVersion = 1;
+	/** Version du lot (format des deltas et des sauvegardes compris).
+	 *  2 : niveaux de 0 à 15, pixels changés seulement, fusion au maximum. */
+	constexpr uint32_t kMapVersion = 2;
 
 	// ------------------------------------------------------------------------
 	// Constantes (Proposition E0-19).
@@ -50,6 +64,14 @@ namespace Pan::Map
 	constexpr int kThumbSide = 32;                         // pixels par côté de vignette
 	constexpr int kThumbPixels = kThumbSide * kThumbSide;  // 1 024
 	constexpr int kThumbOwnedBytes = kThumbPixels / 8;     // 128 : un bit par pixel
+	/** Niveaux de propreté d'un pixel de carte (Proposition) : 0 = sale, 15 = propre.
+	 *  Rangé dans Px comme Niveau × kLevelStep (0, 17, 34... 255). */
+	constexpr int kCoverageLevels = 15;
+	constexpr int kLevelStep = 255 / kCoverageLevels;      // 17
+	/** Sortie par défaut (créée avec la couverture) : les joueurs de cette machine. */
+	constexpr size_t kPlayersOutlet = 0;
+	/** « Aucune sortie » : Import qui relaie vers toutes les sorties. */
+	constexpr size_t kNoOutlet = size_t(-1);
 	/** Texels comptés sur la carte : au moins 3 sous-échantillons propres sur 8.
 	 *  Une tuile chargée dans une cellule déjà un peu nettoyée est « matérialisée »
 	 *  par E0-1 avec des sous-échantillons propres tirés au hasard (un sur 256 en
@@ -68,9 +90,10 @@ namespace Pan::Map
 
 	/** Vignette d'une tuile du masque. Pixel (x, y) : moyenne des texels
 	 *  [x·B, x·B + B[ × [y·B, y·B + B[ (B = TexelsPerSide / 32), dans le même
-	 *  repère que la tuile (MaskTileFrame), arrondie au plus proche mais jamais
-	 *  à 0 : un pixel traversé par le moindre passage reste visible (seuils
-	 *  kMinTexelCoverage et kMinBlockSum ci-dessous). */
+	 *  repère que la tuile (MaskTileFrame), ramenée au plus proche des 16
+	 *  niveaux mais jamais à 0 : un pixel traversé par le moindre passage reste
+	 *  visible (seuils kMinTexelCoverage et kMinBlockSum ci-dessus). Un pixel ne
+	 *  redescend jamais (maximum de tout ce qui a été lu ou reçu). */
 	struct TileThumb
 	{
 		MaskTileId Tile = 0;
@@ -140,17 +163,33 @@ namespace Pan::Map
 		bool RefreshTile(const IMaskTiles& Mask, MaskTileId Tile, bool bFullRead = true,
 			const Pan::Cleanliness::CleanlinessAuthority* RectSource = nullptr);
 
-		/** Vignettes modifiées depuis le dernier appel (format : voir Import).
-		 *  Vide si rien n'a changé. */
-		void TakeDelta(std::vector<uint8_t>& Out);
+		/** Pixels changés depuis le dernier appel pour cette sortie (format :
+		 *  voir Import). Vide si rien n'a changé. Avec MaxBytes > 0, s'arrête
+		 *  avant de dépasser MaxBytes (au moins une tuile part) : les tuiles
+		 *  restantes attendent l'appel suivant (débit borné). */
+		void TakeDelta(std::vector<uint8_t>& Out, size_t Outlet = kPlayersOutlet, size_t MaxBytes = 0);
 		/** Tout l'état (arrivée d'un joueur, sauvegarde). */
 		void ExportAll(std::vector<uint8_t>& Out) const;
 
-		// Joueur -----------------------------------------------------------------
+		/** Nouvelle sortie (hôte de zone : la Vérité ; Vérité : un hôte). Elle
+		 *  part vide : ce qui est déjà connu passe par ExportAll. */
+		size_t AddOutlet();
+		size_t NumOutlets() const;
+		/** Tuiles qui ont des pixels à envoyer sur cette sortie. */
+		size_t PendingDeltaTiles(size_t Outlet = kPlayersOutlet) const;
 
-		/** Applique un delta ou un état complet (un état complet remplace tout).
-		 *  Faux (état inchangé) si les octets sont invalides. */
+		// Joueur, hôte de zone, Vérité ---------------------------------------------
+
+		/** Applique un delta ou un état complet : chaque pixel prend le maximum
+		 *  de sa valeur et de la valeur reçue (un état complet ne retire rien).
+		 *  Faux (état inchangé) si les octets sont invalides. Ce qui est reçu
+		 *  n'est renvoyé sur aucune sortie (un joueur ne réexpédie rien). */
 		bool Import(const std::vector<uint8_t>& Data);
+		/** Comme Import, mais les pixels qui ont changé ici partent sur toutes
+		 *  les sorties sauf FromOutlet (kNoOutlet : toutes). Hôte de zone qui
+		 *  reçoit de la Vérité (FromOutlet = sa sortie « Vérité ») ; Vérité qui
+		 *  reçoit d'un hôte (FromOutlet = la sortie de cet hôte). */
+		bool ImportAndRelay(const std::vector<uint8_t>& Data, size_t FromOutlet);
 
 		// Lecture ------------------------------------------------------------------
 
@@ -167,7 +206,8 @@ namespace Pan::Map
 		/** Empreinte des vignettes et des cellules repliées (entiers seulement). */
 		uint64_t StateHash() const;
 
-		/** Fixe une vignette entière (tests, outils). Px = 1 024 octets. */
+		/** Fixe une vignette entière (tests, outils), sans maximum : Px = 1 024
+		 *  octets, ramenés aux 16 niveaux. Les pixels changés partent partout. */
 		void SetTile(MaskTileId Tile, const uint8_t* Px);
 
 		struct Impl;

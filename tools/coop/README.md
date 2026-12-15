@@ -16,6 +16,7 @@ Base : GDD v0.10 (§4.1 l'hôte fait autorité sur la propreté, la Vérité sur
 | `Private/Coop/PanCoopGeometry.h/.cpp` | Portée et intérêt, en flottant strict |
 | `tools/coop/test_coop.cpp` | Format, canal, paquets au hasard, arrivée, refus, portée, retour d'un joueur, sauvegarde, réparation d'une tuile |
 | `tools/coop/sim_coop.cpp`, `coop_world.h`, `coop_scenario.*` | Parties simulées (réseau avec latence, gigue et pertes) et 1 000 achats à 4 ; empreinte |
+| `tools/coop/sim_carte_coop.cpp`, `CARTE.md` | Carte partagée : message `MapCoverage` (80), 1 hôte à 8 joueurs et 2 hôtes à 4 + 4, débit et délais (voir `CARTE.md`) |
 | `tools/coop/check_msvc.ps1` | Les mêmes tests sous MSVC, en `/fp:precise` puis `/fp:fast` |
 
 `Public/` et `Private/` désignent `PanselinosPOC/Source/PanselinosPOC/Public|Private/`. Le lot ne modifie aucun fichier existant : ni contrats, ni cœurs des autres lots, ni fichiers réservés au POC.
@@ -48,6 +49,7 @@ Base : GDD v0.10 (§4.1 l'hôte fait autorité sur la propreté, la Vérité sur
 | | `TileData` | `ExportTile` de l'hôte, avec le cumul de la cellule de la tuile |
 | | `TileCheck` | empreinte d'une tuile (`TileHash`) à cet endroit du canal |
 | | `Event` | événement d'hôte (contrat 6) |
+| | `MapCoverage` (80) | carte de l'équipe (E0-19) : état complet après `Ready`, puis pixels changés toutes les 1,5 s (`CARTE.md`) |
 
 ### Arrivée d'un joueur
 
@@ -89,7 +91,7 @@ Partie simulée par `sim_coop` : hôte (qui joue aussi) et 3 joueurs, avec les v
 | Passage d'un autre joueur affiché, 75 ms par trajet (150 ms aller-retour), 1 % de pertes | < 400 ms | médiane 192 ms, 99 % : 384 ms |
 | Son propre passage confirmé par l'hôte, mêmes conditions (R4 : « action confirmée ») | < 400 ms | médiane 192 ms, 99 % : 384 ms |
 | Mêmes mesures à 150 ms par trajet (300 ms aller-retour), 1 % de pertes | < 400 ms | médiane 352 ms ; 95 % : 576 ms (autre joueur), 640 ms (confirmation) |
-| Empreinte de la partie | la même partout | `4040d95d7013a320` avec g++ 13 (C++17) et clang 18 (C++20), le 15 décembre 2026 (ère 0 raccourcie : outils à 3,5 m/s de tête, brosse en un passage, nouvelle Matrice ; avant : `4d33618d39e72762`, brosse en quarts de couche, PR #15 ; encore avant : `cf8a01f78096f78e`) |
+| Empreinte de la partie | la même partout | `02b071e5f8142548` avec g++ 13 (C++17) et clang 18 (C++20), le 15 décembre 2026 (prix de la Matrice recalés par E0-17 pour le hub ; avant : `4040d95d7013a320`, ère 0 raccourcie : outils à 3,5 m/s de tête, brosse en un passage, nouvelle Matrice ; avant : `4d33618d39e72762`, brosse en quarts de couche, PR #15 ; encore avant : `cf8a01f78096f78e`) |
 
 **À lire.** Le seuil R4 tient si « 150 ms de latence » veut dire 150 ms aller-retour (réglage `PktLag=75` de chaque côté). À 150 ms par trajet, la médiane tient mais pas la queue. Une perte bloque le canal fiable et ordonné pendant un renvoi (~320 ms), et tout ce qui suit attend. C'est le prix de l'ordre strict. Parade possible, non faite : la prédiction locale ci-dessous.
 
@@ -120,4 +122,4 @@ cmake --build build/coop
 ctest --test-dir build/coop --output-on-failure
 ```
 
-Pris aussi par le CMake racine de la CI (`tools/CMakeLists.txt`). Tests CTest : `coop_protocole` et `coop_scenarios` ; empreinte `coop_scenarios/coop` dans `empreintes_reference.json`. Sous Windows : `powershell -ExecutionPolicy Bypass -File tools/coop/check_msvc.ps1`.
+Pris aussi par le CMake racine de la CI (`tools/CMakeLists.txt`). Tests CTest : `coop_protocole`, `coop_scenarios` et `coop_carte` ; empreintes `coop_scenarios/coop` et `coop_carte/coop_carte` dans `empreintes_reference.json`. Sous Windows : `powershell -ExecutionPolicy Bypass -File tools/coop/check_msvc.ps1`.

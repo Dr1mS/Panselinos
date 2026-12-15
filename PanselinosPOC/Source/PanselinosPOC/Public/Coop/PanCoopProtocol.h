@@ -98,6 +98,11 @@ namespace Pan::Coop
 		                     // même canal ordonné que ReplStroke, donc même ordre que les passages
 		FootprintTile = 79,  // tuile (8 octets, petit-boutiste) puis FootprintStore::ExportTile : juste
 		                     // après le TileData de la même tuile (arrivée, demande, réparation)
+		MapCoverage = 80,    // couverture de la carte (lot E0-19, Pan::Map::MapCoverage) : état complet à
+		                     // l'arrivée (juste après Ready), puis pixels changés toutes les 1,5 s, à tous.
+		                     // Octets bruts, versionnés et vérifiés par MapCoverage::Import. Proposition :
+		                     // tools/coop/CARTE.md (81 et suivants restent libres ; la PR 20 devra
+		                     // renuméroter ses ReplStrokeQ et Redirect, pris par 78 et 79)
 
 		// Transport
 		Fragment = 127,      // morceau d'un message trop gros pour un paquet
