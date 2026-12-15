@@ -76,4 +76,4 @@ Les 7 sons du hub et les 14 voix des répliques du hub (E0-9) sont importés dan
 - Carte de poche (lot carte) : une bande grise sur son bord est (couverture des tuiles de relief ?),
   la molette ne change pas l'échelle de 500 m au banc, et l'étiquette du patrimoine se pose sur le
   repère du joueur. À regarder en jeu.
-- `kVersion` des contrats laissé à 1.
+- `kVersion` des contrats laissé à 1 (passé à 2 ensuite par le lot E0-22, le 15 décembre 2026).

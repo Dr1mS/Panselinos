@@ -37,7 +37,7 @@ namespace
 	/** Empreinte du scénario de référence (g++ 13 et clang 18, Linux x86-64).
 	 *  Une modification de la sémantique de l'économie la change : c'est voulu,
 	 *  il faut alors la mettre à jour ici et le noter dans le README. */
-	constexpr uint64_t kReferenceHash = 0x706f480ecdc9f0fcull;
+	constexpr uint64_t kReferenceHash = 0x20ee6d3d10b15038ull;
 
 	std::string ReadFile(const char* Path)
 	{
@@ -77,7 +77,7 @@ namespace
 	 *  Valeurs factices choisies pour les tests. */
 	const char* kTestBalance = R"JSON({
   "_commentaire": "Catalogue de test du lot E0-4 (valeurs factices). \u00e9 \ud83c\udf15",
-  "contracts_version": 1,
+  "contracts_version": 2,
   "dust": { "surface_density_g_per_m2": 50 },
   "tools": [
     { "key": "brosse_a_dents", "width_mm": 20, "head_speed_mm_s": 100, "reserve_capacity_g": 500, "unlocked_at_start": true },
@@ -218,7 +218,7 @@ namespace
 
 		// Fichiers refusés, avec la bonne raison.
 		const std::string T = kTestBalance;
-		CHECK(LoadFails(Patch(T, "\"contracts_version\": 1", "\"contracts_version\": 2"), "contracts_version"));
+		CHECK(LoadFails(Patch(T, "\"contracts_version\": 2", "\"contracts_version\": 1"), "contracts_version"));
 		CHECK(LoadFails(Patch(T, "\"price_credits_per_kg\": 10", "\"price_credits_per_kg\": 10.5"), "entier"));
 		CHECK(LoadFails(Patch(T, "\"price_credits_per_kg\": 10", "\"price_credits_per_kg\": -1"), "hors bornes"));
 		CHECK(LoadFails(Patch(T, "\"key\": \"poussiere_brute\"", "\"key\": \"poussiere_brute\", \"prix\": 3"), "champ inconnu"));

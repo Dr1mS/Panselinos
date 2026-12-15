@@ -22,7 +22,7 @@ namespace Pan::Contracts
 	/** Version des contrats. Tout changement incompatible l'incrémente ; un ajout
 	 *  compatible (nouvelle valeur d'énumération, nouveau type) aussi, pour que
 	 *  chaque lot sache contre quelle version il a été écrit. */
-	constexpr uint32_t kVersion = 1;
+	constexpr uint32_t kVersion = 2;
 
 	// ------------------------------------------------------------------------
 	// Unités. Les alias ne servent qu'à documenter : ce sont des entiers.

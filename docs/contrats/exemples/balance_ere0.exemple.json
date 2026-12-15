@@ -1,6 +1,6 @@
 {
   "_commentaire": "EXEMPLE AUX VALEURS FACTICES, pour montrer la forme et tester le schéma. Les vraies valeurs sont écrites par E0-5 dans PanselinosPOC/Data/Balance/ere0.json. Largeurs et vitesses : GDD §3.4.1.",
-  "contracts_version": 1,
+  "contracts_version": 2,
   "dust": { "surface_density_g_per_m2": 50 },
   "tools": [
     { "key": "brosse_a_dents", "width_mm": 20, "head_speed_mm_s": 100, "reserve_capacity_g": 500, "unlocked_at_start": true },

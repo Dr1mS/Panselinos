@@ -319,7 +319,7 @@ namespace
 		// Erreurs attendues.
 		ToolBalance Bad;
 		Check(!LoadToolBalanceJson("{", Bad, Err), "JSON tronqué refusé");
-		Check(!LoadToolBalanceJson("{\"contracts_version\": 2}", Bad, Err), "mauvaise version refusée");
+		Check(!LoadToolBalanceJson("{\"contracts_version\": 1}", Bad, Err), "mauvaise version refusée");
 		std::string Frac = Example;
 		const size_t P = Frac.find("\"width_mm\": 20,");
 		Check(P != std::string::npos, "motif width_mm trouvé dans l'exemple");

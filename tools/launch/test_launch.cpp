@@ -174,7 +174,7 @@ namespace
 		struct Bad { const char* From; const char* To; const char* Why; };
 		const Bad Cases[] = {
 			{ "\"product_id\": 1", "\"product_id\": 1, \"inconnu\": 2", "champ inconnu refusé" },
-			{ "\"contracts_version\": 1", "\"contracts_version\": 7", "version des contrats vérifiée" },
+			{ "\"contracts_version\": 2", "\"contracts_version\": 7", "version des contrats vérifiée" },
 			{ "{ \"key\": \"fusee_colis\", \"payload_g\": 250 }", "{ \"key\": \"fusee_colis\", \"machine\": \"fusee_cargo\", \"payload_g\": 250 }", "première fusée sans nœud" },
 			{ "\"payload_g\": 25000", "\"payload_g\": 400", "charges croissantes" },
 			{ "\"machine\": \"fusee_cargo\"", "\"machine\": \"autolaveuse\"", "seules les machines de fusée" },

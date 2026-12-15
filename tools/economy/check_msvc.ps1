@@ -1,5 +1,5 @@
 # Pansélinos - lot E0-4 : tests de l'économie sous MSVC (sans exceptions ni RTTI,
-# comme Unreal). Doit afficher « empreinte économie 706f480ecdc9f0fc » et « OK ».
+# comme Unreal). Doit afficher « empreinte économie 20ee6d3d10b15038 » et « OK ».
 #   powershell -ExecutionPolicy Bypass -File tools/economy/check_msvc.ps1
 $ErrorActionPreference = "Stop"
 $Root = Resolve-Path (Join-Path $PSScriptRoot "..\..")

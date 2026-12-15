@@ -1,6 +1,6 @@
 {
   "_commentaire": "Pansélinos, équilibrage de l'ère 0. Écrit par le lot E0-5 seul (simulateur tools/progsim), lu par E0-3 et E0-4. Schéma : docs/contrats/schemas/balance_ere0.schema.json. Choix et raisons : docs/equilibrage/README.md ; preuves : docs/equilibrage/ere0.md. Largeurs de base : GDD §3.4.1. Vitesses de tête : plafond de la pleine largeur, relevé à la marche (3,5 m/s) pour tous les outils (décision du 15 décembre 2026 : les outils nettoient toute leur largeur à toute vitesse, même en marchant). Brosse à dents : couche entière en un passage (décision du 15 décembre 2026, remplace les 4 passages du 6 décembre). Équipement du joueur (décision du 15 décembre 2026, GDD §3.4.4) : 17 nœuds facultatifs avant l'autolaveuse (bottes ×1,45 hors nettoyage au plus, saut ≤ 4,4 m, visière, combinaison, 3 « pour l'ère 1 ») ; player_modifier et unlock_feature, plafonds dans Contracts/PanPlayer.h. Tout le reste est une Proposition.",
-  "contracts_version": 1,
+  "contracts_version": 2,
   "dust": { "surface_density_g_per_m2": 100 },
   "tools": [
     { "key": "brosse_a_dents", "width_mm": 20, "head_speed_mm_s": 3500, "reserve_capacity_g": 300, "unlocked_at_start": true, "layer_quarters_per_pass": 4 },

@@ -8,7 +8,7 @@
   "patternProperties": { "^_": {} },
   "additionalProperties": false,
   "properties": {
-    "contracts_version": { "const": 1 },
+    "contracts_version": { "const": 2 },
     "dust": {
       "type": "object",
       "required": ["surface_density_g_per_m2"],

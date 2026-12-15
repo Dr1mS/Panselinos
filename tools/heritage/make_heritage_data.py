@@ -87,7 +87,7 @@ def check_key(key, where, seen_ids):
 
 def build(data, texts):
     need(data.get("format_version") == 1, "format_version attendu : 1")
-    need(data.get("contracts_version") == 1, "contracts_version attendu : 1 (contrats E0-0 v1)")
+    need(data.get("contracts_version") == 2, "contracts_version attendu : 2 (contrats E0-0 v2)")
     text_keys = set(texts.get("textes", {}).keys())
 
     sources = data["sources"]

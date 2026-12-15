@@ -182,7 +182,7 @@ namespace
 			const char* Why;
 		};
 		const Bad Cases[] = {
-			{ "\"contracts_version\": 1", "\"contracts_version\": 9", "version des contrats" },
+			{ "\"contracts_version\": 2", "\"contracts_version\": 9", "version des contrats" },
 			{ "\"vestiaire\": { \"cout\": { \"credits\": 1500 } }", "\"vestiaire\": { \"cout\": { \"credits\": 0 } }", "bâtiment gratuit" },
 			{ "\"vestiaire\": { \"cout\": { \"credits\": 1500 } }", "\"vestiaire\": { \"cout\": { \"cristaux\": 3 } }", "monnaie inconnue" },
 			{ "\"vestiaire\": { \"cout\": { \"credits\": 1500 } }", "\"vestiaire\": { \"prix\": 1500 }", "coût manquant" },
