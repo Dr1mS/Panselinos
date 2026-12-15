@@ -59,6 +59,21 @@ namespace Pan::Contracts
 		ObjectiveCompleted = 71,
 		PenelopeLine = 72,           // une ligne de P.É.N.É.L.O.P.E. commence
 		RadioBeep = 73,              // bip radio (hommage aux communications Apollo)
+
+		// QG évolutif (lot E0-18 ; ajout v1.2, lot E0-22, Proposition). 90..110.
+		// Valeur = 89 + Pan::Hq::HqEventType : la colle relaie un HqEvent au bus
+		// sans table (voir HqEventToGameEvent dans Hq/PanHq.h).
+		HqStageReached = 90,         // le QG passe à l'état suivant (Préfabriqué, Base, QG)
+		CapsuleQueued = 91,          // capsule achetée, mais aucune aire libre : elle attend à la station
+		CapsuleDescending = 92,      // une capsule de la station descend vers le QG ou une balise
+		CapsuleLanded = 93,          // la capsule touche le sol
+		NodeDelivered = 94,          // l'outil ou la machine de la capsule est livré, utilisable
+		SlotNeedsCleaning = 95,      // la coque attend que l'emplacement de son module soit propre
+		ModuleBuilt = 96,            // la coque devient un module du QG (hall, salle du globe...)
+		BeaconPlaced = 97,           // un joueur a planté (et l'équipe payé) une balise de dépôt avancé
+		ForwardDepotOpened = 98,     // le dépôt avancé est posé : on peut y vider sa réserve
+		LockerAssigned = 99,         // un joueur reçoit son casier dans un QG d'attache
+		AgencyFull = 100,            // plus de casier libre dans ce QG : « Votre agence est complète. »
 	};
 
 	/** Un événement. Le sens de Value et de Ref dépend du type (voir kGameEventInfos). */
@@ -123,6 +138,18 @@ namespace Pan::Contracts
 		{ GameEventType::ObjectiveCompleted, "objectif_fin", EventScope::Host, "E0-6", "-", "ObjectiveId" },
 		{ GameEventType::PenelopeLine, "penelope", EventScope::Local, "E0-6", "durée en ms", "LineId" },
 		{ GameEventType::RadioBeep, "bip_radio", EventScope::Local, "E0-6", "-", "1 = ouverture, 2 = fermeture" },
+
+		{ GameEventType::HqStageReached, "qg_etape", EventScope::Host, "E0-18", "HqStage atteint", "HqId" },
+		{ GameEventType::CapsuleQueued, "capsule_en_attente", EventScope::Host, "E0-18", "-", "n° de capsule" },
+		{ GameEventType::CapsuleDescending, "capsule_descend", EventScope::Host, "E0-18", "heure d'atterrissage (ms)", "n° de capsule" },
+		{ GameEventType::CapsuleLanded, "capsule_posee", EventScope::Host, "E0-18", "-", "n° de capsule" },
+		{ GameEventType::NodeDelivered, "livraison", EventScope::Host, "E0-18", "-", "MatrixNodeId" },
+		{ GameEventType::SlotNeedsCleaning, "emplacement_a_nettoyer", EventScope::Host, "E0-18", "part propre (‰)", "KeyToId(clé de l'emplacement)" },
+		{ GameEventType::ModuleBuilt, "module_construit", EventScope::Host, "E0-18", "HqStage après", "KeyToId(clé du module)" },
+		{ GameEventType::BeaconPlaced, "balise_posee", EventScope::Host, "E0-18", "rang du dépôt avancé", "DepotId" },
+		{ GameEventType::ForwardDepotOpened, "depot_avance_ouvert", EventScope::Host, "E0-18", "rang du dépôt avancé", "DepotId" },
+		{ GameEventType::LockerAssigned, "casier_attribue", EventScope::Host, "E0-18", "n° du casier", "HqId" },
+		{ GameEventType::AgencyFull, "agence_complete", EventScope::Host, "E0-18", "-", "QG proposé (0 : aucun)" },
 	};
 
 	constexpr size_t kNumGameEventTypes = sizeof(kGameEventInfos) / sizeof(kGameEventInfos[0]);

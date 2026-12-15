@@ -110,6 +110,7 @@ namespace Pan::Contracts
 	using MatrixNodeId = uint32_t;       // nœud de la Matrice = KeyToId(clé du nœud dans Data/Balance/) ; 0 = aucun
 	using ObjectiveId = uint32_t;        // objectif = KeyToId(clé dans Data/Narrative/) ; 0 = aucun
 	using LineId = uint32_t;             // ligne de P.É.N.É.L.O.P.E. = KeyToId(clé dans Data/Narrative/) ; 0 = aucune
+	using BuildId = uint32_t;            // bâtiment du hub = KeyToId(clé de kEra0BuildKeys) ; 0 = aucun (ajout v1.2, lot E0-22)
 
 	/** Identifiant d'une commande : (joueur, numéro de séquence). Chaque joueur
 	 *  numérote ses commandes à partir de 1, avec une séquence par canal

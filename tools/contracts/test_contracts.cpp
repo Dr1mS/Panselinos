@@ -250,6 +250,12 @@ namespace
 		CHECK(!IsMachineChannel(kNoPlayer) && !IsMachineChannel(1) && !IsMachineChannel(0x00FFFFFFu));
 		CHECK(MachineChannel(0x01000003u) == MachineChannel(3));
 
+		// v1.2 : achats répétables du hub (TxKind::Build), clés stables, sans collision.
+		static_assert(static_cast<int>(TxKind::Build) == 5, "TxKind::Build");
+		CHECK(kNumEra0Builds == 2);
+		CHECK(std::string(kEra0BuildKeys[0]) == "depot_avance" && std::string(kEra0BuildKeys[1]) == "vestiaire");
+		CHECK(KeyToId(kEra0BuildKeys[0]) != KeyToId(kEra0BuildKeys[1]));
+
 		const char Text[] = "Pansélinos";
 		CHECK(HashBytes(Text, sizeof(Text) - 1) == HashBytes(Text, sizeof(Text) - 1));
 		CHECK(HashU64(kFnvOffset, 1) != HashU64(kFnvOffset, 2));
@@ -315,7 +321,16 @@ namespace
 		CHECK(Types.count(0) == 0);
 		CHECK(FindGameEventInfo(GameEventType::None) == nullptr);
 		CHECK(FindGameEventInfo("inconnu") == nullptr);
-		CHECK(kNumGameEventTypes == 28);
+		CHECK(kNumGameEventTypes == 39);
+		// v1.2 (lot E0-22) : les 11 événements du QG, 90..100, de portée hôte, émis par E0-18.
+		for (uint16_t V = 90; V <= 100; ++V)
+		{
+			const GameEventInfo* Hq = FindGameEventInfo(static_cast<GameEventType>(V));
+			CHECK(Hq != nullptr && Hq->Scope == EventScope::Host && std::string(Hq->Emitter) == "E0-18");
+		}
+		CHECK(std::string(FindGameEventInfo(GameEventType::CapsuleDescending)->Name) == "capsule_descend");
+		CHECK(std::string(FindGameEventInfo(GameEventType::ModuleBuilt)->Name) == "module_construit");
+		CHECK(FindGameEventInfo(static_cast<GameEventType>(101)) == nullptr);
 
 		GameEventBus Bus;
 		CountingSink First(&Bus), Second;
