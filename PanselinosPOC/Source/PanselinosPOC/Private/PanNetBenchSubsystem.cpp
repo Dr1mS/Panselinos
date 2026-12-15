@@ -33,6 +33,7 @@
 #include "Cleaning/PanCleaningNet.h"
 #include "UnrealClient.h"
 #include "Hub/PanHubActor.h"
+#include "Heritage/PanHeritageSiteActor.h"
 #include "Map/PanMapComponent.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -1375,7 +1376,59 @@ void UPanNetBenchSubsystem::TickGearScenario(APanPlayerController* PC, AMoonChar
 		}
 		else if (StepT > 12.0) { Report(TEXT("saut équipé PAS retombé")); SessionStep = 5; SessionStepAt = TotalTime; }
 		break;
-	case 5:
+	case 5:  // scan d'Apollo 11 : on se pose à 20 m de l'étage de descente, on le vise, E
+		if (StepT > 2.0)
+		{
+			APanHeritageSiteActor* Site = nullptr;
+			for (TActorIterator<APanHeritageSiteActor> It(World); It; ++It) { Site = *It; break; }
+			FVector Lm;
+			if (Site && Site->GetObjectLocation(TEXT("etage_descente"), Lm))
+			{
+				const FVector Llh = FPanMoon::UnrealToLlh(Georeference, Lm);
+				PC->TeleportOnFoot(Llh.Y + FMath::RadiansToDegrees(20.0 / Pan::Contracts::kMoonRadiusM), Llh.X);
+				UE_LOG(LogPanNet, Display, TEXT("Équipement : vers l'étage de descente d'Apollo 11, %d Dossier(s) Patrimoine"), int32(Eco->GetWallet().Balances.Values[int(Pan::Contracts::Currency::Heritage)]));
+				SessionStep = 6; SessionStepAt = TotalTime;
+			}
+			else
+			{
+				UE_LOG(LogPanNet, Display, TEXT("Équipement : étage de descente introuvable"));
+				SessionStep = 8; SessionStepAt = TotalTime;
+			}
+		}
+		break;
+	case 6:
+		if (StepT > 8.0 && !Me->IsWaitingForGround())
+		{
+			APanHeritageSiteActor* Site = nullptr;
+			for (TActorIterator<APanHeritageSiteActor> It(World); It; ++It) { Site = *It; break; }
+			FVector Lm;
+			if (Site && Site->GetObjectLocation(TEXT("etage_descente"), Lm))
+			{
+				const FVector Dir = (Lm + Up * 150.0 - Me->GetActorLocation() - Up * 160.0).GetSafeNormal();
+				const FVector Flat = FVector::VectorPlaneProject(Dir, Up).GetSafeNormal();
+				Me->PanSetHeading(Flat);
+				const FRotator R = FRotationMatrix::MakeFromXZ(Flat, Up).Rotator();
+				Me->SetActorRotation(R);
+				PC->SetControlRotation(R);
+				Me->SetBenchPitch(float(FMath::RadiansToDegrees(FMath::Asin(FVector::DotProduct(Dir, Up)))));
+			}
+			if (StepT > 9.0)
+			{
+				FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Measurements") / TEXT("scan_apollo11.png")), true, false);
+				const bool bAimed = PC->TryScanHeritage();
+				UE_LOG(LogPanNet, Display, TEXT("Équipement : scan %s"), bAimed ? TEXT("demandé") : TEXT("AUCUN OBJET VISÉ"));
+				SessionStep = 7; SessionStepAt = TotalTime;
+			}
+		}
+		break;
+	case 7:
+		if (StepT > 3.0)
+		{
+			UE_LOG(LogPanNet, Display, TEXT("Équipement : après le scan, %d Dossier(s) Patrimoine"), int32(Eco->GetWallet().Balances.Values[int(Pan::Contracts::Currency::Heritage)]));
+			SessionStep = 8; SessionStepAt = TotalTime;
+		}
+		break;
+	case 8:
 		if (StepT > 2.0) Finish(TEXT("scénario de l'équipement terminé sans plantage"));
 		break;
 	}
