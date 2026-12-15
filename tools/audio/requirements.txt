@@ -1,2 +1,3 @@
 numpy>=1.26
 scipy>=1.11
+piper-tts==1.9.1  # voix de P.É.N.É.L.O.P.E. (lot E0-23) ; outil hors jeu, GPL-3.0

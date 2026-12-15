@@ -8,14 +8,16 @@ Une seule commande régénère la voix quand E0-6 change ses lignes :
 
 Chaîne : lignes de PanselinosPOC/Data/Narrative/*.json (E0-6 ; repli sur les
 exemples du GDD §1.4 tant que le dossier n'existe pas) -> texte parlé
-(voix_texte.py) -> synthèse SVOX Pico, voix fr-FR (Apache 2.0, voir
-art/audio/README.md) -> filtre radio -> sonie -20 LUFS -> art/audio/voix/<cle>.wav,
+(voix_texte.py) -> synthèse Piper, voix fr-FR SIWIS (lot E0-23 ; voir
+art/audio/README.md) -> filtre radio léger -> sonie -20 LUFS -> art/audio/voix/<cle>.wav,
 et PanselinosPOC/Data/Audio/voix_penelope.json (durées pour E0-6, fichiers
 pour le composant de son).
 
-Le moteur : paquet libttspico-utils (Ubuntu/Debian, commande pico2wave). Sous
-Windows, lancer le script dans WSL ou laisser la CI le faire ; --verifier n'a
-pas besoin du moteur.
+Le moteur : paquet PyPI piper-tts (outil hors jeu, GPL-3.0, jamais livré) et
+la voix fr-siwis-medium, téléchargée une fois par --telecharger-voix depuis la
+publication v0.0.2 de rhasspy/piper sur GitHub (somme SHA-256 vérifiée).
+--verifier n'a pas besoin du moteur. L'ancien moteur SVOX Pico reste
+utilisable (ENGINE_KIND = "pico").
 """
 
 from __future__ import annotations
@@ -26,7 +28,9 @@ import os
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
+import urllib.request
 
 import numpy as np
 
@@ -35,20 +39,37 @@ import pan_audio as pa  # noqa: E402
 import voix_texte as vt  # noqa: E402
 from make_sfx import CATEGORY_LUFS, QUINDAR_MS  # noqa: E402
 
-ENGINE = "svox-pico fr-FR"
-FILTER_VERSION = 1
+# Moteur (lot E0-23, décision d'Adrien attendue sur le comparatif A/B/C/D) :
+# Piper et la voix SIWIS sont bien plus intelligibles que Pico (2009, 16 kHz).
+ENGINE_KIND = "piper"
+PIPER_VOICE = "fr-siwis-medium"
+PIPER_URL = "https://github.com/rhasspy/piper/releases/download/v0.0.2/voice-fr-siwis-medium.tar.gz"
+PIPER_SHA256 = {
+    "fr-siwis-medium.onnx": "013fdeb821c0858b96a6a184d29de17dc97236f8911975c7df3346ace9ace06f",
+    "fr-siwis-medium.onnx.json": "a1797109c75be079ea47c7ca254a9f0dac95e68f5558b992a9e7af1dac7568ca",
+}
+ENGINE = "piper fr-siwis-medium" if ENGINE_KIND == "piper" else "svox-pico fr-FR"
+FILTER_VERSION = 2   # v1 : bande 300-3 000 Hz saturée ; v2 (E0-23) : radio légère, plus intelligible
 GAP_MS = 50          # entre le bip d'ouverture et la voix, et entre la voix et la fin prévue
 LEAD_MS = 120        # souffle radio avant la voix (ouverture du canal)
 TAIL_MS = 150        # souffle radio après la voix
-SPOKEN_SR = 16000    # fréquence native de Pico ; la radio coupe à 3 kHz de toute façon
+SPOKEN_SR = 22050 if ENGINE_KIND == "piper" else 16000   # fréquence native du moteur
 
-# Interprétation selon le "ton" de la ligne (E0-6). Niveaux SSML de Pico, 100 = normal.
+# Interprétation selon le "ton" de la ligne (E0-6). Pico : niveaux SSML, 100 = normal ;
+# Piper : length_scale (1 = débit de la voix, plus grand = plus lent).
 # Proposition : l'humour un peu plus enjoué, le ton sobre (sites historiques) plus posé.
-TONES = {
-    "humour": {"pitch": 104, "speed": 98},
-    "sobre": {"pitch": 96, "speed": 92},
-    None: {"pitch": 100, "speed": 96},
-}
+if ENGINE_KIND == "piper":
+    TONES = {
+        "humour": {"length_scale": 1.0},
+        "sobre": {"length_scale": 1.08},
+        None: {"length_scale": 1.03},
+    }
+else:
+    TONES = {
+        "humour": {"pitch": 104, "speed": 98},
+        "sobre": {"pitch": 96, "speed": 92},
+        None: {"pitch": 100, "speed": 96},
+    }
 
 
 def repo_root() -> str:
@@ -88,7 +109,53 @@ def fingerprint(spoken: str, params: dict) -> str:
                                       "filtre": FILTER_VERSION}, sort_keys=True, ensure_ascii=False))
 
 
+def piper_dir(root: str | None = None) -> str:
+    """Dossier local de la voix Piper (hors dépôt : tools/audio/.voix_piper/, ou PAN_PIPER_DIR)."""
+    return os.environ.get("PAN_PIPER_DIR") or os.path.join(root or repo_root(), "tools", "audio", ".voix_piper")
+
+
+def download_piper_voice(root: str | None = None) -> str:
+    d = piper_dir(root)
+    os.makedirs(d, exist_ok=True)
+    if all(os.path.exists(os.path.join(d, n)) and pa.sha256_file(os.path.join(d, n)) == h for n, h in PIPER_SHA256.items()):
+        return d
+    with tempfile.TemporaryDirectory() as tmp:
+        arch = os.path.join(tmp, "voix.tar.gz")
+        urllib.request.urlretrieve(PIPER_URL, arch)
+        with tarfile.open(arch) as t:
+            for name, h in PIPER_SHA256.items():
+                member = t.getmember(name)
+                data = t.extractfile(member).read()
+                if pa.sha256_bytes(data) != h:
+                    raise SystemExit(f"{name} : somme SHA-256 inattendue, téléchargement refusé")
+                with open(os.path.join(d, name), "wb") as f:
+                    f.write(data)
+    return d
+
+
+_PIPER = {}
+
+
+def piper_voice():
+    if "voice" not in _PIPER:
+        try:
+            from piper import PiperVoice  # noqa: E402  (piper-tts, outil hors jeu)
+        except ImportError:
+            raise SystemExit("piper-tts introuvable : pip install -r tools/audio/requirements.txt, ou lancer --verifier")
+        model = os.path.join(piper_dir(), PIPER_VOICE + ".onnx")
+        if not os.path.exists(model):
+            raise SystemExit("voix Piper absente : lancer make_voice.py --telecharger-voix")
+        _PIPER["voice"] = PiperVoice.load(model)
+    return _PIPER["voice"]
+
+
 def engine_version() -> str:
+    if ENGINE_KIND == "piper":
+        try:
+            import importlib.metadata as md
+            return f"piper-tts {md.version('piper-tts')}, voix {PIPER_VOICE} (rhasspy/piper v0.0.2)"
+        except Exception:  # noqa: BLE001
+            return "inconnue"
     try:
         out = subprocess.run(["dpkg-query", "-W", "-f=${Version}", "libttspico-utils"],
                              capture_output=True, text=True, check=True)
@@ -98,6 +165,17 @@ def engine_version() -> str:
 
 
 def synthesize(spoken: str, params: dict) -> np.ndarray:
+    if ENGINE_KIND == "piper":
+        from piper import SynthesisConfig
+        import logging
+        logging.getLogger("piper_tts.phoneme_ids").setLevel(logging.ERROR)
+        voice = piper_voice()
+        cfg = SynthesisConfig(length_scale=params["length_scale"])  # bruit par défaut : prosodie naturelle, rendu non bit à bit
+        chunks = [c.audio_float_array for c in voice.synthesize(spoken, syn_config=cfg)]
+        x = np.concatenate(chunks).astype(np.float64) if chunks else np.zeros(1)
+        if voice.config.sample_rate != SPOKEN_SR:
+            raise SystemExit(f"Piper a rendu {voice.config.sample_rate} Hz, {SPOKEN_SR} attendus")
+        return x
     exe = shutil.which("pico2wave")
     if not exe:
         raise SystemExit("pico2wave introuvable : installer libttspico-utils (apt), ou lancer --verifier")
@@ -112,19 +190,22 @@ def synthesize(spoken: str, params: dict) -> np.ndarray:
 
 
 def radio_filter(voice: np.ndarray, sr: int, key: str) -> np.ndarray:
-    """Canal radio : bande 300-3 000 Hz, présence vers 1,8 kHz, saturation douce,
-    souffle qui s'ouvre avant la voix et se ferme après (déterministe par clé)."""
+    """Canal radio léger (v2, lot E0-23) : bande 200-4 500 Hz, présence vers 2,5 kHz,
+    saturation à peine audible, souffle discret qui s'ouvre avant la voix et se
+    ferme après (déterministe par clé). La v1 (300-3 000 Hz, saturation 2,2,
+    souffle à -34 dB) rendait la voix difficile à comprendre (retour d'Adrien,
+    15 décembre 2026 ; STOI 0,90 contre 0,96)."""
     rng = np.random.default_rng(pa.seed_for(key, 7))
     v = pa.trim_silence(voice, sr)
-    v = pa.bandpass(v, 300.0, 3000.0, sr, 4)
-    v = pa.peak_eq(v, 1800.0, 3.0, 1.0, sr)
+    v = pa.bandpass(v, 200.0, 4500.0, sr, 3)
+    v = pa.peak_eq(v, 2500.0, 2.0, 1.0, sr)
     peak = float(np.max(np.abs(v))) or 1.0
-    v = np.tanh(2.2 * v / peak) / np.tanh(2.2)
+    v = np.tanh(1.2 * v / peak) / np.tanh(1.2)
     lead = np.zeros(int(sr * LEAD_MS / 1000))
     tail = np.zeros(int(sr * TAIL_MS / 1000))
     y = np.concatenate([lead, v, tail])
     hiss = pa.bandpass(rng.standard_normal(y.size), 300.0, 3400.0, sr, 2)
-    hiss *= 10.0 ** (-34.0 / 20.0) / (float(np.sqrt(np.mean(hiss ** 2))) or 1.0)
+    hiss *= 10.0 ** (-48.0 / 20.0) / (float(np.sqrt(np.mean(hiss ** 2))) or 1.0)
     y = y + pa.fade(hiss, sr, 8.0, 15.0)
     return pa.normalize_lufs(y, sr, CATEGORY_LUFS["voix"])
 
@@ -255,8 +336,12 @@ def main() -> int:
     ap.add_argument("--racine", default=repo_root())
     ap.add_argument("--tout", action="store_true", help="régénérer toutes les lignes")
     ap.add_argument("--verifier", action="store_true", help="vérifier sans synthèse")
+    ap.add_argument("--telecharger-voix", action="store_true", help="télécharger la voix Piper (GitHub, SHA-256 vérifié)")
     ap.add_argument("--narratif", help="fichier ou dossier de lignes de E0-6 (par défaut PanselinosPOC/Data/Narrative/)")
     args = ap.parse_args()
+    if args.telecharger_voix:
+        print("voix Piper :", download_piper_voice(args.racine))
+        return 0
     if args.verifier:
         errors = verify(args.racine, args.narratif)
         for e in errors:
