@@ -7,11 +7,15 @@
 #include <algorithm>
 #include <cmath>
 #include <tuple>
+#include <utility>
 
 namespace Pan::Visor
 {
 	namespace
 	{
+		/** Premier canal des machines de l'hôte (contrats v1.1, E0-16 : kFirstMachineChannel). */
+		constexpr Ct::PlayerId kFirstMachineChannelUi = 0xFF000000u;
+
 		constexpr int kDirectionEast[8] = { 0, 1, 1, 1, 0, -1, -1, -1 };
 		constexpr int kDirectionNorth[8] = { 1, 1, 0, -1, -1, -1, 0, 1 };
 		const char* const kDirectionKeys[8] = { "dir.n", "dir.ne", "dir.e", "dir.se", "dir.s", "dir.so", "dir.o", "dir.no" };
@@ -500,11 +504,14 @@ namespace Pan::Visor
 			break;
 		case T::SaleCompleted:
 		{
+			// Une vente du canal d'une machine de l'hôte est une fusée livrée sur
+			// Terre (contrats v1.1, E0-16 : canaux à partir de 0xFF000000).
+			const char* Key = Event.Player >= kFirstMachineChannelUi ? "toast.livraison" : "toast.vente";
 			// Ventes rapprochées (plusieurs lots au même dépôt, plusieurs joueurs) : un seul message.
 			const bool bMerge = LastSaleMs >= 0 && Now - LastSaleMs <= Settings.MergeSalesMs && !Toasts.empty()
-				&& Toasts.front().Text.Key == "toast.vente";
+				&& Toasts.front().Text.Key == Key;
 			PendingSaleCredits = bMerge ? PendingSaleCredits + Event.Value : Event.Value;
-			VisorText Text = Ui("toast.vente", { AmountText(Ct::Currency::Credits, PendingSaleCredits) });
+			VisorText Text = Ui(Key, { AmountText(Ct::Currency::Credits, PendingSaleCredits) });
 			if (bMerge)
 			{
 				Toasts.front().Text = Text;
@@ -520,6 +527,7 @@ namespace Pan::Visor
 		case T::PurchaseCompleted:
 			PushToast(Ui("toast.achat", { NodeNameById(static_cast<Ct::MatrixNodeId>(Event.Ref)) }), Tone::Good, Now);
 			if (static_cast<Ct::MatrixNodeId>(Event.Ref) == PendingNode) PendingNode = 0;
+			if (static_cast<Ct::MatrixNodeId>(Event.Ref) == Marked) Marked = 0;
 			break;
 		case T::PurchaseRefused:
 			if (static_cast<Ct::MatrixNodeId>(Event.Ref) == PendingNode) PendingNode = 0;
@@ -590,6 +598,25 @@ namespace Pan::Visor
 		LastNumTools = std::min(In.NumTools, Ct::kNumEra0Tools);
 		for (int I = 0; I < LastNumTools; ++I) LastTools[I] = In.Tools[I];
 
+		// Hub (E0-20) : mur d'équipement et marque du prochain achat.
+		bLastHasWall = In.bHasWall;
+		bLastAtWall = In.bHasWall && In.bHasPosition && Ct::DistanceM(In.Position, In.Wall) <= Settings.Hub.WallReachM;
+		if (Marked != 0 && In.bHasEconomy)
+		{
+			const int MI = FindMatrixIndex(Marked);
+			if (MI < 0 || LastMatrix[static_cast<size_t>(MI)].State == Ct::MatrixNodeState::Purchased) Marked = 0;
+		}
+		if (In.Launch.bValid)
+		{
+			if (bSeenLaunch && In.Launch.FlightsLaunched > LastFlightsLaunched && !In.Launch.InFlight.empty())
+			{
+				const FlightInput& Last = In.Launch.InFlight.back();
+				PushToast(Ui("toast.fusee_partie", { RocketName(Last.RocketKey), MassText(Last.PayloadG) }), Tone::Accent, In.NowMs);
+			}
+			bSeenLaunch = true;
+			LastFlightsLaunched = In.Launch.FlightsLaunched;
+		}
+
 		// Achat en attente : la Matrice dit acheté, ou l'hôte n'a pas répondu à temps.
 		if (PendingNode != 0)
 		{
@@ -638,6 +665,8 @@ namespace Pan::Visor
 
 		BuildMatrix(In, F);
 		BuildHints(In, F);
+		BuildCompass(In, F);
+		BuildDelivery(In, F);
 		Current = std::move(F);
 	}
 
@@ -681,6 +710,10 @@ namespace Pan::Visor
 					B.Marker = Ui("objectif.repere_ici");
 					B.MarkerTone = Tone::Good;
 				}
+				else if (UsesCompass(In))
+				{
+					// La boussole porte le repère (plan du hub) : plus de texte « 230 m au nord-est ».
+				}
 				else
 				{
 					const Ct::LocalXY L = Ct::ToLocalXY(In.Position, O.View.Marker);
@@ -692,10 +725,10 @@ namespace Pan::Visor
 		else if (O.Marker == ObjectiveMarker::Matrix)
 		{
 			B.MarkerTone = Tone::Accent;
-			const int Next = In.bHasEconomy ? PickNextPurchase(In.Matrix, In.Wallet, O.TargetTool, O.TargetMachine) : -1;
+			const int Next = In.bHasEconomy ? NextIndex(In.Matrix, In.Wallet, O.TargetTool, O.TargetMachine) : -1;
 			if (Next < 0)
 			{
-				B.Marker = Ui("objectif.matrice", { In.Keys.Visor });
+				B.Marker = In.bHasWall ? Ui("objectif.mur") : Ui("objectif.matrice", { In.Keys.Visor });
 			}
 			else
 			{
@@ -703,12 +736,13 @@ namespace Pan::Visor
 				const Ct::CurrencyAmounts Lack = Missing(N.Cost, In.Wallet);
 				if (IsZero(Lack))
 				{
-					B.Marker = Ui("objectif.matrice_dispo", { In.Keys.Visor, NodeName(N, Table) });
+					B.Marker = In.bHasWall ? Ui("objectif.mur_dispo", { NodeName(N, Table) })
+						: Ui("objectif.matrice_dispo", { In.Keys.Visor, NodeName(N, Table) });
 					B.MarkerTone = Tone::Good;
 				}
 				else
 				{
-					B.Marker = Ui("objectif.matrice_manque", { CostText(Lack), NodeName(N, Table) });
+					B.Marker = Ui(In.bHasWall ? "objectif.mur_manque" : "objectif.matrice_manque", { CostText(Lack), NodeName(N, Table) });
 					B.MarkerTone = Tone::Dim;
 				}
 			}
@@ -725,6 +759,7 @@ namespace Pan::Visor
 		B.Label = In.NumPlayers >= 2 ? Ui("equipe.titre_n", { Num(In.NumPlayers, 0) }) : Ui("equipe.titre");
 		B.TeamRate = RateText(B.TeamRateMm2PerS);
 		B.TeamTotal = Ui("equipe.total", { AreaText(In.TeamCleanedCm2) });
+		B.MoonShare = Ui("equipe.lune", { MoonShareText(In.TeamCleanedCm2) });
 		if (In.bHasTool)
 		{
 			OwnMeter.Sample(In.NowMs, In.Tool.PlayerCleanedCm2);
@@ -769,7 +804,13 @@ namespace Pan::Visor
 		if (bFull)
 		{
 			B.ReserveTone = Tone::Warning;
-			if (In.bHasDepot && In.bHasPosition && !In.bDepotInReach)
+			double SaleM = 0.0;
+			if (UsesCompass(In) && NearestSalePoint(In, SaleM) >= 0)
+			{
+				// La boussole fait grossir et clignoter le point de vente le plus proche.
+				B.Hint = Ui("reserve.pleine_tremie", { In.Keys.Interact });
+			}
+			else if (In.bHasDepot && In.bHasPosition && !In.bDepotInReach)
 			{
 				const Ct::LocalXY L = Ct::ToLocalXY(In.Position, In.Depot);
 				B.Hint = Ui("reserve.pleine_dist", { In.Keys.Interact, DistanceText(Ct::DistanceM(In.Position, In.Depot)),
@@ -800,8 +841,9 @@ namespace Pan::Visor
 			Others.push_back(AmountText(Ct::Currency::Heritage, In.Wallet.Balances[Ct::Currency::Heritage]));
 		B.Others = Join("fmt.point", Others);
 
-		const int Next = PickNextPurchase(In.Matrix, In.Wallet, In.Objective.bValid ? In.Objective.TargetTool : Ct::ToolId::None,
+		const int Next = NextIndex(In.Matrix, In.Wallet, In.Objective.bValid ? In.Objective.TargetTool : Ct::ToolId::None,
 			In.Objective.bValid ? In.Objective.TargetMachine : Ct::MachineId::None);
+		const char* Lead = (Marked != 0 && Next >= 0 && In.Matrix[static_cast<size_t>(Next)].Node == Marked) ? "achat.marque" : "achat.prochain";
 		if (Next < 0)
 		{
 			if (!In.Matrix.empty())
@@ -815,12 +857,13 @@ namespace Pan::Visor
 		const Ct::CurrencyAmounts Lack = Missing(N.Cost, In.Wallet);
 		if (IsZero(Lack))
 		{
-			B.NextPurchase = Ui("achat.prochain", { Ui("achat.dispo", { NodeName(N, Table), In.Keys.Visor }) });
+			B.NextPurchase = In.bHasWall ? Ui(Lead, { Ui("achat.dispo_qg", { NodeName(N, Table) }) })
+				: Ui(Lead, { Ui("achat.dispo", { NodeName(N, Table), In.Keys.Visor }) });
 			B.NextTone = Tone::Good;
 		}
 		else
 		{
-			B.NextPurchase = Ui("achat.prochain", { Ui("achat.manque", { NodeName(N, Table), CostText(Lack) }) });
+			B.NextPurchase = Ui(Lead, { Ui("achat.manque", { NodeName(N, Table), CostText(Lack) }) });
 			B.NextTone = Tone::Normal;
 		}
 	}
@@ -923,7 +966,7 @@ namespace Pan::Visor
 			return KA < KB;
 		});
 
-		const int Next = PickNextPurchase(LastMatrix, LastWallet, In.Objective.bValid ? In.Objective.TargetTool : Ct::ToolId::None,
+		const int Next = NextIndex(LastMatrix, LastWallet, In.Objective.bValid ? In.Objective.TargetTool : Ct::ToolId::None,
 			In.Objective.bValid ? In.Objective.TargetMachine : Ct::MachineId::None);
 		const Ct::MatrixNodeId NextNode = Next >= 0 ? LastMatrix[static_cast<size_t>(Next)].Node : 0;
 
@@ -946,6 +989,7 @@ namespace Pan::Visor
 			R.bPending = PendingNode != 0 && PendingNode == N.Node;
 			R.bHighlighted = N.Node == NextNode;
 			R.bSelected = N.Node == SelectedNode;
+			R.bMarked = Marked != 0 && N.Node == Marked;
 
 			const Ct::MatrixEffect* E = FirstEffect(N);
 			if (E && N.State != Ct::MatrixNodeState::Purchased)
@@ -1018,18 +1062,36 @@ namespace Pan::Visor
 
 			if (R.bHighlighted) M.Highlighted = static_cast<int>(M.Rows.size());
 			if (R.bSelected) M.Selected = static_cast<int>(M.Rows.size());
-			Sig = Mix(Sig, (static_cast<uint64_t>(N.Node) << 8) | static_cast<uint64_t>(N.State));
+			Sig = Mix(Sig, (static_cast<uint64_t>(N.Node) << 8) | static_cast<uint64_t>(N.State) | (R.bMarked ? 0x80u : 0u));
 			M.Rows.push_back(std::move(R));
 		}
 		Sig = Mix(Sig, static_cast<uint64_t>(M.Highlighted + 1));
 		Sig = Mix(Sig, static_cast<uint64_t>(M.Selected + 1));
 		M.Signature = Sig;
 
+		// Hub (E0-20) : loin du mur, on consulte et on marque ; au mur, on achète.
+		M.bAtWall = bLastAtWall;
+		M.bConsultOnly = bLastHasWall && !bLastAtWall;
+		if (M.bConsultOnly)
+		{
+			if (In.bHasPosition) M.WallHint = Ui("matrice.mur_loin", { DistanceText(Ct::DistanceM(In.Position, In.Wall)) });
+			else M.WallHint = Ui("matrice.mur");
+		}
+		else if (bLastHasWall)
+		{
+			M.WallHint = Ui("matrice.mur_ici");
+		}
+		Sig = Mix(Sig, M.bConsultOnly ? 1u : 2u);
+		M.Signature = Sig;
+
 		if (M.Selected >= 0)
 		{
 			const MatrixRow& S = M.Rows[static_cast<size_t>(M.Selected)];
-			M.bCanBuySelected = S.bAffordable && !S.bPending;
+			M.bCanBuySelected = S.bAffordable && !S.bPending && !M.bConsultOnly;
 			M.SelectedStatus = S.Status;
+			M.bSelectedMarked = S.bMarked;
+			M.bCanMarkSelected = S.State != Ct::MatrixNodeState::Purchased && !S.bPending;
+			M.MarkLabel = Ui(S.bMarked ? "matrice.demarquer" : "matrice.marquer");
 		}
 	}
 
@@ -1042,7 +1104,13 @@ namespace Pan::Visor
 		}
 		if (In.bHasTool && In.bDepotInReach && In.Tool.ReserveG > 0)
 		{
-			F.KeyHint = Ui("aide.vider", { In.Keys.Interact });
+			double SaleM = 0.0;
+			F.KeyHint = Ui(NearestSalePoint(In, SaleM) >= 0 ? "aide.vider_tremie" : "aide.vider", { In.Keys.Interact });
+			return;
+		}
+		if (bLastAtWall)
+		{
+			F.KeyHint = Ui("aide.mur", { In.Keys.Interact });
 			return;
 		}
 		const bool bNothingCleaned = (In.bHasTeam ? In.TeamCleanedCm2 == 0 : true) && (In.bHasTool ? In.Tool.PlayerCleanedCm2 == 0 : true);
@@ -1053,11 +1121,11 @@ namespace Pan::Visor
 		}
 		if (In.bHasEconomy)
 		{
-			const int Next = PickNextPurchase(In.Matrix, In.Wallet, In.Objective.bValid ? In.Objective.TargetTool : Ct::ToolId::None,
+			const int Next = NextIndex(In.Matrix, In.Wallet, In.Objective.bValid ? In.Objective.TargetTool : Ct::ToolId::None,
 				In.Objective.bValid ? In.Objective.TargetMachine : Ct::MachineId::None);
 			if (Next >= 0 && IsZero(Missing(In.Matrix[static_cast<size_t>(Next)].Cost, In.Wallet)))
 			{
-				F.KeyHint = Ui("aide.matrice", { In.Keys.Visor, NodeName(In.Matrix[static_cast<size_t>(Next)], Table) });
+				F.KeyHint = Ui(In.bHasWall ? "aide.matrice_qg" : "aide.matrice", { In.Keys.Visor, NodeName(In.Matrix[static_cast<size_t>(Next)], Table) });
 			}
 		}
 	}
@@ -1094,10 +1162,11 @@ namespace Pan::Visor
 	{
 		++Actions;
 		if (!bMatrixOpen || Seq == 0 || PendingNode != 0) return false;
+		if (bLastHasWall && !bLastAtWall) return false;  // hub : on n'achète qu'au mur d'équipement
 		if (bSelectOnNextUpdate)
 		{
 			// Ouvert et confirmé avant la mise à jour suivante : le prochain achat conseillé.
-			const int Next = PickNextPurchase(LastMatrix, LastWallet, LastTargetTool, LastTargetMachine);
+			const int Next = NextIndex(LastMatrix, LastWallet, LastTargetTool, LastTargetMachine);
 			const int Sel = FindMatrixIndex(SelectedNode);
 			if (Sel < 0 && Next >= 0) SelectedNode = LastMatrix[static_cast<size_t>(Next)].Node;
 		}
@@ -1121,5 +1190,285 @@ namespace Pan::Visor
 	{
 		const ToolChoice* C = FindTool(LastTools, LastNumTools, Tool);
 		return C && C->bUnlocked;
+	}
+
+	// --- Hub de l'ère 0 (lot E0-20) ---------------------------------------------
+
+	int VisorModel::NextIndex(const std::vector<Ct::MatrixNodeView>& Matrix, const Ct::WalletView& Wallet, Ct::ToolId Tool,
+		Ct::MachineId Machine) const
+	{
+		if (Marked != 0)
+		{
+			for (size_t I = 0; I < Matrix.size(); ++I)
+			{
+				if (Matrix[I].Node == Marked && Matrix[I].State != Ct::MatrixNodeState::Purchased) return static_cast<int>(I);
+			}
+		}
+		return PickNextPurchase(Matrix, Wallet, Tool, Machine);
+	}
+
+	int VisorModel::NearestSalePoint(const VisorInputs& In, double& OutDistanceM) const
+	{
+		int Best = -1;
+		OutDistanceM = 0.0;
+		if (!In.bHasPosition) return -1;
+		for (size_t I = 0; I < In.Markers.size(); ++I)
+		{
+			const CompassMarkerInput& M = In.Markers[I];
+			if (M.Kind != CompassKind::Hq && M.Kind != CompassKind::ForwardDepot) continue;
+			const double D = Ct::DistanceM(In.Position, M.Where);
+			if (Best < 0 || D < OutDistanceM)
+			{
+				Best = static_cast<int>(I);
+				OutDistanceM = D;
+			}
+		}
+		return Best;
+	}
+
+	bool VisorModel::OpenAtWall()
+	{
+		if (!bLastAtWall) return false;
+		bMatrixOpen = true;
+		bSelectOnNextUpdate = true;
+		Actions = 1;
+		return true;
+	}
+
+	bool VisorModel::MarkSelected()
+	{
+		++Actions;
+		if (!bMatrixOpen) return false;
+		const int I = FindMatrixIndex(SelectedNode);
+		if (I < 0) return false;
+		const Ct::MatrixNodeView& N = LastMatrix[static_cast<size_t>(I)];
+		if (N.State == Ct::MatrixNodeState::Purchased) return false;
+		Marked = (Marked == N.Node) ? 0 : N.Node;
+		return true;
+	}
+
+	namespace
+	{
+		const char* const kCardinalKeys[8] = { "boussole.n", "boussole.ne", "boussole.e", "boussole.se", "boussole.s", "boussole.so",
+			"boussole.o", "boussole.no" };
+
+		const char* DefaultMarkerName(CompassKind Kind)
+		{
+			switch (Kind)
+			{
+			case CompassKind::Objective: return "boussole.objectif";
+			case CompassKind::Hq: return "boussole.qg";
+			case CompassKind::ForwardDepot: return "boussole.depot_avance";
+			case CompassKind::Capsule: return "boussole.capsule";
+			case CompassKind::Teammate: return "boussole.collegue";
+			case CompassKind::Heritage: return "patrimoine.site";
+			case CompassKind::Station: return "boussole.station";
+			}
+			return "boussole.objectif";
+		}
+
+		struct Candidate
+		{
+			CompassMark Mark;
+			bool bPersistent = false;  // gardé au bord quand il sort du champ
+			int Priority = 0;          // plus petit = plus important
+		};
+	}
+
+	void VisorModel::BuildCompass(const VisorInputs& In, VisorFrame& F)
+	{
+		if (!UsesCompass(In)) return;
+		const HubSettings& H = Settings.Hub;
+		CompassFrame& C = F.Compass;
+		C.bVisible = true;
+		C.HeadingDeg = std::fmod(std::fmod(In.HeadingDeg, 360.0) + 360.0, 360.0);
+		C.FovDeg = H.CompassFovDeg;
+		const double Half = H.CompassFovDeg * 0.5;
+
+		for (int B = 0; B < 360; B += 15)
+		{
+			const double Rel = WrapDeg(static_cast<double>(B) - C.HeadingDeg);
+			if (std::fabs(Rel) > Half) continue;
+			CompassTick T;
+			T.X = Rel / Half;
+			T.BearingDeg = B;
+			T.bCardinal = (B % 45) == 0;
+			if (T.bCardinal) T.Label = Ui(kCardinalKeys[B / 45]);
+			C.Ticks.push_back(std::move(T));
+		}
+
+		const bool bReserveFull = In.bHasTool && In.Tool.ReserveCapacityG > 0 && In.Tool.ReserveG >= In.Tool.ReserveCapacityG;
+		double SaleM = 0.0;
+		const int NearestSale = NearestSalePoint(In, SaleM);
+
+		// Objectif du mur : le QG le plus proche du mur grossit.
+		int WallHq = -1;
+		if (In.bHasWall && In.Objective.bValid && In.Objective.Marker == ObjectiveMarker::Matrix)
+		{
+			double Best = 0.0;
+			for (size_t I = 0; I < In.Markers.size(); ++I)
+			{
+				if (In.Markers[I].Kind != CompassKind::Hq) continue;
+				const double D = Ct::DistanceM(In.Wall, In.Markers[I].Where);
+				if (WallHq < 0 || D < Best)
+				{
+					WallHq = static_cast<int>(I);
+					Best = D;
+				}
+			}
+		}
+
+		std::vector<Candidate> Cands;
+		auto Add = [&](CompassKind Kind, uint64_t Id, const Ct::Vec3d& Where, const VisorText& Name, int Color, Ct::GameTimeMs Eta,
+			bool bNoDistance, bool bPersistent, bool bLarge, bool bPulse)
+		{
+			Candidate Cd;
+			CompassMark& M = Cd.Mark;
+			M.Kind = Kind;
+			M.Id = Id;
+			M.ColorIndex = Color;
+			M.bLarge = bLarge || bPulse;
+			M.bPulse = bPulse;
+			M.DistanceM = Ct::DistanceM(In.Position, Where);
+			M.RelativeDeg = WrapDeg(BearingDeg(In.Position, Where) - C.HeadingDeg);
+			if (std::fabs(M.RelativeDeg) > Half)
+			{
+				if (!(bPersistent || bLarge || bPulse)) return;
+				M.bClamped = true;
+				M.X = M.RelativeDeg < 0.0 ? -1.0 : 1.0;
+			}
+			else
+			{
+				M.X = M.RelativeDeg / Half;
+			}
+			const VisorText BaseName = Name.IsEmpty() ? Ui(DefaultMarkerName(Kind)) : Name;
+			switch (Kind)
+			{
+			case CompassKind::Capsule:
+				M.Label = Eta >= 0 ? Ui("fmt.point", { BaseName, DurationText(Eta - In.NowMs) }) : BaseName;
+				M.MarkTone = Tone::Accent;
+				break;
+			case CompassKind::Teammate:
+				M.Label = M.DistanceM > H.TeammateDistanceM ? Ui("fmt.point", { BaseName, DistanceText(M.DistanceM) }) : BaseName;
+				M.MarkTone = Tone::Normal;
+				break;
+			case CompassKind::Station:
+				M.Label = BaseName;
+				M.MarkTone = Tone::Dim;
+				break;
+			default:
+				M.Label = bNoDistance ? BaseName : Ui("fmt.point", { BaseName, DistanceText(M.DistanceM) });
+				M.MarkTone = Kind == CompassKind::Objective ? Tone::Accent
+					: Kind == CompassKind::Heritage ? Tone::Heritage : Tone::Amber;
+				break;
+			}
+			Cd.bPersistent = bPersistent;
+			Cd.Priority = (M.bLarge ? 0 : 10) + static_cast<int>(Kind);
+			Cands.push_back(std::move(Cd));
+		};
+
+		if (F.Objective.bWorldMarker)
+		{
+			Add(CompassKind::Objective, LastObjectiveId, F.Objective.MarkerWhere, VisorText(), 0, -1, false, true, true, false);
+		}
+		for (size_t I = 0; I < In.Markers.size(); ++I)
+		{
+			const CompassMarkerInput& M = In.Markers[I];
+			const bool bSale = M.Kind == CompassKind::Hq || M.Kind == CompassKind::ForwardDepot;
+			const bool bPulse = bReserveFull && bSale && static_cast<int>(I) == NearestSale;
+			Add(M.Kind, M.Id, M.Where, M.Name, M.ColorIndex, M.EtaMs, M.bNoDistance, M.Kind == CompassKind::Hq,
+				static_cast<int>(I) == WallHq, bPulse);
+		}
+		for (const Ct::HeritageSite& S : Sites)
+		{
+			if (Ct::DistanceM(In.Position, S.Center) > H.HeritageCompassM) continue;
+			Add(CompassKind::Heritage, S.Site, S.Center, SiteName(S.Site), 0, -1, false, false, false, false);
+		}
+
+		// Étiquettes : les plus importantes se placent d'abord ; une étiquette qui
+		// en chevaucherait une autre descend d'une ligne, puis se masque.
+		std::stable_sort(Cands.begin(), Cands.end(), [](const Candidate& A, const Candidate& B)
+		{
+			if (A.Priority != B.Priority) return A.Priority < B.Priority;
+			if (A.Mark.DistanceM != B.Mark.DistanceM) return A.Mark.DistanceM < B.Mark.DistanceM;
+			return A.Mark.Id < B.Mark.Id;
+		});
+		// Largeur d'une étiquette estimée d'après son nombre de caractères (le cœur ne
+		// connaît pas la police) ; un intervalle [début, fin] par étiquette placée.
+		std::vector<std::vector<std::pair<double, double>>> Rows(static_cast<size_t>(std::max(1, H.CompassLabelRows)));
+		for (Candidate& Cd : Cands)
+		{
+			CompassMark& M = Cd.Mark;
+			M.bLabel = false;
+			const std::string Rendered = Render(M.Label, Table, nullptr);
+			size_t Chars = 0;
+			for (char Ch : Rendered) Chars += (static_cast<unsigned>(static_cast<unsigned char>(Ch)) & 0xC0u) != 0x80u ? 1u : 0u;  // points de code UTF-8
+			const double HalfWidth = 0.5 * (static_cast<double>(Chars) * H.CompassCharWidth + H.CompassLabelGap);
+			const double Lo = M.X - HalfWidth;
+			const double Hi = M.X + HalfWidth;
+			for (size_t R = 0; R < Rows.size(); ++R)
+			{
+				bool bFree = true;
+				for (const auto& Span : Rows[R]) bFree = bFree && (Hi <= Span.first || Lo >= Span.second);
+				if (bFree)
+				{
+					Rows[R].emplace_back(Lo, Hi);
+					M.Row = static_cast<int>(R);
+					M.bLabel = true;
+					break;
+				}
+			}
+		}
+		// Dessin : les plus importants par-dessus.
+		for (size_t I = Cands.size(); I-- > 0;) C.Marks.push_back(std::move(Cands[I].Mark));
+	}
+
+	void VisorModel::BuildDelivery(const VisorInputs& In, VisorFrame& F)
+	{
+		const LaunchInput& L = In.Launch;
+		if (!L.bValid) return;
+		DeliveryBlock& D = F.Delivery;
+
+		if (!L.InFlight.empty())
+		{
+			D.bVisible = true;
+			const FlightInput& First = L.InFlight.front();
+			D.Label = Ui("livraison.titre");
+			D.Flight = Ui("livraison.fusee", { RocketName(First.RocketKey), MassText(First.PayloadG),
+				CreditsForPayload(First.PayloadG, L.PricePerKg) });
+			D.Eta = Ui("livraison.arrivee", { DurationText(First.ArrivalMs - In.NowMs) });
+			if (L.InFlight.size() == 2) D.More = Ui("livraison.autre");
+			else if (L.InFlight.size() > 2) D.More = Ui("livraison.autres", { Num(static_cast<int64_t>(L.InFlight.size() - 1), 0) });
+		}
+
+		// Jauge du pas de tir, près d'un point de vente (là où on la voit monter sur la coque).
+		double SaleM = 0.0;
+		const bool bNearSale = (NearestSalePoint(In, SaleM) >= 0 && SaleM <= Settings.Hub.PadLineM)
+			|| (In.bHasPosition && Ct::DistanceM(In.Position, L.Pad) <= Settings.Hub.PadLineM);
+		if (bNearSale)
+		{
+			D.bVisible = true;
+			switch (L.Phase)
+			{
+			case PadPhaseInput::Preparing:
+				D.Pad = Ui("pas_de_tir.preparation", { RocketName(L.RocketKey) });
+				break;
+			case PadPhaseInput::Loading:
+				D.Pad = Ui("pas_de_tir.remplissage", { RocketName(L.RocketKey), ReserveText(L.LoadedG, L.PayloadG) });
+				D.bPadGauge = true;
+				break;
+			case PadPhaseInput::Countdown:
+				D.Pad = Ui("pas_de_tir.decollage", { RocketName(L.RocketKey) });
+				D.bPadGauge = true;
+				break;
+			}
+			D.PadPermil = Permil(L.LoadedG, L.PayloadG);
+		}
+		if (L.bBacklog)
+		{
+			D.bVisible = true;
+			D.Silo = Ui("silo.engorge", { MassText(L.SiloG) });
+			D.SiloTone = Tone::Warning;
+		}
 	}
 }

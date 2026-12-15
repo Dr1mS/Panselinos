@@ -73,7 +73,7 @@ L'économie des deux hôtes est séparée dans la simulation à 2 hôtes (chacun
 - Format 2 (`kMapVersion = 2`) : niveaux, pixels changés, identifiants de tuile en écarts. Un paquet du format 1 est refusé (aucune sauvegarde n'en existe encore).
 - `Import` fusionne au maximum (l'état complet compris) ; `RefreshTile` aussi (un pixel ne redescend pas).
 - `TakeDelta(Out, Sortie, MaxOctets)`, `AddOutlet`, `ImportAndRelay`, `PendingDeltaTiles`.
-- Empreintes : `carte=8cea951d8cbee9f1`, `fin_ere0=f21747e992230683` (niveaux à la place des 256 valeurs).
+- Empreintes : `carte=8cea951d8cbee9f1`, `fin_ere0=4435145e44fe1840` (niveaux à la place des 256 valeurs).
 
 ## Brancher sur le PC
 

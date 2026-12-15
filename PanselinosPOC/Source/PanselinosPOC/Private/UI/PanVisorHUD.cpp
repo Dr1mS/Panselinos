@@ -15,6 +15,7 @@
 #include "PanPlayerController.h"
 
 #include "Dom/JsonObject.h"
+#include "CanvasItem.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -122,6 +123,7 @@ namespace
 		case Vz::Tone::Warning: return PanVisorPalette::Warning;
 		case Vz::Tone::Heritage: return PanVisorPalette::Heritage;
 		case Vz::Tone::Accent: return PanVisorPalette::Accent;
+		case Vz::Tone::Amber: return PanVisorPalette::Amber;
 		default: return PanVisorPalette::Text;
 		}
 	}
@@ -171,7 +173,8 @@ void APanVisorHUD::EnsureWidget()
 		.Display(Display)
 		.OnSelectNode(FOnPanVisorSelectNode::CreateUObject(this, &APanVisorHUD::OnSelectNode))
 		.OnBuy(FOnPanVisorBuy::CreateUObject(this, &APanVisorHUD::OnBuy))
-		.OnEquip(FOnPanVisorEquip::CreateUObject(this, &APanVisorHUD::OnEquip));
+		.OnEquip(FOnPanVisorEquip::CreateUObject(this, &APanVisorHUD::OnEquip))
+		.OnMark(FOnPanVisorMark::CreateUObject(this, &APanVisorHUD::OnMark));
 	WidgetContainer = SNew(SWeakWidget).PossiblyNullContent(Widget);
 	GEngine->GameViewport->AddViewportWidgetContent(WidgetContainer.ToSharedRef(), 10);
 }
@@ -361,6 +364,27 @@ void APanVisorHUD::GatherInputs(Vz::VisorInputs& In)
 		}
 	}
 
+	// Hub (E0-20) : cap du regard, repères de la boussole, mur d'équipement, fusées.
+	if (Pawn && In.bHasPosition && bShowCompass)
+	{
+		In.bHasHeading = ComputeHeading(Pawn->GetActorLocation(), In.Position, In.HeadingDeg);
+	}
+	if (CompassMarkers)
+	{
+		CompassMarkers(In.Markers);
+	}
+	else if (In.bHasDepot)
+	{
+		// POC sans QG branché : le dépôt le plus proche tient lieu de QG sur la boussole.
+		Vz::CompassMarkerInput Hq;
+		Hq.Kind = Vz::CompassKind::Hq;
+		Hq.Id = 1;
+		Hq.Where = In.Depot;
+		In.Markers.push_back(Hq);
+	}
+	if (WallPoint) In.bHasWall = WallPoint(In.Wall);
+	if (LaunchState) LaunchState(In.Launch);
+
 	// Refus de zone patrimoniale vu par le POC (tant que le bus n'est pas branché).
 	if (PanPC)
 	{
@@ -403,6 +427,49 @@ void APanVisorHUD::FillDisplay()
 	D.TeamTotal = T(F.Team.TeamTotal);
 	D.Cell = T(F.Team.Cell);
 	D.Neighbor = T(F.Team.Neighbor);
+	D.MoonShare = T(F.Team.MoonShare);
+
+	// Boussole (E0-20).
+	D.bCompass = F.Compass.bVisible;
+	D.CompassTicks.SetNum(static_cast<int32>(F.Compass.Ticks.size()));
+	for (int32 I = 0; I < D.CompassTicks.Num(); ++I)
+	{
+		const Vz::CompassTick& Src = F.Compass.Ticks[static_cast<size_t>(I)];
+		FPanVisorCompassTick& Dst = D.CompassTicks[I];
+		Dst.X = static_cast<float>(Src.X);
+		Dst.bCardinal = Src.bCardinal;
+		Dst.Label = T(Src.Label);
+	}
+	D.CompassMarks.SetNum(static_cast<int32>(F.Compass.Marks.size()));
+	for (int32 I = 0; I < D.CompassMarks.Num(); ++I)
+	{
+		const Vz::CompassMark& Src = F.Compass.Marks[static_cast<size_t>(I)];
+		FPanVisorCompassMark& Dst = D.CompassMarks[I];
+		Dst.Kind = static_cast<uint8>(Src.Kind);
+		Dst.X = static_cast<float>(Src.X);
+		Dst.bClamped = Src.bClamped;
+		Dst.bLarge = Src.bLarge;
+		Dst.bPulse = Src.bPulse;
+		Dst.bLabel = Src.bLabel;
+		Dst.Row = Src.Row;
+		Dst.Label = T(Src.Label);
+		Dst.Color = Src.Kind == Vz::CompassKind::Teammate
+			? PanVisorPalette::Teammates[FMath::Clamp(Src.ColorIndex, 0, 7)]
+			: ToneColor(Src.MarkTone);
+	}
+
+	// Livraison en route (E0-20, fusée E0-16).
+	const Vz::DeliveryBlock& Del = F.Delivery;
+	D.bDelivery = Del.bVisible;
+	D.DeliveryLabel = T(Del.Label);
+	D.DeliveryFlight = T(Del.Flight);
+	D.DeliveryEta = T(Del.Eta);
+	D.DeliveryMore = T(Del.More);
+	D.DeliveryPad = T(Del.Pad);
+	D.bDeliveryPadGauge = Del.bPadGauge;
+	D.DeliveryPadPercent = static_cast<float>(Del.PadPermil) / 1000.f;
+	D.DeliverySilo = T(Del.Silo);
+	D.DeliverySiloColor = ToneColor(Del.SiloTone);
 
 	D.bTool = F.ToolPanel.bVisible;
 	D.ToolName = T(F.ToolPanel.ToolName);
@@ -453,6 +520,10 @@ void APanVisorHUD::FillDisplay()
 		D.SelectedStatus = T(S.SelectedStatus);
 		D.CloseHint = T(S.CloseHint);
 		D.bCanBuy = S.bCanBuySelected;
+		D.bConsultOnly = S.bConsultOnly;
+		D.WallHint = T(S.WallHint);
+		D.MarkLabel = T(S.MarkLabel);
+		D.bCanMark = S.bCanMarkSelected;
 		D.Signature = S.Signature;
 
 		D.Tools.SetNum(static_cast<int32>(S.Tools.size()));
@@ -482,6 +553,7 @@ void APanVisorHUD::FillDisplay()
 			Dst.bPurchased = Src.State == Ct::MatrixNodeState::Purchased;
 			Dst.bLocked = Src.State == Ct::MatrixNodeState::Locked;
 			Dst.bAffordable = Src.bAffordable;
+			Dst.bMarked = Src.bMarked;
 		}
 	}
 	if (Widget.IsValid()) Widget->Refresh();
@@ -497,6 +569,12 @@ void APanVisorHUD::Tick(float DeltaSeconds)
 	{
 		if (PlayerOwner->WasInputKeyJustPressed(VisorKey) || PlayerOwner->WasInputKeyJustPressed(VisorGamepadKey)) ToggleMatrix();
 		if (PlayerOwner->WasInputKeyJustPressed(MeasuresKey)) ToggleMeasures();
+		// Mur d'équipement du QG (E0-20) : la touche d'interaction ouvre la Matrice en mode achat.
+		if (Model->IsAtWall() && !Model->IsMatrixOpen()
+			&& (PlayerOwner->WasInputKeyJustPressed(WallKey) || PlayerOwner->WasInputKeyJustPressed(WallGamepadKey)))
+		{
+			OpenWall();
+		}
 	}
 
 	UpdateTimer -= DeltaSeconds;
@@ -523,6 +601,14 @@ void APanVisorHUD::ToggleMatrix()
 	Model->ToggleMatrix();
 	SetMatrixInputMode(Model->IsMatrixOpen());
 	UpdateTimer = 0.0;  // trame tout de suite : la Matrice s'ouvre sans attendre
+}
+
+bool APanVisorHUD::OpenWall()
+{
+	if (!Model || !Model->OpenAtWall()) return false;
+	SetMatrixInputMode(true);
+	UpdateTimer = 0.0;
+	return true;
 }
 
 void APanVisorHUD::SetMatrixInputMode(bool bOpen)
@@ -580,6 +666,12 @@ void APanVisorHUD::OnEquip(uint8 Tool)
 	UpdateTimer = 0.0;
 }
 
+void APanVisorHUD::OnMark()
+{
+	// Marque personnelle, non répliquée (Proposition) : elle ne fait que guider la visière de ce joueur.
+	if (Model && Model->MarkSelected()) UpdateTimer = 0.0;
+}
+
 // ----------------------------------------------------------------------------
 // Dessin : HUD de mesure (débogage) et repère de l'objectif dans le monde
 // ----------------------------------------------------------------------------
@@ -592,6 +684,7 @@ void APanVisorHUD::DrawHUD()
 		return;
 	}
 	AHUD::DrawHUD();
+	DrawCompass();
 	DrawWorldMarker();
 }
 
@@ -654,5 +747,99 @@ void APanVisorHUD::DrawWorldMarker()
 		GetTextSize(Distance.ToString(), TW, TH, Font);
 		const FVector2D TextAt = Back - Dir * 16.f;
 		DrawText(Distance.ToString(), Color, TextAt.X - TW * 0.5f, TextAt.Y - TH * 0.5f, Font);
+	}
+}
+
+// ----------------------------------------------------------------------------
+// Boussole du hub (E0-20)
+// ----------------------------------------------------------------------------
+
+bool APanVisorHUD::ComputeHeading(const FVector& At, const Ct::Vec3d& AtMoon, double& OutDeg)
+{
+	if (!PlayerOwner) return false;
+	FVector CamLoc;
+	FRotator CamRot;
+	PlayerOwner->GetPlayerViewPoint(CamLoc, CamRot);
+	// Cap = direction horizontale du regard, mesurée dans le repère local lune-fixe
+	// (la géoréférence fait la conversion : pas de supposition sur l'axe X d'Unreal).
+	FVector Forward = CamRot.Vector();
+	Forward.Z = 0.0;
+	if (!Forward.Normalize()) return false;
+	Ct::Vec3d Ahead;
+	if (!ToMoonFixed(At + Forward * 10000.0, Ahead)) return false;  // 100 m devant
+	OutDeg = Vz::BearingDeg(AtMoon, Ahead);
+	return true;
+}
+
+void APanVisorHUD::DrawCompass()
+{
+	if (!Display.IsValid() || !Canvas || !Display->bCompass || Model->IsMatrixOpen()) return;
+	const FPanVisorDisplay& D = *Display;
+	UFont* Small = GEngine ? GEngine->GetSmallFont() : nullptr;
+	UFont* Medium = GEngine ? GEngine->GetMediumFont() : nullptr;
+	if (!Small || !Medium) return;
+
+	// Bandeau de 76 px (même valeur que kCompassBandHeight dans SPanVisor.cpp, à l'échelle 1080p).
+	const float Scale = Canvas->ClipY / 1080.f;
+	const float Width = Canvas->ClipX * CompassWidthRatio;
+	const float Left = (Canvas->ClipX - Width) * 0.5f;
+	const float Top = 24.f * Scale;
+	const float LineY = Top + 22.f * Scale;
+	auto XOf = [Left, Width](float X) { return Left + (X + 1.f) * 0.5f * Width; };
+
+	// Fond discret et ligne de base.
+	FCanvasTileItem Band(FVector2D(Left, Top), FVector2D(Width, 30.f * Scale), FLinearColor(0.01f, 0.012f, 0.018f, 0.45f));
+	Band.BlendMode = SE_BLEND_Translucent;
+	Canvas->DrawItem(Band);
+	DrawLine(Left, LineY, Left + Width, LineY, PanVisorPalette::Dim.CopyWithNewOpacity(0.6f), 1.f);
+
+	// Graduations : petites tous les 15°, lettres tous les 45°.
+	for (const FPanVisorCompassTick& Tick : D.CompassTicks)
+	{
+		const float X = XOf(Tick.X);
+		const float H = (Tick.bCardinal ? 9.f : 5.f) * Scale;
+		DrawLine(X, LineY - H, X, LineY, PanVisorPalette::Dim, 1.f);
+		if (!Tick.Label.IsEmpty())
+		{
+			float TW = 0.f, TH = 0.f;
+			GetTextSize(Tick.Label.ToString(), TW, TH, Medium);
+			DrawText(Tick.Label.ToString(), PanVisorPalette::Text, X - TW * 0.5f, Top + 1.f, Medium);
+		}
+	}
+	// Cap du regard : petit trait clair au centre.
+	DrawLine(XOf(0.f), LineY - 12.f * Scale, XOf(0.f), LineY + 4.f * Scale, PanVisorPalette::Text, 2.f);
+
+	// Repères, dans l'ordre de dessin du cœur (les plus importants en dernier).
+	const double Seconds = GetWorld() ? GetWorld()->GetRealTimeSeconds() : 0.0;
+	for (const FPanVisorCompassMark& Mark : D.CompassMarks)
+	{
+		const float X = XOf(Mark.X);
+		const float R = (Mark.bLarge ? 8.f : 5.f) * Scale * (Mark.bPulse ? 1.f + 0.35f * static_cast<float>(0.5 + 0.5 * FMath::Sin(Seconds * 4.0)) : 1.f);
+		const FLinearColor C = Mark.Color;
+		const float Y = LineY + 2.f * Scale + R;
+		if (Mark.bClamped)
+		{
+			// Hors du champ : chevron au bord, tourné vers l'extérieur.
+			const float Dir = Mark.X < 0.f ? -1.f : 1.f;
+			DrawLine(X - Dir * R, Y - R, X, Y, C, 2.f);
+			DrawLine(X, Y, X - Dir * R, Y + R, C, 2.f);
+		}
+		else
+		{
+			// Losange plein pour les lieux, rond (losange fin) pour les personnes.
+			const float Th = Mark.Kind == static_cast<uint8>(Vz::CompassKind::Teammate) ? 1.5f : 3.f;
+			DrawLine(X, Y - R, X + R, Y, C, Th);
+			DrawLine(X + R, Y, X, Y + R, C, Th);
+			DrawLine(X, Y + R, X - R, Y, C, Th);
+			DrawLine(X - R, Y, X, Y - R, C, Th);
+		}
+		if (Mark.bLabel && !Mark.Label.IsEmpty())
+		{
+			float TW = 0.f, TH = 0.f;
+			GetTextSize(Mark.Label.ToString(), TW, TH, Small);
+			const float LabelY = Y + R + 2.f * Scale + static_cast<float>(Mark.Row) * (TH + 2.f * Scale);
+			const float LabelX = FMath::Clamp(X - TW * 0.5f, Left, Left + Width - TW);
+			DrawText(Mark.Label.ToString(), C, LabelX, LabelY, Small);
+		}
 	}
 }

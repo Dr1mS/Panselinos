@@ -9,7 +9,7 @@ Décisions d'Adrien appliquées telles quelles :
 - la carte s'ouvre avec **M ou « , »**, partout ;
 - les zones propres apparaissent **en blanc** ;
 - le pourcentage de la Lune s'affiche **avec tous ses zéros**, à côté des m²
-  (« 9 028 m² » et « 0,000 000 023 802 % » à la fin de l'ère 0 du scénario).
+  (« 9 030 m² » et « 0,000 000 023 806 % » à la fin de l'ère 0 du scénario).
 
 Le plan ajoute : carte ouverte sans arrêter la marche ; QG, dépôts, coéquipiers,
 patrimoine, capsules et fusées en vol ; zoom de 3 km autour de soi jusqu'à la Lune
