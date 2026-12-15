@@ -40,6 +40,9 @@ protected:
 
 private:
 	void TickHubScenario(class APanPlayerController* PC, class AMoonCharacter* Me, float DeltaTime);
+	void TickGearScenario(class APanPlayerController* PC, class AMoonCharacter* Me, float DeltaTime);
+	FVector GearJumpStart = FVector::ZeroVector;
+	double GearJumpPeak = 0.0;
 	/** Caméra de vue d'ensemble du scénario H (vue large du hub, décollage vu de loin). */
 	TWeakObjectPtr<class ACameraActor> HubCamera;
 	enum class EPhase : uint8 { Connect, Place, Ground, Hold, Walk, Visit, Leave, Done };

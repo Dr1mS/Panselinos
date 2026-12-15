@@ -36,6 +36,7 @@
 #include "Map/PanMapComponent.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
+#include "Components/SpotLightComponent.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogPanNet, Log, All);
 
@@ -159,7 +160,7 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 			// C : hors de la zone patrimoniale (75 m autour du module), où les outils se coupent.
 			if (Scenario == TEXT("C")) { Lon = SiteLon + LonOffsetDeg(100.0, SiteLat); }
 			// S : partie solo de l'ère 0 (E0-12), depuis le point de départ des joueurs.
-			if (Scenario == TEXT("S") || Scenario == TEXT("F") || Scenario == TEXT("P") || Scenario == TEXT("H")) { Lat = FPanMoon::StartLat; Lon = FPanMoon::StartLon; }
+			if (Scenario == TEXT("S") || Scenario == TEXT("F") || Scenario == TEXT("P") || Scenario == TEXT("H") || Scenario == TEXT("G")) { Lat = FPanMoon::StartLat; Lon = FPanMoon::StartLon; }
 		}
 		else
 		{
@@ -225,6 +226,15 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 		if (Scenario == TEXT("H") && PhaseTime > HoldSeconds && Me)
 		{
 			// H : hub de l'ère 0 (vague 3) : QG, achat au mur, capsule, fusée, carte, visière ; captures.
+			SessionStartedAt = TotalTime;
+			SessionStep = 0;
+			SessionStepAt = TotalTime;
+			Enter(EPhase::Visit);
+			break;
+		}
+		if (Scenario == TEXT("G") && PhaseTime > HoldSeconds && Me)
+		{
+			// G : équipement du joueur (PR 33) : bottes, saut, amortisseurs, lampe, mesurés avant et après achat.
 			SessionStartedAt = TotalTime;
 			SessionStep = 0;
 			SessionStepAt = TotalTime;
@@ -434,6 +444,11 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 		if (Scenario == TEXT("H"))
 		{
 			TickHubScenario(PC, Me, DeltaTime);
+			break;
+		}
+		if (Scenario == TEXT("G"))
+		{
+			TickGearScenario(PC, Me, DeltaTime);
 			break;
 		}
 		if (Scenario == TEXT("P"))
@@ -1266,6 +1281,102 @@ void UPanNetBenchSubsystem::TickHubScenario(APanPlayerController* PC, AMoonChara
 		}
 		break;
 	default:
+		break;
+	}
+}
+
+void UPanNetBenchSubsystem::TickGearScenario(APanPlayerController* PC, AMoonCharacter* Me, float DeltaTime)
+{
+	// Banc G (vague finale de l'ère 0) : vérifie en jeu le code personnage de la PR 33.
+	UWorld* World = GetWorld();
+	UPanEra0Subsystem* Era0 = UPanEra0Subsystem::Get(World);
+	Pan::Economy::EconomyAuthority* Eco = Era0 ? Era0->GetEconomy() : nullptr;
+	if (!Me || !PC || !Era0 || !Eco) return;
+	const double StepT = TotalTime - SessionStepAt;
+	UCharacterMovementComponent* Move = Me->GetCharacterMovement();
+	const FVector Up = -Me->GetGravityDirection();
+	auto Lamp = [&]()
+	{
+		TArray<USpotLightComponent*> Lights;
+		Me->GetComponents<USpotLightComponent>(Lights);
+		return Lights.Num() > 0 && Lights[0]->IsVisible();
+	};
+	auto Report = [&](const TCHAR* What)
+	{
+		const Pan::Contracts::PlayerModifiers Mods = Eco->GetPlayerModifiers();
+		UE_LOG(LogPanNet, Display, TEXT("Équipement (%.0f s) : %s ; marche max %.1f cm/s, saut %.1f cm/s, freinage %.0f, friction %.1f, lampe %s, modificateurs vitesse %d / saut %d ‰, saut mesuré %.2f m"),
+			TotalTime - SessionStartedAt, What, Move->MaxWalkSpeed, Move->JumpZVelocity, Move->BrakingDecelerationWalking, Move->GroundFriction,
+			Lamp() ? TEXT("allumée") : TEXT("éteinte"), int32(Mods.MoveSpeed), int32(Mods.JumpHeight), GearJumpPeak / 100.0);
+	};
+	auto Jump = [&]()
+	{
+		FPanInput In;
+		In.bUp = true;
+		In.bUpPressed = true;
+		Me->PanApplyInput(In, DeltaTime);
+		GearJumpStart = Me->GetActorLocation();
+		GearJumpPeak = 0.0;
+	};
+	auto TrackJump = [&]()
+	{
+		GearJumpPeak = FMath::Max(GearJumpPeak, double(FVector::DotProduct(Me->GetActorLocation() - GearJumpStart, Up)));
+	};
+	switch (SessionStep)
+	{
+	case 0:
+		if (StepT > 3.0 && !Me->IsWaitingForGround()) { Report(TEXT("avant achat")); Jump(); SessionStep = 1; SessionStepAt = TotalTime; }
+		break;
+	case 1:
+		TrackJump();
+		if (StepT > 6.0 && Move->IsMovingOnGround()) { Report(TEXT("saut de base retombé")); SessionStep = 2; SessionStepAt = TotalTime; }
+		break;
+	case 2:
+	{
+		Eco->SubmitAsHost(Pan::Contracts::TxKind::Sale, uint32(Pan::Contracts::ProductId::RawDust), 5000000, Era0->NowMs());
+		// Toute la Matrice achetable (prérequis compris : balayette, balai-brosse, aspirateur dorsal…),
+		// en plusieurs passes pour suivre l'ordre des prérequis.
+		static const char* Gear[] = { "semelles_crantees", "bottes_ressort", "servo_genoux", "ressorts_mollet", "longue_detente", "amortisseurs", "lampe_frontale" };
+		for (int Pass = 0; Pass < 8; ++Pass)
+		{
+			std::vector<Pan::Contracts::MatrixNodeView> Matrix;
+			Eco->GetMatrix(Matrix);
+			for (const Pan::Contracts::MatrixNodeView& N : Matrix)
+			{
+				if (N.State == Pan::Contracts::MatrixNodeState::Available) Eco->SubmitAsHost(Pan::Contracts::TxKind::Purchase, N.Node, 1, Era0->NowMs());
+			}
+		}
+		{
+			std::vector<Pan::Contracts::MatrixNodeView> Matrix;
+			Eco->GetMatrix(Matrix);
+			int32 Owned = 0;
+			for (const Pan::Contracts::MatrixNodeView& N : Matrix) { if (N.State == Pan::Contracts::MatrixNodeState::Purchased) ++Owned; }
+			UE_LOG(LogPanNet, Display, TEXT("Équipement : %d nœuds achetés sur %d"), Owned, int32(Matrix.size()));
+			for (const char* Key : Gear)
+			{
+				const Pan::Contracts::MatrixNodeId Id = Pan::Contracts::KeyToId(Key);
+				bool bOwned = false;
+				for (const Pan::Contracts::MatrixNodeView& N : Matrix) { if (N.Node == Id) bOwned = N.State == Pan::Contracts::MatrixNodeState::Purchased; }
+				UE_LOG(LogPanNet, Display, TEXT("Équipement : %s %s"), UTF8_TO_TCHAR(Key), bOwned ? TEXT("acheté") : TEXT("PAS acheté"));
+			}
+		}
+		SessionStep = 3; SessionStepAt = TotalTime;
+		break;
+	}
+	case 3:
+		if (StepT > 2.0) { Report(TEXT("après achat")); Jump(); SessionStep = 4; SessionStepAt = TotalTime; }
+		break;
+	case 4:
+		TrackJump();
+		if (StepT > 1.0 && Move->IsMovingOnGround())
+		{
+			Report(TEXT("saut équipé retombé (glisse des amortisseurs)"));
+			FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Measurements") / TEXT("equipement_lampe.png")), true, false);
+			SessionStep = 5; SessionStepAt = TotalTime;
+		}
+		else if (StepT > 12.0) { Report(TEXT("saut équipé PAS retombé")); SessionStep = 5; SessionStepAt = TotalTime; }
+		break;
+	case 5:
+		if (StepT > 2.0) Finish(TEXT("scénario de l'équipement terminé sans plantage"));
 		break;
 	}
 }
