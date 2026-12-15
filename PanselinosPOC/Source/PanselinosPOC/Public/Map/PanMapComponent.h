@@ -40,6 +40,7 @@ class PANSELINOSPOC_API UPanMapComponent : public UActorComponent
 
 public:
 	UPanMapComponent();
+	UPanMapComponent(FVTableHelper& Helper);
 	virtual ~UPanMapComponent() override;
 
 	/** Ajoute le composant au contrôleur local s'il n'y est pas (appelé par E0-12 ou par le contrôleur). */

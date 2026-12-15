@@ -4,7 +4,7 @@
 #include "Map/PanMapCoverage.h"
 
 #include "Cleanliness/PanCleanliness.h"
-#include "PanFloatModel.h"
+#include "../GroundPatch/PanFloatModel.h"
 
 PAN_FP_STRICT_BEGIN
 

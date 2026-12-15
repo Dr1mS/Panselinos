@@ -62,6 +62,7 @@ namespace
 }
 
 UPanMapSubsystem::UPanMapSubsystem() = default;
+UPanMapSubsystem::UPanMapSubsystem(FVTableHelper& Helper) : Super(Helper) {}
 UPanMapSubsystem::~UPanMapSubsystem() = default;
 
 UPanMapSubsystem* UPanMapSubsystem::Get(const UWorld* World)

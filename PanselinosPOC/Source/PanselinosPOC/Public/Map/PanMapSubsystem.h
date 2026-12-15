@@ -40,6 +40,7 @@ class PANSELINOSPOC_API UPanMapSubsystem : public UTickableWorldSubsystem
 
 public:
 	UPanMapSubsystem();
+	UPanMapSubsystem(FVTableHelper& Helper);
 	virtual ~UPanMapSubsystem() override;
 
 	static UPanMapSubsystem* Get(const UWorld* World);
