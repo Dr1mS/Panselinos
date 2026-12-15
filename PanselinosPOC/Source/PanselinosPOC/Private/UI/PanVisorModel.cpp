@@ -382,9 +382,10 @@ namespace Pan::Visor
 			}
 		}
 
-		// 2. Le nœud disponible le plus proche d'être payé.
+		// 2. Le nœud disponible le plus proche d'être payé. L'équipement du joueur (bottes, saut, visière,
+		// combinaison) est un choix : il n'est conseillé qu'une fois la progression des outils épuisée.
 		int Best = -1;
-		std::tuple<int64_t, int64_t, std::string> BestKey;
+		std::tuple<int, int64_t, int64_t, std::string> BestKey;
 		for (size_t I = 0; I < Matrix.size(); ++I)
 		{
 			const Ct::MatrixNodeView& N = Matrix[I];
@@ -397,7 +398,7 @@ namespace Pan::Visor
 				LackSum += Lack.Values[C];
 				CostSum += N.Cost.Values[C];
 			}
-			auto Key = std::make_tuple(LackSum, CostSum, N.Key);
+			auto Key = std::make_tuple(IsGearNode(N) ? 1 : 0, LackSum, CostSum, N.Key);
 			if (Best < 0 || Key < BestKey)
 			{
 				Best = static_cast<int>(I);

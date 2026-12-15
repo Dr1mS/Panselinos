@@ -28,7 +28,13 @@ namespace Pan::Depot
 
 	bool Depot::IsInReach(const Vec3d& PlayerFeet) const
 	{
-		return DistanceM(PlayerFeet, Cfg.Position) <= Cfg.InteractRadiusM;
+		return IsInReach(PlayerFeet, kPermilOne);
+	}
+
+	bool Depot::IsInReach(const Vec3d& PlayerFeet, Permil ReachFactor) const
+	{
+		const double Factor = ReachFactor > kPermilOne ? double(ReachFactor) / double(kPermilOne) : 1.0;
+		return DistanceM(PlayerFeet, Cfg.Position) <= Cfg.InteractRadiusM * Factor;
 	}
 
 	Depot::PlayerLog& Depot::LogOf(PlayerId Player)
@@ -68,7 +74,7 @@ namespace Pan::Depot
 			return R;
 		}
 		if (Request.Depot != Cfg.Depot) { R.Status = UnloadStatus::WrongDepot; return R; }
-		if (!IsInReach(PlayerFeet)) { R.Status = UnloadStatus::TooFar; return R; }
+		if (!IsInReach(PlayerFeet, Economy.GetPlayerModifiers().DepotReach)) { R.Status = UnloadStatus::TooFar; return R; }
 
 		// Vider toute la réserve dans le stock.
 		R.DepositedG = PlayerReserve.TakeAll();

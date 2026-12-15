@@ -39,6 +39,8 @@ public:
 	/** Action principale (clic gauche / gâchette droite). */
 	UFUNCTION(BlueprintCallable, Category = "Outils") void StartPrimary() { bPrimaryHeld = true; }
 	UFUNCTION(BlueprintCallable, Category = "Outils") void StopPrimary() { bPrimaryHeld = false; }
+	/** Vrai tant que l'action principale est tenue (le personnage garde alors l'allure de l'outil). */
+	bool IsPrimaryHeld() const { return bPrimaryHeld; }
 	/** Action secondaire : mode précision (liée à partir de l'ère 1, voir PanInputScheme.h). */
 	UFUNCTION(BlueprintCallable, Category = "Outils") void SetPrecision(bool bHeld) { bPrecisionHeld = bHeld; }
 	/** Interagir : vide la réserve au dépôt le plus proche s'il est à portée. Renvoie vrai si une commande est partie. */
