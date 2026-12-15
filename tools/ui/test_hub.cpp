@@ -895,7 +895,8 @@ namespace
 		CHECK_TEXT(F0.Contracts, "Contrats remplis : 4 / 9");
 		CHECK_TEXT(F0.ObjectiveProgress, "5 000 m² / 10 000 m²");
 		CHECK(F0.bObjectiveBar && F0.ObjectivePermil == 500);
-		CHECK_TEXT(F0.NextPurchase, "Prochain investissement : Balayette · il manque 150 CA");
+		// Le prix vient de l'équilibrage (E0-17 le recale) : seul le libellé est vérifié.
+		CHECK(Txt(F0.NextPurchase).rfind("Prochain investissement : Balayette · il manque ", 0) == 0);
 		CHECK_TEXT(F0.Rockets, "Fusées livrées : 6 · 42,0 kg · 4 200 CA");
 		CHECK_TEXT(F0.RocketsInFlight, "En vol : 1");
 		CHECK_TEXT(F0.EmployeeName, "Évaluation en cours");
