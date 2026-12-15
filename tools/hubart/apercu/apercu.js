@@ -286,7 +286,7 @@ window.renderFrame = (k) => {
   trGeo.setDrawRange(0, nt); trGeo.attributes.position.needsUpdate = trGeo.attributes.size.needsUpdate = trGeo.attributes.col.needsUpdate = true;
   // légende
   document.getElementById('cap').textContent = CAP[im.plan] || '';
-  document.getElementById('tc').textContent = (night ? 'Nuit · ' : '') + 'T+' + (im.t - 7).toFixed(1) + ' s';
+  document.getElementById('tc').textContent = (night ? 'Nuit · ' : '') + (im.t < 7 ? 'T−' + (7 - im.t).toFixed(1) : 'T+' + (im.t - 7).toFixed(1)) + ' s';
   const pe = PEN[im.plan]; const pen = document.getElementById('pen');
   if (pe && im.t >= pe[0] && im.t < pe[1]) { pen.style.display = 'block'; pen.innerHTML = '<div class="lab">P.É.N.É.L.O.P.E.</div>' + pe[2]; } else pen.style.display = 'none';
   renderer.render(scene, camera);
