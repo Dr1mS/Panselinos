@@ -78,6 +78,9 @@ namespace Pan::Coop
 		TileRelease = 6,     // TileListMsg : tuiles que le joueur a déchargées
 		EconomyResync = 7,   // ResyncMsg : le miroir de l'économie a décroché
 		Bye = 8,             // départ propre (sans contenu)
+		                     // 9 : réservé à la PR 20 (StrokeQ, coop à 8)
+		Build = 10,          // BuildMsg : achat d'un bâtiment du hub (balise, vestiaire), canal
+		                     // « transactions » (lot E0-22, Proposition)
 
 		// Hôte -> joueur
 		Welcome = 64,        // WelcomeMsg : identifiant, séquences de départ
@@ -102,7 +105,11 @@ namespace Pan::Coop
 		                     // l'arrivée (juste après Ready), puis pixels changés toutes les 1,5 s, à tous.
 		                     // Octets bruts, versionnés et vérifiés par MapCoverage::Import. Proposition :
 		                     // tools/coop/CARTE.md (81 et suivants restent libres ; la PR 20 devra
-		                     // renuméroter ses ReplStrokeQ et Redirect, pris par 78 et 79)
+		                     // renuméroter ses ReplStrokeQ et Redirect, pris par 78 et 79 ; 81 et 82 lui
+		                     // sont laissés)
+		BuildResult = 83,    // BuildResultMsg : issue d'un achat de bâtiment de ce joueur (lot E0-22)
+		HqSnapshot = 84,     // BlobMsg : HqAuthority::WriteSnapshot du QG évolutif (E0-18), avant Ready à
+		                     // l'arrivée, puis à tous dès que l'état du QG change (lot E0-22)
 
 		// Transport
 		Fragment = 127,      // morceau d'un message trop gros pour un paquet
@@ -256,6 +263,49 @@ namespace Pan::Coop
 		MassG ReserveG = 0;            // réserve du joueur après le dépôt
 	};
 
+	/** Achat d'un bâtiment du hub (lot E0-22). Les valeurs de Kind sont celles
+	 *  de Pan::Hq::BuildKind (1 = dépôt avancé, 2 = vestiaire) : le protocole
+	 *  ne dépend pas du QG. L'hôte débite l'équipe par TxKind::Build (contrats
+	 *  v1.2) ; l'enregistrement accepté arrive à tous par le registre. */
+	struct BuildMsg
+	{
+		CommandId Id;         // canal « transactions » du joueur (séquence de AllocateTxSeq)
+		uint8_t Kind = 0;     // Pan::Hq::BuildKind
+		Vec3d Where;          // balise : pied de la balise (lune-fixe), à portée des pieds du joueur
+		uint32_t Hq = 0;      // vestiaire : QG (HqId) ; 0 pour une balise
+		GameTimeMs TimeMs = 0;
+	};
+
+	/** Valeurs de Pan::Hq::BuildStatus, plus des valeurs du protocole. */
+	enum class BuildStatusWire : uint8_t
+	{
+		Accepted = 0,
+		Malformed = 1,
+		UnknownHq = 2,
+		Locked = 3,
+		TooClose = 4,
+		NotClean = 5,
+		NoSlot = 6,
+		Refused = 7,          // la trésorerie a refusé : voir Tx
+		OutOfReach = 100,     // balise trop loin des pieds du joueur (HostConfig::ReachM)
+		NoHq = 101,           // pas de QG chez l'hôte (HostCores::Hq nul), ou nature inconnue
+	};
+
+	struct BuildResultMsg
+	{
+		CommandId Id;
+		uint8_t Kind = 0;                 // Pan::Hq::BuildKind
+		BuildStatusWire Status = BuildStatusWire::Accepted;
+		uint8_t Tx = 0;                   // Pan::Contracts::TxStatus de la trésorerie
+		bool bReplayed = false;
+		uint32_t Capsule = 0;             // capsule qui apporte le bâtiment (0 : aucune)
+		uint32_t DepotRank = 0;           // balise : rang du dépôt avancé
+		uint32_t Depot = 0;               // balise : DepotId du dépôt avancé
+		int32_t MeasuredPermil = 0;       // balise : part propre mesurée sous la balise (‰)
+		double NearestM = 0.0;            // balise : distance au point de vente le plus proche (m)
+		uint64_t LedgerIndex = 0;         // rang du débit au registre (0 : aucun débit)
+	};
+
 	struct TileListMsg
 	{
 		std::vector<MaskTileId> Tiles;
@@ -308,6 +358,8 @@ namespace Pan::Coop
 	void Encode(ByteWriter& W, const TxRecord& M);
 	void Encode(ByteWriter& W, const UnloadMsg& M);
 	void Encode(ByteWriter& W, const UnloadResultMsg& M);
+	void Encode(ByteWriter& W, const BuildMsg& M);
+	void Encode(ByteWriter& W, const BuildResultMsg& M);
 	void Encode(ByteWriter& W, const TileListMsg& M);
 	void Encode(ByteWriter& W, const TileDataMsg& M);
 	void Encode(ByteWriter& W, const TileCheckMsg& M);
@@ -328,6 +380,8 @@ namespace Pan::Coop
 	bool Decode(ByteReader& R, TxRecord& M);
 	bool Decode(ByteReader& R, UnloadMsg& M);
 	bool Decode(ByteReader& R, UnloadResultMsg& M);
+	bool Decode(ByteReader& R, BuildMsg& M);
+	bool Decode(ByteReader& R, BuildResultMsg& M);
 	bool Decode(ByteReader& R, TileListMsg& M);
 	bool Decode(ByteReader& R, TileDataMsg& M);
 	bool Decode(ByteReader& R, TileCheckMsg& M);

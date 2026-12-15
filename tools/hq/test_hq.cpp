@@ -521,10 +521,32 @@ namespace
 			if (N) Names.insert(N);
 		}
 		Check(Names.size() == size_t(kNumHqEventTypes), "noms d'événements uniques");
+		// Contrat 6, v1.2 (lot E0-22) : chaque événement du QG y est, au rang 89 + type,
+		// sous le même nom, et aucun autre événement du contrat ne porte un de ces noms.
+		for (int I = 1; I <= kNumHqEventTypes; ++I)
+		{
+			const HqEventType T = static_cast<HqEventType>(I);
+			const GameEventInfo* Info = FindGameEventInfo(static_cast<GameEventType>(89 + I));
+			Check(Info != nullptr && HqEventName(T) && std::string(Info->Name) == HqEventName(T), "événement du QG au contrat 6", HqEventName(T));
+			Check(Info != nullptr && Info->Scope == EventScope::Host, "événement du QG de portée hôte", HqEventName(T));
+			HqEvent E;
+			E.Type = T;
+			E.Player = 3;
+			E.TimeMs = 1234;
+			E.Value = -7;
+			E.Ref = 0xABCDEFull;
+			const GameEvent G = HqEventToGameEvent(E);
+			Check(Info != nullptr && G.Type == Info->Type && G.Player == 3 && G.TimeMs == 1234 && G.Value == -7 && G.Ref == 0xABCDEFull, "relais d'un événement du QG");
+		}
 		for (const GameEventInfo& Info : kGameEventInfos)
 		{
-			Check(Names.count(Info.Name) == 0, "aucun nom déjà pris dans le contrat 6", Info.Name);
+			const int V = static_cast<int>(Info.Type);
+			Check(Names.count(Info.Name) == 0 || (V >= 90 && V <= 89 + kNumHqEventTypes), "aucun autre événement du contrat 6 ne prend un nom du QG", Info.Name);
 		}
+		Check(HqEventToGameEvent(HqEvent()).Type == GameEventType::None, "événement inconnu non relayé");
+		// Contrat 5, v1.2 : les bâtiments du QG sont ceux de kEra0BuildKeys.
+		Check(kNumEra0Builds == 2 && std::string(BuildKindKey(BuildKind::ForwardDepot)) == kEra0BuildKeys[0]
+			&& std::string(BuildKindKey(BuildKind::Changing)) == kEra0BuildKeys[1], "clés des bâtiments = kEra0BuildKeys");
 		Check(ForwardDepotId(1) != ForwardDepotId(2) && ForwardDepotId(1) == KeyToId("depot_avance_1"), "identifiants des dépôts avancés");
 	}
 }

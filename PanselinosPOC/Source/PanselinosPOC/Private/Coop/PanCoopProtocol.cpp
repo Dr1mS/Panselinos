@@ -22,6 +22,9 @@ namespace Pan::Coop
 		case MsgType::TileRelease: return "rend_tuiles";
 		case MsgType::EconomyResync: return "resync_economie";
 		case MsgType::Bye: return "au_revoir";
+		case MsgType::Build: return "construction";
+		case MsgType::BuildResult: return "resultat_construction";
+		case MsgType::HqSnapshot: return "instantane_qg";
 		case MsgType::Welcome: return "bienvenue";
 		case MsgType::Refused: return "refus";
 		case MsgType::EconomySnapshot: return "instantane_economie";
@@ -511,6 +514,60 @@ namespace Pan::Coop
 		M.SaleLedgerIndex = R.VarU();
 		M.StockAfterG = R.VarI();
 		M.ReserveG = R.VarI();
+		return R.Ok();
+	}
+
+	void Encode(ByteWriter& W, const BuildMsg& M)
+	{
+		PutId(W, M.Id);
+		W.U8(M.Kind);
+		W.Vec(M.Where);
+		W.VarU(M.Hq);
+		W.VarI(M.TimeMs);
+	}
+
+	bool Decode(ByteReader& R, BuildMsg& M)
+	{
+		M.Id = GetId(R);
+		M.Kind = R.U8();
+		M.Where = R.Vec();
+		M.Hq = static_cast<uint32_t>(R.VarUMax(UINT32_MAX));
+		M.TimeMs = R.VarI();
+		return R.Ok();
+	}
+
+	void Encode(ByteWriter& W, const BuildResultMsg& M)
+	{
+		PutId(W, M.Id);
+		W.U8(M.Kind);
+		W.U8(static_cast<uint8_t>(M.Status));
+		W.U8(M.Tx);
+		W.U8(M.bReplayed ? 1 : 0);
+		W.VarU(M.Capsule);
+		W.VarU(M.DepotRank);
+		W.VarU(M.Depot);
+		W.VarI(M.MeasuredPermil);
+		W.F64(M.NearestM);
+		W.VarU(M.LedgerIndex);
+	}
+
+	bool Decode(ByteReader& R, BuildResultMsg& M)
+	{
+		M.Id = GetId(R);
+		M.Kind = R.U8();
+		M.Status = static_cast<BuildStatusWire>(R.U8());
+		M.Tx = R.U8();
+		const uint8_t Replayed = R.U8();
+		if (Replayed > 1) R.Fail();
+		M.bReplayed = Replayed == 1;
+		M.Capsule = static_cast<uint32_t>(R.VarUMax(UINT32_MAX));
+		M.DepotRank = static_cast<uint32_t>(R.VarUMax(UINT32_MAX));
+		M.Depot = static_cast<uint32_t>(R.VarUMax(UINT32_MAX));
+		const int64_t Permil = R.VarI();
+		if (Permil < INT32_MIN || Permil > INT32_MAX) R.Fail();
+		M.MeasuredPermil = static_cast<int32_t>(Permil);
+		M.NearestM = R.F64();
+		M.LedgerIndex = R.VarU();
 		return R.Ok();
 	}
 

@@ -58,6 +58,11 @@ add_library(pan_devmenu_deps STATIC
   ${PAN_SRC}/Private/Economy/PanEconomyCatalog.cpp
   ${PAN_SRC}/Private/Economy/PanEconomyAuthority.cpp
   ${PAN_SRC}/Private/Economy/PanEconomySave.cpp
+  ${PAN_SRC}/Private/Economy/PanHqTreasury.cpp
+  ${PAN_SRC}/Private/Hq/PanHqJson.cpp
+  ${PAN_SRC}/Private/Hq/PanHqData.cpp
+  ${PAN_SRC}/Private/Hq/PanHqProbe.cpp
+  ${PAN_SRC}/Private/Hq/PanHq.cpp
   ${PAN_SRC}/Private/Coop/PanCoopProtocol.cpp
   ${PAN_SRC}/Private/Coop/PanCoopHost.cpp
   ${PAN_SRC}/Private/Coop/PanCoopClient.cpp

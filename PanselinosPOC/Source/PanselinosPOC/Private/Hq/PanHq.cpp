@@ -39,6 +39,27 @@ namespace Pan::Hq
 		}
 	}
 
+	GameEvent HqEventToGameEvent(const HqEvent& Event)
+	{
+		GameEvent Out;
+		if (!HqEventName(Event.Type)) return Out;
+		Out.Type = static_cast<GameEventType>(89 + static_cast<int>(Event.Type));
+		Out.Player = Event.Player;
+		Out.TimeMs = Event.TimeMs;
+		Out.Value = Event.Value;
+		Out.Ref = Event.Ref;
+		Out.bHasWhere = Event.bHasWhere;
+		Out.Where = Event.Where;
+		return Out;
+	}
+
+	void HqEventRelay::OnHqEvent(const HqEvent& Event)
+	{
+		if (!Sink) return;
+		const GameEvent E = HqEventToGameEvent(Event);
+		if (E.Type != GameEventType::None) Sink->OnGameEvent(E);
+	}
+
 	HqAuthority::HqAuthority(const HqData& InData, IHqEventSink* InEvents)
 		: Cfg(InData), Events(InEvents)
 	{

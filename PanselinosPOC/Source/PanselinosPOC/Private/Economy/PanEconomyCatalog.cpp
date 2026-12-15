@@ -172,6 +172,18 @@ namespace Pan::Economy
 					H = HashU64(H, uint64_t(E.Machine));
 				}
 			}
+			// Bâtiments du hub (v1.2) : seulement s'il y en a, pour qu'un catalogue
+			// sans hub_ere0.json garde l'empreinte d'avant (sauvegardes, références).
+			if (!C.Builds.empty())
+			{
+				H = HashU64(H, 0x444C4955ull);  // « UILD »
+				H = HashU64(H, C.Builds.size());
+				for (const BuildDef& B : C.Builds)
+				{
+					H = HashString(H, B.Key);
+					for (Amount A : B.Cost.Values) H = HashU64(H, uint64_t(A));
+				}
+			}
 			return H;
 		}
 
@@ -482,6 +494,13 @@ namespace Pan::Economy
 		return I < 0 ? nullptr : &Tools[I];
 	}
 
+	const BuildDef* EconomyCatalog::FindBuild(BuildId Id) const
+	{
+		if (Id == 0) return nullptr;
+		for (const BuildDef& B : Builds) { if (B.Id == Id) return &B; }
+		return nullptr;
+	}
+
 	int EconomyCatalog::NodeIndex(MatrixNodeId Id) const
 	{
 		for (size_t I = 0; I < Nodes.size(); ++I)
@@ -543,6 +562,58 @@ namespace Pan::Economy
 		}
 		Lint(Out);
 		Out.Fingerprint = ComputeFingerprint(Out);
+		return true;
+	}
+
+	bool LoadBuildCostsFromJson(const std::string& HubJsonText, EconomyCatalog& InOut, std::vector<std::string>& OutErrors)
+	{
+		OutErrors.clear();
+		Value Root;
+		std::string ParseError;
+		if (!Json::Parse(HubJsonText, Root, ParseError)) { OutErrors.push_back(ParseError); return false; }
+		if (!Root.IsObject()) { OutErrors.push_back("racine : objet attendu"); return false; }
+		Reader R{ OutErrors };
+
+		int64_t Version = 0;
+		if (R.Int(Root, "contracts_version", "racine", 0, INT32_MAX, Version) && Version != int64_t(kVersion))
+		{
+			R.Err("racine", "contracts_version " + std::to_string(Version) + " au lieu de " + std::to_string(kVersion));
+		}
+
+		std::vector<BuildDef> Builds;
+		for (const char* Key : kEra0BuildKeys)
+		{
+			const std::string Where = Key;
+			const Value* Obj = Root.Find(Key);
+			if (!Obj || !Obj->IsObject()) { R.Err(Where, "objet attendu (bâtiment du contrat 5)"); continue; }
+			const Value* Cost = Obj->Find("cout");
+			if (!Cost) { R.Err(Where, "champ « cout » manquant"); continue; }
+			if (!R.CheckFields(*Cost, Where + ".cout", { "credits", "certification", "heritage" })) continue;
+			BuildDef B;
+			B.Key = Key;
+			B.Id = KeyToId(Key);
+			int64_t A = 0;
+			if (R.Int(*Cost, "credits", Where + ".cout", 0, kMaxCost, A, false)) B.Cost[Currency::Credits] = A;
+			if (R.Int(*Cost, "certification", Where + ".cout", 0, kMaxCost, A, false)) B.Cost[Currency::Certification] = A;
+			if (R.Int(*Cost, "heritage", Where + ".cout", 0, kMaxCost, A, false)) B.Cost[Currency::Heritage] = A;
+			if (B.Cost[Currency::Credits] == 0 && B.Cost[Currency::Certification] == 0 && B.Cost[Currency::Heritage] == 0)
+			{
+				R.Err(Where + ".cout", "bâtiment gratuit (un achat répétable gratuit se répéterait sans fin)");
+				continue;
+			}
+			for (const MatrixNodeDef& N : InOut.Nodes)
+			{
+				if (N.Id == B.Id) R.Err(Where, "KeyToId en collision avec le nœud « " + N.Key + " »");
+			}
+			for (const ProductDef& P : InOut.Products)
+			{
+				if (KeyToId(P.Key.c_str()) == B.Id) R.Err(Where, "KeyToId en collision avec le produit « " + P.Key + " »");
+			}
+			Builds.push_back(B);
+		}
+		if (!OutErrors.empty()) return false;
+		InOut.Builds = Builds;
+		InOut.Fingerprint = ComputeFingerprint(InOut);
 		return true;
 	}
 }
