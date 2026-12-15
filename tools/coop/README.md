@@ -16,6 +16,7 @@ Base : GDD v0.10 (§4.1 l'hôte fait autorité sur la propreté, la Vérité sur
 | `Private/Coop/PanCoopGeometry.h/.cpp` | Portée et intérêt, en flottant strict |
 | `tools/coop/test_coop.cpp` | Format, canal, paquets au hasard, arrivée, refus, portée, retour d'un joueur, sauvegarde, réparation d'une tuile |
 | `tools/coop/sim_coop.cpp`, `coop_world.h`, `coop_scenario.*` | Parties simulées (réseau avec latence, gigue et pertes) et 1 000 achats à 4 ; empreinte |
+| `tools/coop/sim_carte_coop.cpp`, `CARTE.md` | Carte partagée : message `MapCoverage` (80), 1 hôte à 8 joueurs et 2 hôtes à 4 + 4, débit et délais (voir `CARTE.md`) |
 | `tools/coop/check_msvc.ps1` | Les mêmes tests sous MSVC, en `/fp:precise` puis `/fp:fast` |
 
 `Public/` et `Private/` désignent `PanselinosPOC/Source/PanselinosPOC/Public|Private/`. Le lot ne modifie aucun fichier existant : ni contrats, ni cœurs des autres lots, ni fichiers réservés au POC.
@@ -48,6 +49,7 @@ Base : GDD v0.10 (§4.1 l'hôte fait autorité sur la propreté, la Vérité sur
 | | `TileData` | `ExportTile` de l'hôte, avec le cumul de la cellule de la tuile |
 | | `TileCheck` | empreinte d'une tuile (`TileHash`) à cet endroit du canal |
 | | `Event` | événement d'hôte (contrat 6) |
+| | `MapCoverage` (80) | carte de l'équipe (E0-19) : état complet après `Ready`, puis pixels changés toutes les 1,5 s (`CARTE.md`) |
 
 ### Arrivée d'un joueur
 
@@ -120,4 +122,4 @@ cmake --build build/coop
 ctest --test-dir build/coop --output-on-failure
 ```
 
-Pris aussi par le CMake racine de la CI (`tools/CMakeLists.txt`). Tests CTest : `coop_protocole` et `coop_scenarios` ; empreinte `coop_scenarios/coop` dans `empreintes_reference.json`. Sous Windows : `powershell -ExecutionPolicy Bypass -File tools/coop/check_msvc.ps1`.
+Pris aussi par le CMake racine de la CI (`tools/CMakeLists.txt`). Tests CTest : `coop_protocole`, `coop_scenarios` et `coop_carte` ; empreintes `coop_scenarios/coop` et `coop_carte/coop_carte` dans `empreintes_reference.json`. Sous Windows : `powershell -ExecutionPolicy Bypass -File tools/coop/check_msvc.ps1`.

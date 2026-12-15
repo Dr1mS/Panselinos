@@ -106,13 +106,30 @@ target_compile_options(sim_coop PRIVATE ${PAN_STRICT_WARNINGS} ${PAN_FP_FLAGS})
 target_compile_definitions(sim_coop PRIVATE
   PAN_BALANCE_DATA="${PAN_ROOT}/PanselinosPOC/Data/Balance/ere0.json")
 
+# Carte partagée en coop : le cœur de la couverture du lot E0-19 (lecture seule),
+# transporté par le protocole du lot.
+add_library(pan_coop_map STATIC
+  ${PAN_SRC}/Private/Map/PanMapCoverage.cpp
+  ${PAN_SRC}/Private/Map/PanMapGeometry.cpp)
+target_include_directories(pan_coop_map PUBLIC ${PAN_SRC}/Public PRIVATE ${PAN_SRC}/Private/GroundPatch)
+target_compile_options(pan_coop_map PRIVATE ${PAN_FP_FLAGS})
+target_link_libraries(pan_coop_map PUBLIC pan_coop_deps)
+
+add_executable(sim_carte_coop sim_carte_coop.cpp)
+target_link_libraries(sim_carte_coop PRIVATE pan_coop pan_coop_scenario pan_coop_map)
+target_compile_options(sim_carte_coop PRIVATE ${PAN_STRICT_WARNINGS} ${PAN_FP_FLAGS})
+target_compile_definitions(sim_carte_coop PRIVATE
+  PAN_BALANCE_DATA="${PAN_ROOT}/PanselinosPOC/Data/Balance/ere0.json")
+
 if(PAN_FAST_FP AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
   # g++ ignore les pragmas de mode flottant : l'empreinte peut changer, ce n'est
   # pas une configuration d'Unreal (MSVC sous Windows, clang sous Linux).
   message(WARNING "PAN_FAST_FP avec g++ : empreinte de référence non vérifiée")
   target_compile_definitions(sim_coop PRIVATE PAN_SKIP_REFERENCE_HASH)
+  target_compile_definitions(sim_carte_coop PRIVATE PAN_SKIP_REFERENCE_HASH)
 endif()
 
 # Noms CTest préfixés par le lot ; l'empreinte s'écrit « EMPREINTE <nom>=<hex> ».
 add_test(NAME coop_protocole COMMAND test_coop)
 add_test(NAME coop_scenarios COMMAND sim_coop)
+add_test(NAME coop_carte COMMAND sim_carte_coop)

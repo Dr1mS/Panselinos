@@ -124,6 +124,13 @@ namespace Pan::Coop
 				Listener->OnReady();
 				return true;
 			}
+			case MsgType::MapCoverage:
+			{
+				++Stats.MapMessages;
+				Stats.MapBytes += Payload.size();
+				Listener->OnMapCoverage(Payload);
+				return true;
+			}
 			case MsgType::Footprint:
 			{
 				Listener->OnFootprint(Payload);

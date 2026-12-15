@@ -201,6 +201,140 @@ namespace
 
 	// ------------------------------------------------------------------------
 
+	/** Partage en coop (format 2) : niveaux, fusion au maximum, sorties, débit borné. */
+	void TestCoverageMerge()
+	{
+		Site S;
+		S.L = MapTest::MakePlane(MapTest::kApollo11LatDeg, MapTest::kApollo11LonDeg);
+		CleanlinessAuthority A, B;
+		const std::vector<Vec3d> Focus = { MapTest::At(S.L, 230.0, 40.0) };
+		A.UpdateResidency(Focus);
+		B.UpdateResidency(Focus);
+		// Deux masques qui se recouvrent en partie (deux hôtes de zone, Proposition PR 20).
+		Site SB = S;
+		MapTest::SweepRect(A, S.L, 200.0, -20.0, 30.0, 30.0, 600, S.Seq, S.TimeMs);
+		MapTest::SweepRect(B, SB.L, 215.0, -10.0, 30.0, 12.0, 600, SB.Seq, SB.TimeMs);
+		MapTest::Sweep(B, SB.L, 215.0, 10.0, 215.0, 120.0, 20, SB.Seq, SB.TimeMs);  // un trait de brosse
+
+		MapCoverage MapA, MapB;
+		UpdateAll(MapA, A, Focus, true);
+		UpdateAll(MapB, B, Focus, true);
+
+		// Pixels : 16 niveaux seulement (multiples de 17), et le trait de brosse reste visible.
+		bool bLevels = true;
+		std::vector<const TileThumb*> Tiles;
+		MapB.AllTiles(Tiles);
+		size_t Faint = 0;
+		for (const TileThumb* T : Tiles)
+		{
+			for (int I = 0; I < kThumbPixels; ++I)
+			{
+				bLevels = bLevels && T->Px[I] % kLevelStep == 0;
+				Faint += (T->Px[I] > 0 && T->Px[I] < 255) ? 1u : 0u;
+			}
+		}
+		CHECK(bLevels);
+		CHECK(Faint > 0);
+
+		// Fusion au maximum : A puis B = B puis A = deux fois chaque = états complets croisés.
+		std::vector<uint8_t> FullA, FullB, DeltaA, DeltaB;
+		MapA.ExportAll(FullA);
+		MapB.ExportAll(FullB);
+		MapA.TakeDelta(DeltaA);
+		MapB.TakeDelta(DeltaB);
+		MapCoverage AB, BA, Twice;
+		CHECK(AB.Import(DeltaA) && AB.Import(DeltaB));
+		CHECK(BA.Import(FullB) && BA.Import(FullA));
+		CHECK(Twice.Import(DeltaB) && Twice.Import(DeltaA) && Twice.Import(DeltaA) && Twice.Import(FullB));
+		CHECK(AB.StateHash() == BA.StateHash());
+		CHECK(AB.StateHash() == Twice.StateHash());
+		CHECK(AB.StateHash() != MapA.StateHash());
+		// Rien n'est perdu : chaque pixel est au moins celui de chaque source.
+		bool bDominates = true;
+		std::vector<const TileThumb*> FromA;
+		MapA.AllTiles(FromA);
+		for (const TileThumb* T : FromA)
+		{
+			const TileThumb* M = AB.Find(T->Tile);
+			for (int I = 0; M && I < kThumbPixels; ++I) bDominates = bDominates && M->Px[I] >= T->Px[I];
+			bDominates = bDominates && M;
+		}
+		CHECK(bDominates);
+		// Un joueur ne réexpédie rien de ce qu'il reçoit.
+		std::vector<uint8_t> Echo;
+		AB.TakeDelta(Echo);
+		CHECK(Echo.empty());
+
+		// Hôte de zone (sorties : 0 joueurs, 1 Vérité) et Vérité (une sortie par hôte).
+		MapCoverage HostA, HostB, Truth;
+		const size_t AToTruth = HostA.AddOutlet();
+		const size_t BToTruth = HostB.AddOutlet();
+		const size_t TruthB = Truth.AddOutlet();  // sortie 0 : hôte A
+		CHECK(HostA.NumOutlets() == 2 && Truth.NumOutlets() == 2);
+		UpdateAll(HostA, A, Focus, true);
+		UpdateAll(HostB, B, Focus, true);
+		std::vector<uint8_t> UpA, UpB, ToA, ToB, BackToA;
+		HostA.TakeDelta(UpA, AToTruth);
+		HostB.TakeDelta(UpB, BToTruth);
+		CHECK(Truth.ImportAndRelay(UpA, kPlayersOutlet) && Truth.ImportAndRelay(UpB, TruthB));
+		Truth.TakeDelta(ToA, kPlayersOutlet);
+		Truth.TakeDelta(ToB, TruthB);
+		CHECK(!ToA.empty() && !ToB.empty());
+		CHECK(ToA.size() < UpB.size() + 8);  // A ne reçoit que ce qui vient de B (rien de A en écho)
+		CHECK(HostA.ImportAndRelay(ToA, AToTruth) && HostB.ImportAndRelay(ToB, BToTruth));
+		HostA.TakeDelta(BackToA, AToTruth);
+		CHECK(BackToA.empty());  // ce qui vient de la Vérité n'y repart pas
+		CHECK(HostA.PendingDeltaTiles(kPlayersOutlet) > 0);  // mais part vers les joueurs de A
+		CHECK(HostA.StateHash() == AB.StateHash() && HostB.StateHash() == AB.StateHash() && Truth.StateHash() == AB.StateHash());
+
+		// Débit borné : par petits morceaux, le joueur finit avec la même carte.
+		MapCoverage Small, Player;
+		UpdateAll(Small, A, Focus, true);
+		size_t Parts = 0, Largest = 0;
+		for (;;)
+		{
+			std::vector<uint8_t> Part;
+			Small.TakeDelta(Part, kPlayersOutlet, 64);
+			if (Part.empty()) break;
+			++Parts;
+			Largest = std::max(Largest, Part.size());
+			CHECK(Player.Import(Part));
+		}
+		std::printf("carte : delta borné à 64 octets : %zu morceaux, le plus gros %zu octets\n", Parts, Largest);
+		CHECK(Parts > 1);
+		CHECK(Player.StateHash() == Small.StateHash());
+
+		// Un pixel ne redescend pas : une relecture d'un masque moins propre ne retire rien.
+		CleanlinessAuthority Fresh;
+		Fresh.UpdateResidency(Focus);
+		const uint64_t Before = AB.StateHash();
+		UpdateAll(AB, Fresh, Focus, false);
+		CHECK(AB.StateHash() == Before);
+
+		// Octets invalides : pas une tuile, même tuile deux fois, segment qui déborde, tronqué ;
+		// état inchangé.
+		std::vector<uint8_t> NotTile = { uint8_t(kMapVersion), 0, 1, 1, 1, 0, 0x1F };  // tuile 1 : pas une tuile
+		CHECK(!Player.Import(NotTile));
+		const MaskTileId T0 = Tiles.front()->Tile;
+		std::vector<uint8_t> Twice2 = { uint8_t(kMapVersion), 0, 2 };
+		for (uint64_t V = T0; ; V >>= 7) { Twice2.push_back(uint8_t((V & 0x7Fu) | (V >= 0x80u ? 0x80u : 0u))); if (V < 0x80u) break; }
+		std::vector<uint8_t> Seg = { 1, 0, 0x1F };  // un segment : écart 0, 2 pixels au niveau 15
+		Twice2.insert(Twice2.end(), Seg.begin(), Seg.end());
+		Twice2.push_back(0);  // écart 0 : la même tuile
+		Twice2.insert(Twice2.end(), Seg.begin(), Seg.end());
+		CHECK(!Player.Import(Twice2));
+		std::vector<uint8_t> Over = { uint8_t(kMapVersion), 0, 1 };
+		for (uint64_t V = T0; ; V >>= 7) { Over.push_back(uint8_t((V & 0x7Fu) | (V >= 0x80u ? 0x80u : 0u))); if (V < 0x80u) break; }
+		const std::vector<uint8_t> Big = { 1, 0x80, 0x07, 0xFF, 0x3F };  // écart 896, 512 pixels : hors vignette
+		Over.insert(Over.end(), Big.begin(), Big.end());
+		CHECK(!Player.Import(Over));
+		std::vector<uint8_t> Empty = { uint8_t(kMapVersion), 0, 0 };
+		CHECK(Player.Import(Empty));  // delta vide : accepté, sans effet
+		std::vector<uint8_t> Cut(DeltaA.begin(), DeltaA.end() - 1);
+		CHECK(!Player.Import(Cut));
+		CHECK(Player.StateHash() == Small.StateHash());
+	}
+
 	void TestProjection()
 	{
 		const MapTest::Plane L = MapTest::MakePlane(MapTest::kApollo11LatDeg, MapTest::kApollo11LonDeg);
@@ -476,6 +610,7 @@ int main()
 {
 	TestTexts();
 	TestCoverage();
+	TestCoverageMerge();
 	TestProjection();
 	TestRaster();
 	TestMarkers();

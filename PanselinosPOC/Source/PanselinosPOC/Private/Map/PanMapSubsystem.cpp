@@ -166,8 +166,9 @@ void UPanMapSubsystem::Tick(float DeltaSeconds)
 	SendTimerS += DeltaSeconds;
 	GlobeTimerS += DeltaSeconds;
 
-	// Hôte et solo toujours ; un joueur tant que l'hôte ne lui envoie rien (repli).
-	if (UpdateTimerS >= CoverageUpdateS && (IsAuthority() || !bReceivedFromHost))
+	// Hôte et solo autour de tous les joueurs ; un joueur autour de lui seul, en plus de ce que l'hôte
+	// lui envoie (fusion au maximum : son propre travail s'affiche sans attendre le delta de l'hôte).
+	if (UpdateTimerS >= CoverageUpdateS)
 	{
 		UpdateTimerS = 0.0;
 		UpdateCoverage();
@@ -177,7 +178,7 @@ void UPanMapSubsystem::Tick(float DeltaSeconds)
 	{
 		SendTimerS = 0.0;
 		std::vector<uint8_t> Delta;
-		Coverage->TakeDelta(Delta);
+		Coverage->TakeDelta(Delta, Mp::kPlayersOutlet, size_t(FMath::Max(CoverageMaxDeltaBytes, 0)));
 		if (!Delta.empty() && CoverageSender)
 		{
 			CoverageSender(TArray<uint8>(Delta.data(), static_cast<int32>(Delta.size())));
@@ -197,7 +198,7 @@ void UPanMapSubsystem::UpdateCoverage()
 	Pan::Cleanliness::CleanlinessAuthority* Mask = Net ? Net->GetMutableCleanliness() : nullptr;
 	if (!Mask) return;
 
-	// Autour de chaque joueur (hôte : tous ; joueur en repli : lui seul, les autres tuiles ne sont pas chez lui).
+	// Autour de chaque joueur (hôte : tous ; joueur : lui seul, les autres tuiles ne sont pas chez lui).
 	std::vector<Ct::Vec3d> Focus;
 	if (const AGameStateBase* GS = GetWorld()->GetGameState())
 	{

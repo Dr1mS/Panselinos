@@ -29,6 +29,7 @@ namespace Pan::Coop
 		case MsgType::ReplStroke: return "passage_diffuse";
 		case MsgType::Footprint: return "empreinte";
 		case MsgType::FootprintTile: return "empreintes_tuile";
+		case MsgType::MapCoverage: return "carte";
 		case MsgType::StrokeResult: return "resultat_passage";
 		case MsgType::LedgerRecord: return "registre";
 		case MsgType::TxResult: return "resultat_transaction";

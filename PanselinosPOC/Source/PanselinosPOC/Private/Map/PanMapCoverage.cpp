@@ -5,6 +5,7 @@
 #include "Cleanliness/PanCleanliness.h"
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <set>
 
@@ -25,10 +26,6 @@ namespace Pan::Map
 
 		// Écriture et lecture d'octets (petit-boutiste, entiers variables LEB128).
 		void PutU8(std::vector<uint8_t>& Out, uint8_t V) { Out.push_back(V); }
-		void PutU64(std::vector<uint8_t>& Out, uint64_t V)
-		{
-			for (int I = 0; I < 8; ++I) Out.push_back(uint8_t((V >> (8 * I)) & 0xFFu));
-		}
 		void PutVar(std::vector<uint8_t>& Out, uint64_t V)
 		{
 			while (V >= 0x80u)
@@ -71,33 +68,72 @@ namespace Pan::Map
 			}
 		};
 
-		/** Pixels d'une vignette en plages (longueur, valeur) : les bandes
-		 *  nettoyées font de longues plages de 0 et de 255. */
-		void PutRle(std::vector<uint8_t>& Out, const uint8_t* Px)
+		using DirtyBits = std::array<uint8_t, kThumbOwnedBytes>;
+
+		bool BitOf(const uint8_t* Bits, int I) { return (Bits[I >> 3] >> (I & 7)) & 1u; }
+		void SetBit(uint8_t* Bits, int I) { Bits[I >> 3] = uint8_t(Bits[I >> 3] | (1u << (I & 7))); }
+
+		/** Niveau (0..15) d'une moyenne de texels (0..255), au plus proche mais
+		 *  jamais 0 pour une moyenne non nulle. */
+		uint8_t LevelOf(uint32_t Avg255)
 		{
+			const uint32_t L = (Avg255 * uint32_t(kCoverageLevels) + 127u) / 255u;
+			return uint8_t(Avg255 == 0 ? 0u : (L == 0 ? 1u : std::min<uint32_t>(L, kCoverageLevels)));
+		}
+		uint8_t Quantize(uint8_t V) { return uint8_t(LevelOf(V) * kLevelStep); }
+
+		/** Plages d'une vignette : pixels retenus par Keep (dans l'ordre), en
+		 *  segments [écart][(longueur - 1) × 16 + niveau]. Un segment ne porte
+		 *  qu'un niveau : une bande nettoyée fait une longue plage de 15. */
+		template <class KeepFn>
+		void PutSegments(std::vector<uint8_t>& Out, const uint8_t* Px, KeepFn&& Keep)
+		{
+			std::vector<uint8_t> Body;
+			uint64_t Count = 0;
+			int Cursor = 0;
 			int I = 0;
 			while (I < kThumbPixels)
 			{
+				if (!Keep(I)) { ++I; continue; }
+				const uint8_t Level = uint8_t(Px[I] / kLevelStep);
 				int J = I + 1;
-				while (J < kThumbPixels && Px[J] == Px[I]) ++J;
-				PutVar(Out, uint64_t(J - I));
-				PutU8(Out, Px[I]);
+				while (J < kThumbPixels && Keep(J) && Px[J] / kLevelStep == Level) ++J;
+				PutVar(Body, uint64_t(I - Cursor));
+				PutVar(Body, (uint64_t(J - I - 1) << 4) | Level);
+				++Count;
+				Cursor = J;
 				I = J;
 			}
+			PutVar(Out, Count);
+			Out.insert(Out.end(), Body.begin(), Body.end());
 		}
 
-		bool GetRle(Reader& R, uint8_t* Px)
+		struct Segment
 		{
-			int I = 0;
-			while (I < kThumbPixels && R.bOk)
+			uint16_t Pos = 0;
+			uint16_t Len = 0;
+			uint8_t Level = 0;
+		};
+
+		bool GetSegments(Reader& R, std::vector<Segment>& Out)
+		{
+			const uint64_t Count = R.Var();
+			if (!R.bOk || Count > uint64_t(kThumbPixels)) return false;
+			uint64_t Cursor = 0;
+			for (uint64_t K = 0; K < Count; ++K)
 			{
-				const uint64_t Run = R.Var();
-				const uint8_t V = R.U8();
-				if (Run == 0 || Run > uint64_t(kThumbPixels - I)) return false;
-				std::memset(Px + I, V, size_t(Run));
-				I += int(Run);
+				const uint64_t Skip = R.Var();
+				const uint64_t Code = R.Var();
+				if (!R.bOk) return false;
+				const uint64_t Len = (Code >> 4) + 1;
+				const uint64_t Level = Code & 15u;
+				if (Level > uint64_t(kCoverageLevels) || Skip > uint64_t(kThumbPixels) || Len > uint64_t(kThumbPixels)) return false;
+				const uint64_t Pos = Cursor + Skip;
+				if (Pos + Len > uint64_t(kThumbPixels)) return false;
+				Out.push_back(Segment{ uint16_t(Pos), uint16_t(Len), uint8_t(Level) });
+				Cursor = Pos + Len;
 			}
-			return R.bOk && I == kThumbPixels;
+			return true;
 		}
 
 		bool AllZero(const uint8_t* Px)
@@ -125,7 +161,7 @@ namespace Pan::Map
 		std::map<MaskTileId, std::unique_ptr<TileThumb>> Tiles;  // ordonnées : export et empreinte stables
 		std::map<MaskTileId, uint32_t> SeenRevision;              // hôte : révision du masque déjà lue
 		std::map<MaskTileId, AreaCm2> FoldedTiles;                // tuile repliée -> aire versée à sa cellule
-		std::set<MaskTileId> Dirty;                               // changées depuis le dernier TakeDelta
+		std::vector<std::map<MaskTileId, DirtyBits>> Outlets;     // par sortie : pixels à envoyer
 		std::vector<uint8_t> Scratch;
 		uint32_t NextStamp = 1;
 		size_t Refreshed = 0;
@@ -137,6 +173,7 @@ namespace Pan::Map
 		: P(new Impl), Config(InConfig)
 	{
 		if (Config.MaxTiles < 1) Config.MaxTiles = 1;
+		P->Outlets.resize(1);  // kPlayersOutlet
 	}
 
 	MapCoverage::~MapCoverage() = default;
@@ -190,21 +227,62 @@ namespace Pan::Map
 					Folded[CleanlinessAuthority::CellOfTile(Tile)] += Area;
 					I.FoldedTiles[Tile] = Area;
 				}
-				I.Dirty.erase(Tile);
+				for (auto& Outlet : I.Outlets) Outlet.erase(Tile);
 				I.Tiles.erase(Oldest);
 			}
 		}
 	}
 
+	namespace
+	{
+		/** Écrit les pixels (déjà en niveaux) : au maximum de l'existant si bMax.
+		 *  Les pixels changés partent sur toutes les sorties sauf Except
+		 *  (kNoOutlet : toutes ; SIZE_MAX - 1 : aucune). Vrai si un pixel a changé. */
+		constexpr size_t kNoRelay = size_t(-2);
+
+		bool WritePixels(MapCoverage::Impl& I, std::map<CellId, AreaCm2>& Folded, MaskTileId Tile,
+			const uint8_t* Px, bool bMax, size_t Except);
+	}
+
 	void MapCoverage::SetTile(MaskTileId Tile, const uint8_t* Px)
 	{
-		TileThumb* T = Ensure(*P, Folded, Tile);
-		if (!T) return;
-		std::memcpy(T->Px, Px, kThumbPixels);
-		T->Stamp = P->NextStamp++;
-		P->Dirty.insert(Tile);
-		++Rev;
+		uint8_t Q[kThumbPixels];
+		for (int I = 0; I < kThumbPixels; ++I) Q[I] = Quantize(Px[I]);
+		if (WritePixels(*P, Folded, Tile, Q, false, kNoOutlet)) ++Rev;
 		FoldOldest(*P, Folded, Config.MaxTiles);
+	}
+
+	namespace
+	{
+		bool WritePixels(MapCoverage::Impl& I, std::map<CellId, AreaCm2>& Folded, MaskTileId Tile,
+			const uint8_t* Px, bool bMax, size_t Except)
+		{
+			TileThumb* T = nullptr;
+			auto It = I.Tiles.find(Tile);
+			if (It != I.Tiles.end()) T = It->second.get();
+			else if (!AllZero(Px)) T = Ensure(I, Folded, Tile);
+			if (!T) return false;
+			DirtyBits Changed{};
+			bool bAny = false;
+			for (int K = 0; K < kThumbPixels; ++K)
+			{
+				const uint8_t V = bMax ? std::max(T->Px[K], Px[K]) : Px[K];
+				if (V == T->Px[K]) continue;
+				T->Px[K] = V;
+				SetBit(Changed.data(), K);
+				bAny = true;
+			}
+			if (!bAny) return false;
+			T->Stamp = I.NextStamp++;
+			if (Except == kNoRelay) return true;
+			for (size_t O = 0; O < I.Outlets.size(); ++O)
+			{
+				if (O == Except) continue;
+				DirtyBits& D = I.Outlets[O][Tile];
+				for (int B = 0; B < kThumbOwnedBytes; ++B) D[size_t(B)] = uint8_t(D[size_t(B)] | Changed[size_t(B)]);
+			}
+			return true;
+		}
 	}
 
 	// ------------------------------------------------------------------------
@@ -257,22 +335,21 @@ namespace Pan::Map
 					const uint8_t* Row = P->Scratch.data() + RowBase + size_t(Y) * W;
 					for (uint32_t X = 0; X < Block; ++X) Sum += Row[X] >= kMinTexelCoverage ? Row[X] : 0u;
 				}
-				// Au plus proche, mais jamais 0 dès qu'un vrai trait passe : le moindre passage se voit.
+				// Au plus proche des 16 niveaux, mais jamais 0 dès qu'un vrai trait passe : le moindre
+				// passage se voit. Jamais en dessous de ce que la carte montre déjà (le sol ne se
+				// resalit pas ; une tuile rechargée « matérialisée » ne fait rien perdre).
 				const uint32_t V = (Sum + BlockArea / 2) / BlockArea;
-				Px[BY * kThumbSide + BX] = uint8_t(Sum < kMinBlockSum ? 0u : (V == 0 ? 1u : V));
+				const uint8_t L = uint8_t(Sum < kMinBlockSum ? 0u : LevelOf(V == 0 ? 1u : std::min<uint32_t>(V, 255u)));
+				uint8_t& Out = Px[BY * kThumbSide + BX];
+				Out = std::max<uint8_t>(Out, uint8_t(L * kLevelStep));
 			}
 		}
 		++P->Refreshed;
 
-		if (Existing == P->Tiles.end())
-		{
-			if (AllZero(Px)) return false;  // tuile chargée mais jamais nettoyée : rien sur la carte
-		}
-		else if (std::memcmp(Existing->second->Px, Px, kThumbPixels) == 0)
-		{
-			return false;
-		}
-		SetTile(Tile, Px);
+		// Tuile chargée mais jamais nettoyée : rien sur la carte (WritePixels ne crée rien de vide).
+		if (!WritePixels(*P, Folded, Tile, Px, true, kNoOutlet)) return false;
+		++Rev;
+		FoldOldest(*P, Folded, Config.MaxTiles);
 		return true;
 	}
 
@@ -330,25 +407,56 @@ namespace Pan::Map
 	// Transport : delta, état complet, import.
 	// ------------------------------------------------------------------------
 
-	void MapCoverage::TakeDelta(std::vector<uint8_t>& Out)
+	size_t MapCoverage::AddOutlet()
+	{
+		P->Outlets.emplace_back();
+		return P->Outlets.size() - 1;
+	}
+
+	size_t MapCoverage::NumOutlets() const { return P->Outlets.size(); }
+
+	size_t MapCoverage::PendingDeltaTiles(size_t Outlet) const
+	{
+		return Outlet < P->Outlets.size() ? P->Outlets[Outlet].size() : 0;
+	}
+
+	// Format (petit-boutiste, entiers variables) :
+	//   [version][genre : 0 delta, 1 état complet][nombre de tuiles]
+	//   par tuile, identifiants croissants : [écart à la précédente][segments]
+	//   segments : [nombre] puis [écart au segment précédent][(longueur - 1) × 16 + niveau]
+	//   état complet seulement : [nombre de cellules repliées] puis [écart][aire cm²]
+
+	void MapCoverage::TakeDelta(std::vector<uint8_t>& Out, size_t Outlet, size_t MaxBytes)
 	{
 		Out.clear();
-		std::vector<const TileThumb*> List;
-		for (MaskTileId Tile : P->Dirty)
+		if (Outlet >= P->Outlets.size()) return;
+		std::map<MaskTileId, DirtyBits>& Dirty = P->Outlets[Outlet];
+		std::vector<uint8_t> Body;
+		uint64_t Count = 0;
+		MaskTileId Prev = 0;
+		auto It = Dirty.begin();
+		while (It != Dirty.end())
 		{
-			auto It = P->Tiles.find(Tile);
-			if (It != P->Tiles.end()) List.push_back(It->second.get());
+			auto T = P->Tiles.find(It->first);
+			if (T == P->Tiles.end()) { It = Dirty.erase(It); continue; }
+			const size_t Mark = Body.size();
+			PutVar(Body, It->first - Prev);
+			const DirtyBits& Bits = It->second;
+			PutSegments(Body, T->second->Px, [&Bits](int I) { return BitOf(Bits.data(), I); });
+			if (MaxBytes > 0 && Count > 0 && Body.size() + 16 > MaxBytes)
+			{
+				Body.resize(Mark);  // la suite au prochain appel
+				break;
+			}
+			Prev = It->first;
+			++Count;
+			It = Dirty.erase(It);
 		}
-		P->Dirty.clear();
-		if (List.empty()) return;
+		if (Count == 0) return;
 		PutU8(Out, uint8_t(kMapVersion));
 		PutU8(Out, kFormatDelta);
-		PutVar(Out, List.size());
-		for (const TileThumb* T : List)
-		{
-			PutU64(Out, T->Tile);
-			PutRle(Out, T->Px);
-		}
+		PutVar(Out, Count);
+		Out.insert(Out.end(), Body.begin(), Body.end());
 	}
 
 	void MapCoverage::ExportAll(std::vector<uint8_t>& Out) const
@@ -357,71 +465,90 @@ namespace Pan::Map
 		PutU8(Out, uint8_t(kMapVersion));
 		PutU8(Out, kFormatFull);
 		PutVar(Out, P->Tiles.size());
+		MaskTileId Prev = 0;
 		for (const auto& Entry : P->Tiles)
 		{
-			PutU64(Out, Entry.first);
-			PutRle(Out, Entry.second->Px);
+			PutVar(Out, Entry.first - Prev);
+			Prev = Entry.first;
+			const uint8_t* Px = Entry.second->Px;
+			PutSegments(Out, Px, [Px](int I) { return Px[I] != 0; });
 		}
 		PutVar(Out, Folded.size());
+		CellId PrevCell = 0;
 		for (const auto& Entry : Folded)
 		{
-			PutU64(Out, Entry.first);
+			PutVar(Out, Entry.first - PrevCell);
+			PrevCell = Entry.first;
 			PutVar(Out, uint64_t(Entry.second));
 		}
 	}
 
 	bool MapCoverage::Import(const std::vector<uint8_t>& Data)
 	{
+		return ImportAndRelay(Data, kNoRelay);
+	}
+
+	bool MapCoverage::ImportAndRelay(const std::vector<uint8_t>& Data, size_t FromOutlet)
+	{
 		Reader R{ Data.data(), Data.size() };
 		if (R.U8() != uint8_t(kMapVersion)) return false;
 		const uint8_t Kind = R.U8();
 		if (!R.bOk || (Kind != kFormatDelta && Kind != kFormatFull)) return false;
 		const uint64_t Count = R.Var();
-		if (!R.bOk || Count > kMaxImportTiles) return false;
+		if (!R.bOk || Count > kMaxImportTiles || Count > Data.size()) return false;
 
 		// Tout décoder avant de toucher à l'état.
-		struct Entry { MaskTileId Tile; uint8_t Px[kThumbPixels]; };
+		struct Entry { MaskTileId Tile; size_t First; size_t Num; };
 		std::vector<Entry> Entries;
-		Entries.resize(static_cast<size_t>(Count));
-		for (Entry& E : Entries)
+		std::vector<Segment> Segs;
+		Entries.reserve(static_cast<size_t>(Count));
+		MaskTileId Tile = 0;
+		for (uint64_t K = 0; K < Count; ++K)
 		{
-			E.Tile = R.U64();
-			if (!GetRle(R, E.Px)) return false;
+			const uint64_t Step = R.Var();
+			if (!R.bOk || (K > 0 && Step == 0) || Step > UINT64_MAX - Tile) return false;
+			Tile += Step;
 			MaskTileFrame Unused;
-			if (!ThumbTileFrame(E.Tile, Unused)) return false;
+			if (!ThumbTileFrame(Tile, Unused)) return false;
+			const size_t First = Segs.size();
+			if (!GetSegments(R, Segs)) return false;
+			Entries.push_back(Entry{ Tile, First, Segs.size() - First });
 		}
 		std::map<CellId, AreaCm2> NewFolded;
 		if (Kind == kFormatFull)
 		{
 			const uint64_t NumFolded = R.Var();
-			if (!R.bOk || NumFolded > kMaxImportTiles) return false;
+			if (!R.bOk || NumFolded > kMaxImportTiles || NumFolded > Data.size()) return false;
+			CellId Cell = 0;
 			for (uint64_t K = 0; K < NumFolded; ++K)
 			{
-				const CellId Cell = R.U64();
+				const uint64_t Step = R.Var();
 				const uint64_t Area = R.Var();
-				if (!R.bOk || Area > uint64_t(INT64_MAX)) return false;
+				if (!R.bOk || (K > 0 && Step == 0) || Step > UINT64_MAX - Cell || Area > uint64_t(INT64_MAX)) return false;
+				Cell += Step;
 				NewFolded[Cell] = AreaCm2(Area);
 			}
 		}
 		if (!R.bOk || R.Pos != R.Size) return false;
 
-		if (Kind == kFormatFull)
+		bool bChanged = false;
+		for (const auto& Entry : NewFolded)
 		{
-			P->Tiles.clear();
-			P->FoldedTiles.clear();
-			P->Dirty.clear();
-			Folded = NewFolded;
+			AreaCm2& Mine = Folded[Entry.first];
+			if (Entry.second > Mine) { Mine = Entry.second; bChanged = true; }
 		}
 		for (const Entry& E : Entries)
 		{
-			TileThumb* T = Ensure(*P, Folded, E.Tile);
-			if (!T) continue;
-			std::memcpy(T->Px, E.Px, kThumbPixels);
-			T->Stamp = P->NextStamp++;
+			// Pixels reçus (les autres : 0, sans effet au maximum).
+			uint8_t Px[kThumbPixels] = {};
+			for (size_t S = E.First; S < E.First + E.Num; ++S)
+			{
+				std::memset(Px + Segs[S].Pos, Segs[S].Level * kLevelStep, Segs[S].Len);
+			}
+			if (WritePixels(*P, Folded, E.Tile, Px, true, FromOutlet)) bChanged = true;
 		}
-		P->Dirty.clear();  // un joueur ne réexpédie pas ce qu'il reçoit
 		FoldOldest(*P, Folded, Config.MaxTiles);
-		++Rev;
+		if (bChanged) ++Rev;
 		return true;
 	}
 

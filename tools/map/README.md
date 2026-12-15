@@ -52,10 +52,14 @@ ctest --test-dir build -R carte --output-on-failure
   état complet rejoués à l'identique chez un joueur, paquets invalides refusés,
   repli en cellules sans perte d'aire), projection, propreté (un trait de brosse de
   2 cm reste visible), relief, repères, carte de poche, globe.
-  `EMPREINTE carte=97a5984462b1eea3`.
+  `EMPREINTE carte=8cea951d8cbee9f1`.
 - `carte_scenario` : fin d'ère 0 (9 028 m², 128 vignettes, 182 Kio, état complet de
-  18 845 octets pour un joueur qui arrive), de la vue à 3 km à la Lune entière.
-  `EMPREINTE fin_ere0=dd14d89a420ad5a7`.
+  13 077 octets pour un joueur qui arrive), de la vue à 3 km à la Lune entière.
+  `EMPREINTE fin_ere0=f21747e992230683`.
+
+Empreintes changées le 15 décembre 2026 par la carte partagée en coop (format 2 :
+16 niveaux par pixel, pixels changés seulement, fusion au maximum ; voir
+`tools/coop/CARTE.md`).
 
 Mêmes empreintes avec g++ 13 (C++17), clang 18 (C++20) et clang 18 en fast-math
 (2026-12-15). MSVC : `check_msvc.ps1` sur le PC.
@@ -84,8 +88,12 @@ python3 -I tools/map/maquette.py /tmp/carte /tmp/carte_png
   3 sous-échantillons sur 8, et un pixel qu'à partir de 4 texels pleins.
 - **L'hôte lit, les joueurs reçoivent.** L'hôte relit le masque autour de chaque
   joueur 3 fois par seconde (rectangle changé seulement, 4 tuiles entières au plus
-  par appel ≈ 5 ms) et envoie les vignettes changées toutes les 1,5 s. Un joueur
-  qui arrive reçoit tout (18 Kio en fin d'ère 0).
+  par appel ≈ 5 ms) et envoie les pixels changés toutes les 1,5 s (message 80 de la
+  coop, 0,26 Kio/s par joueur à 8). Un joueur qui arrive reçoit tout (13 Kio en fin
+  d'ère 0) ; il relit aussi son propre masque, et tout se fusionne au maximum
+  (`tools/coop/CARTE.md`).
+- **16 niveaux par pixel.** Une carte n'a pas besoin de 256 nuances : 0 à 15
+  (rangés ×17), le moindre trait restant au moins à 1.
 - **Une projection pour tout.** Orthographique, centrée sur le joueur (poche) ou
   sur le point visé (globe) : à 3 km c'est une carte à plat, à 3 700 km c'est la
   Lune vue de face. Nord en haut ; la boussole d'E0-20 donne le cap.
@@ -119,6 +127,6 @@ propriétaire d'E0-1.
 - Relief global : seul le MNT NAC d'Apollo 11 est branché ; au-delà de ~3,5 km la
   carte est un disque gris. Un relief LOLA global (même format `.json` + `.f32`)
   est à produire sur le PC (voir `INTEGRATION.md`).
-- Transport des deltas en coop (E0-10), repères du QG et des dépôts avancés
+- Repères du QG et des dépôts avancés
   (E0-18), des fusées (E0-16), des capsules ; textes dans la table de la visière
   (E0-20) ; matériau holographique du globe (E0-21).
