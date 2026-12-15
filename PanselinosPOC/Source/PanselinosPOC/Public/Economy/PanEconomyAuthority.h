@@ -92,6 +92,8 @@ namespace Pan::Economy
 		ToolModifiers GetToolModifiers(ToolId Tool) const override;
 		bool IsToolUnlocked(ToolId Tool) const override;
 		bool IsMachineUnlocked(MachineId Machine) const override;
+		PlayerModifiers GetPlayerModifiers() const override { return PlayerMods; }
+		bool IsFeatureUnlocked(FeatureId Feature) const override { return (Features & FeatureBit(Feature)) != 0; }
 		uint64_t StateHash() const override;
 
 		// ---------------------------------------------------------------
@@ -205,6 +207,8 @@ namespace Pan::Economy
 		ToolModifiers Mods[kNumEra0Tools];
 		bool ToolUnlocked[kNumEra0Tools] = {};
 		std::set<MachineId> Machines;
+		PlayerModifiers PlayerMods;  // joueur (toute l'équipe), ajout du 15 décembre 2026
+		uint32_t Features = 0;       // masque FeatureBit
 
 		// Liste de E0-8 (hors état).
 		bool bHasHeritageList = false;

@@ -4,6 +4,7 @@
 
 #include "Contracts/PanContractsCore.h"
 #include "Contracts/PanTools.h"
+#include "Contracts/PanPlayer.h"
 #include "Contracts/PanHeritage.h"
 #include "Contracts/PanCleaning.h"
 #include "Contracts/PanEconomy.h"

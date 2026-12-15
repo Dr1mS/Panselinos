@@ -157,6 +157,28 @@ namespace Pan::ProgSim
 		return false;
 	}
 
+	C::PlayerModifiers EconomyStub::GetPlayerModifiers() const
+	{
+		// Ordre du catalogue, comme E0-4 (composition entière, plafonnée).
+		C::PlayerModifiers M;
+		for (size_t I = 0; I < Bal.Matrix.size(); ++I)
+			if (Purchased[I])
+				for (const C::MatrixEffect& E : Bal.Matrix[I].Effects)
+					if (E.Kind == C::MatrixEffectKind::PlayerModifier)
+						M.Compose(E.Player, E.Factor);
+		return M;
+	}
+
+	bool EconomyStub::IsFeatureUnlocked(C::FeatureId Feature) const
+	{
+		for (size_t I = 0; I < Bal.Matrix.size(); ++I)
+			if (Purchased[I])
+				for (const C::MatrixEffect& E : Bal.Matrix[I].Effects)
+					if (E.Kind == C::MatrixEffectKind::UnlockFeature && E.Feature == Feature)
+						return true;
+		return false;
+	}
+
 	uint64_t EconomyStub::StateHash() const
 	{
 		uint64_t H = C::kFnvOffset;
