@@ -53,7 +53,8 @@ namespace
 		const float Cs = FMath::Cos(Angle), Sn = FMath::Sin(Angle);
 		TArray<FVector2f> Poly;
 		for (const FVector2f& P : Pts) Poly.Add(At + FVector2f(P.X * Cs - P.Y * Sn, P.X * Sn + P.Y * Cs));
-		Poly.Add(Poly[0]);
+		const FVector2f First = Poly[0];  // copie : ajouter un élément du tableau à lui-même déclenche une assertion
+		Poly.Add(First);
 		FSlateDrawElement::MakeLines(Out, Layer, G.ToPaintGeometry(), Poly, ESlateDrawEffect::None, C, true, 2.5f);
 	}
 }

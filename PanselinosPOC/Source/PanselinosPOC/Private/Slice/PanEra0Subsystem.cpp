@@ -7,6 +7,9 @@
 #include "Depot/PanDepotActor.h"
 #include "Economy/PanEconomyAuthority.h"
 #include "Economy/PanEconomyCatalog.h"
+#include "Hq/PanHq.h"
+#include "Hub/PanHubActor.h"
+#include "Misc/CommandLine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -32,11 +35,59 @@ struct UPanEra0Subsystem::FSink final : public Pan::Contracts::IGameEventSink
 		{
 			return;
 		}
-		if (Owner->Tools && Owner->Economy)
-		{
-			Owner->Tools->SyncEconomy(Owner->Economy.Get());
-		}
-		for (TActorIterator<APawn> It(Owner->GetWorld()); It; ++It)
+		Owner->ResyncTools();
+	}
+};
+
+/** L'économie telle que la voient les outils : un nœud qui arrive en capsule (QG, E0-18) n'est
+ *  débloqué qu'à l'atterrissage. Tout le reste passe tel quel. */
+struct UPanEra0Subsystem::FToolEconomyView final : public Pan::Contracts::IEconomyAuthority
+{
+	UPanEra0Subsystem* Owner = nullptr;
+	Pan::Contracts::IEconomyAuthority* Inner() const { return Owner ? Owner->Economy.Get() : nullptr; }
+	Pan::Contracts::TxRecord Submit(const Pan::Contracts::TxRequest& Request) override
+	{
+		return Inner() ? Inner()->Submit(Request) : Pan::Contracts::TxRecord{};
+	}
+	Pan::Contracts::WalletView GetWallet() const override { return Inner() ? Inner()->GetWallet() : Pan::Contracts::WalletView{}; }
+	void GetMatrix(std::vector<Pan::Contracts::MatrixNodeView>& Out) const override { if (Inner()) Inner()->GetMatrix(Out); }
+	Pan::Contracts::ToolModifiers GetToolModifiers(Pan::Contracts::ToolId Tool) const override
+	{
+		return Inner() ? Inner()->GetToolModifiers(Tool) : Pan::Contracts::ToolModifiers{};
+	}
+	bool IsToolUnlocked(Pan::Contracts::ToolId Tool) const override
+	{
+		if (!Inner() || !Inner()->IsToolUnlocked(Tool)) return false;
+		return !Owner->Hq || Owner->Hq->IsNodeDelivered(Pan::Contracts::KeyToId(Pan::Contracts::ToolKey(Tool)));
+	}
+	bool IsMachineUnlocked(Pan::Contracts::MachineId Machine) const override
+	{
+		if (!Inner() || !Inner()->IsMachineUnlocked(Machine)) return false;
+		return !Owner->Hq || Owner->Hq->IsNodeDelivered(Pan::Contracts::KeyToId(Pan::Contracts::MachineKey(Machine)));
+	}
+	uint64_t StateHash() const override { return Inner() ? Inner()->StateHash() : 0; }
+};
+
+const Pan::Contracts::IEconomyAuthority* UPanEra0Subsystem::GetToolEconomy() const
+{
+	return Economy ? static_cast<const Pan::Contracts::IEconomyAuthority*>(ToolEconomy.Get()) : nullptr;
+}
+
+void UPanEra0Subsystem::SetHq(const Pan::Hq::HqAuthority* InHq)
+{
+	Hq = InHq;
+	ResyncTools();
+}
+
+void UPanEra0Subsystem::ResyncTools()
+{
+	if (Tools && Economy)
+	{
+		Tools->SyncEconomy(GetToolEconomy());
+	}
+	if (UWorld* World = GetWorld())
+	{
+		for (TActorIterator<APawn> It(World); It; ++It)
 		{
 			if (UPanCleaningToolComponent* Comp = It->FindComponentByClass<UPanCleaningToolComponent>())
 			{
@@ -44,7 +95,7 @@ struct UPanEra0Subsystem::FSink final : public Pan::Contracts::IGameEventSink
 			}
 		}
 	}
-};
+}
 
 UPanEra0Subsystem::UPanEra0Subsystem() = default;
 UPanEra0Subsystem::~UPanEra0Subsystem() = default;
@@ -64,6 +115,8 @@ void UPanEra0Subsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
 	Bus = MakeUnique<Pan::Contracts::GameEventBus>();
+	ToolEconomy = MakeShared<FToolEconomyView>();
+	ToolEconomy->Owner = this;
 }
 
 Pan::Economy::EconomyAuthority* UPanEra0Subsystem::GetEconomy() const
@@ -108,6 +161,9 @@ void UPanEra0Subsystem::OnWorldBeginPlay(UWorld& InWorld)
 				Pan::Economy::EconomyOptions Options;
 				Options.bIsAuthority = bAuthority;
 				Economy = MakeShared<Pan::Economy::EconomyAuthority>(Catalog, Options);
+				// Achats, ventes et déblocages sur le bus : le QG (capsules), le son, le récit et la
+				// télémétrie les attendent. Rien ne les y branchait jusqu'ici.
+				Economy->SetEventSink(Bus.Get());
 			}
 		}
 		if (!Economy)
@@ -123,7 +179,7 @@ void UPanEra0Subsystem::OnWorldBeginPlay(UWorld& InWorld)
 		Tools = MakeShared<Pan::CleaningTools::ToolHost>(UPanCleaningToolComponent::LoadToolBalance());
 		if (Economy)
 		{
-			Tools->SyncEconomy(Economy.Get());
+			Tools->SyncEconomy(GetToolEconomy());
 		}
 		PurchaseSink = MakeShared<FSink>();
 		PurchaseSink->Owner = this;
@@ -133,6 +189,20 @@ void UPanEra0Subsystem::OnWorldBeginPlay(UWorld& InWorld)
 		for (TActorIterator<APanDepotActor> It(&InWorld); It; ++It)
 		{
 			It->SetEconomy(Economy.Get());
+		}
+	}
+
+	// Hub (vague 3) : QG, pas de tir, art et son, sur chaque machine d'une carte qui a un dépôt.
+	if (!FParse::Param(FCommandLine::Get(), TEXT("PanSansHub")))
+	{
+		bool bHasDepot = false;
+		for (TActorIterator<APanDepotActor> It(&InWorld); It; ++It) { bHasDepot = true; break; }
+		if (bHasDepot)
+		{
+			FActorSpawnParameters Params;
+			Params.Name = TEXT("PanHub");
+			Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			InWorld.SpawnActor<APanHubActor>(APanHubActor::StaticClass(), FTransform::Identity, Params);
 		}
 	}
 

@@ -20,7 +20,11 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
+#include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Dom/JsonObject.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
 #include "TextureResource.h"
 
 namespace Ct = Pan::Contracts;
@@ -28,6 +32,38 @@ namespace Mp = Pan::Map;
 
 namespace
 {
+	/** Nom d'un site du patrimoine dans Data/Heritage/textes_fr.json (E0-8), lu une fois ; la clé sinon. */
+	std::string HeritageName(const std::string& NameKey, const std::string& Fallback)
+	{
+		static TMap<FString, FString> Names;
+		static bool bLoaded = false;
+		if (!bLoaded)
+		{
+			bLoaded = true;
+			FString Json;
+			if (FFileHelper::LoadFileToString(Json, *FPaths::Combine(FPaths::ProjectDir(), TEXT("Data/Heritage/textes_fr.json"))))
+			{
+				TSharedPtr<FJsonObject> Root;
+				const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Json);
+				const TSharedPtr<FJsonObject>* Texts = nullptr;
+				if (FJsonSerializer::Deserialize(Reader, Root) && Root.IsValid() && Root->TryGetObjectField(TEXT("textes"), Texts))
+				{
+					for (const auto& Pair : (*Texts)->Values)
+					{
+						FString V;
+						if (Pair.Value.IsValid() && Pair.Value->TryGetString(V)) Names.Add(FString(Pair.Key), MoveTemp(V));
+					}
+				}
+			}
+		}
+		if (const FString* V = Names.Find(UTF8_TO_TCHAR(NameKey.c_str())))
+		{
+			const FTCHARToUTF8 Utf8(**V);
+			return std::string(Utf8.Get(), Utf8.Length());
+		}
+		return Fallback;
+	}
+
 	/** Relief de la carte : le MNT NAC d'Apollo 11 là où il couvre, sinon le relief
 	 *  global (LOLA, à produire sur le PC), sinon rien (la carte reste grise).
 	 *  Covers() avant HeightAt() : pas de test de NaN, faux sous /fp:fast. */
@@ -62,6 +98,7 @@ namespace
 }
 
 UPanMapSubsystem::UPanMapSubsystem() = default;
+UPanMapSubsystem::UPanMapSubsystem(FVTableHelper& Helper) : Super(Helper) {}
 UPanMapSubsystem::~UPanMapSubsystem() = default;
 
 UPanMapSubsystem* UPanMapSubsystem::Get(const UWorld* World)
@@ -315,7 +352,7 @@ void UPanMapSubsystem::GatherMarkers(const APlayerController* LocalPC, std::vect
 			M.Kind = Mp::MarkerKind::Heritage;
 			M.Where = Site.Base.Center;
 			M.Id = Site.Base.Site;
-			M.Label = Site.Base.Key == "apollo11" ? std::string("Apollo 11") : Site.Base.Key;  // Proposition : table de chaînes à l'intégration
+			M.Label = HeritageName(Site.NameKey, Site.Base.Key == "apollo11" ? std::string("Apollo 11") : Site.Base.Key);
 			Out.push_back(MoveTemp(M));
 		}
 	}

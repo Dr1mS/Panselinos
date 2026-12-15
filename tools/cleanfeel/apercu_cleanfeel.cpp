@@ -510,7 +510,7 @@ int main(int Argc, char** Argv)
 		Pan::CleanFeel::ToolModel Model;
 		B.FollowCursor(ToolId::Toothbrush, 20, 100, 4, 2.1, [](double T, double& AX, double& AY, double& FX, double& FY)
 		{
-			AX = 1.15 + 0.25 * (1.0 - std::cos(2.0 * M_PI * T / 1.2));
+			AX = 1.15 + 0.25 * (1.0 - std::cos(2.0 * kPi * T / 1.2));
 			AY = 0.60 + 0.02 * T;
 			FX = 1.40; FY = 0.10;
 		}, Model);
@@ -530,7 +530,7 @@ int main(int Argc, char** Argv)
 		H.FollowCursor(ToolId::HandBroom, 250, 200, 1, 3.0, [](double T, double& AX, double& AY, double& FX, double& FY)
 		{
 			FX = 1.4; FY = 0.0 + 0.12 * T;
-			AX = 1.4 + 0.35 * std::sin(2.0 * M_PI * T / 1.5);
+			AX = 1.4 + 0.35 * std::sin(2.0 * kPi * T / 1.5);
 			AY = FY + 0.75;
 		}, Model);
 		H.SetParts(Model);

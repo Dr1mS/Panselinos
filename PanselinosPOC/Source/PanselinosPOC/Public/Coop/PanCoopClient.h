@@ -27,6 +27,7 @@
 
 namespace Pan::Cleanliness { class CleanlinessAuthority; }
 namespace Pan::Economy { class EconomyAuthority; }
+namespace Pan::Hq { class HqAuthority; }
 
 namespace Pan::Coop
 {
@@ -38,6 +39,10 @@ namespace Pan::Coop
 		Pan::Cleanliness::CleanlinessAuthority* Mask = nullptr;  // Config.bAuthority = false
 		Pan::Economy::EconomyAuthority* Economy = nullptr;       // miroir (bIsAuthority = false), facultatif
 		IGameEventSink* Events = nullptr;                        // bus local : événements d'hôte reçus
+		/** Copie du QG évolutif (E0-18), facultative : chaque instantané reçu de l'hôte y est
+		 *  appliqué (ApplySnapshot) ; la colle lit ensuite ses vues (Sites, Capsules...). Mêmes
+		 *  données Data/Hq/ que l'hôte. Lot E0-22. */
+		Pan::Hq::HqAuthority* Hq = nullptr;
 	};
 
 	/** Ce que la colle reçoit (toutes les fonctions sont facultatives). */
@@ -70,6 +75,12 @@ namespace Pan::Coop
 		/** Couverture de la carte de l'équipe (lot E0-19), octets bruts pour MapCoverage::Import :
 		 *  état complet à l'arrivée, puis pixels changés. */
 		virtual void OnMapCoverage(const std::vector<uint8_t>& Payload) { (void)Payload; }
+		/** Issue d'un achat de bâtiment de ce joueur (lot E0-22). Le débit accepté arrive aussi
+		 *  par le registre (OnLedgerRecord), comme un achat. */
+		virtual void OnBuildResult(const BuildResultMsg& Result) { (void)Result; }
+		/** Instantané du QG reçu (lot E0-22) : octets de HqAuthority::WriteSnapshot ; bApplied
+		 *  vrai s'il a été appliqué à ClientCores::Hq (faux si pas de copie ou illisible). */
+		virtual void OnHqSnapshot(const std::vector<uint8_t>& Bytes, bool bApplied) { (void)Bytes; (void)bApplied; }
 	};
 
 	struct ClientConfig
@@ -94,6 +105,8 @@ namespace Pan::Coop
 		uint64_t BadMessages = 0;
 		uint64_t MapMessages = 0;        // couverture de la carte reçue
 		uint64_t MapBytes = 0;
+		uint64_t HqSnapshots = 0;        // instantanés du QG reçus
+		uint64_t HqSnapshotFailures = 0; // illisibles par la copie du QG
 	};
 
 	class ClientSession
@@ -127,6 +140,9 @@ namespace Pan::Coop
 		/** Id.Player est remplacé par celui du joueur ; Id.Seq doit venir de AllocateTxSeq. */
 		bool SendTx(const TxRequest& Request);
 		bool SendUnload(const UnloadMsg& Request);
+		/** Achat d'un bâtiment du hub (lot E0-22). Id.Player est remplacé par celui du joueur ;
+		 *  Id.Seq doit venir de AllocateTxSeq. false avant l'arrivée. */
+		bool SendBuild(const BuildMsg& Request);
 
 		/** Cumul de l'équipe chez l'hôte (dernier reçu). */
 		AreaCm2 TeamCleanedCm2() const;

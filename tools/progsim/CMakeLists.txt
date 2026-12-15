@@ -21,6 +21,7 @@ set(PAN_SRC ${PAN_REPO_ROOT}/PanselinosPOC/Source/PanselinosPOC)
 # Mêmes exigences que les contrats (Unreal met l'ombrage de variables en erreur).
 # Le simulateur ne calcule qu'en entiers : le mode flottant ne change rien.
 if(MSVC)
+  add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
   set(PAN_STRICT_WARNINGS /W4 /WX /utf-8 /permissive-)
 else()
   set(PAN_STRICT_WARNINGS -Wall -Wextra -Wshadow -Wpedantic -Wconversion -Wsign-conversion -Wold-style-cast -Werror)

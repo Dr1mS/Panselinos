@@ -18,7 +18,11 @@
 // - registre de l'économie : chaque enregistrement accepté (achat, vente du
 //   dépôt, certification, scan) part à tous, dans l'ordre du registre ;
 // - cumuls de cellule : TakeCellDeltas toutes les secondes, diffusés ;
-// - événements d'hôte : relayés aux joueurs (EventRelay, à abonner au bus).
+// - événements d'hôte : relayés aux joueurs (EventRelay, à abonner au bus) ;
+// - QG évolutif (lot E0-18, branché par le lot E0-22, facultatif) : achats de
+//   bâtiments (balise de dépôt avancé, vestiaire) validés par le QG et payés
+//   par TxKind::Build à la Vérité ; instantané du QG avant « prêt », puis à
+//   tous dès que son état change.
 //
 // L'hôte d'une partie de l'ère 0 est aussi la Vérité (un seul listen server,
 // Proposition du découpage). Le joueur de l'hôte passe par les mêmes
@@ -38,6 +42,7 @@ namespace Pan::Cleanliness { class CleanlinessAuthority; }
 namespace Pan::CleaningTools { class ToolHost; }
 namespace Pan::Economy { class EconomyAuthority; }
 namespace Pan::Depot { class Depot; }
+namespace Pan::Hq { class HqAuthority; class IFootprintProbe; }
 
 namespace Pan::Coop
 {
@@ -77,6 +82,12 @@ namespace Pan::Coop
 		double InterestMarginM = 2.0;
 
 		size_t MaxPacketBytes = kDefaultMaxPacketBytes;
+
+		/** QG évolutif : période à laquelle l'hôte compare l'empreinte du QG et
+		 *  diffuse un instantané s'il a changé (lot E0-22, Proposition : le QG
+		 *  change quelques fois par minute, l'instantané fait 1 à 2 Ko). Un
+		 *  achat de bâtiment accepté part tout de suite, sans attendre. */
+		GameTimeMs HqSnapshotPeriodMs = 250;
 	};
 
 	/** Cœurs de l'hôte (non possédés). Mask, Tools et Economy sont obligatoires. */
@@ -97,6 +108,15 @@ namespace Pan::Coop
 		 *  (MapCoverage::ExportAll), envoyé à chaque joueur qui arrive, juste après Ready.
 		 *  Faux ou vide : rien n'est envoyé. Les deltas passent par BroadcastMapCoverage. */
 		std::function<bool(std::vector<uint8_t>&)> ExportMapCoverage;
+		/** Facultatif (QG évolutif E0-18, branché par le lot E0-22) : le QG de l'hôte. Sans lui,
+		 *  un achat de bâtiment est refusé (NoHq) et aucun instantané du QG ne part. HostSession
+		 *  ne fait pas avancer le QG (HqAuthority::Tick reste à la colle) : il porte ses
+		 *  commandes, le paie par la trésorerie de l'économie (Pan::Economy::HqTreasury) et
+		 *  diffuse son état. */
+		Pan::Hq::HqAuthority* Hq = nullptr;
+		/** Mesure du sol propre sous une balise (Pan::Hq::MaskFootprintProbe sur le masque de
+		 *  l'hôte). Obligatoire si Hq est donné. */
+		const Pan::Hq::IFootprintProbe* HqProbe = nullptr;
 	};
 
 	struct HostStats
@@ -117,6 +137,10 @@ namespace Pan::Coop
 		uint64_t EconomyResyncs = 0;
 		uint64_t MapMessagesSent = 0;    // couverture de la carte (tous joueurs : état complet et deltas)
 		uint64_t MapBytesSent = 0;
+		uint64_t BuildsReceived = 0;     // achats de bâtiments (joueurs distants et joueur de l'hôte)
+		uint64_t BuildsAccepted = 0;     // acceptés pour la première fois (rejeux non comptés)
+		uint64_t HqSnapshotsSent = 0;    // instantanés du QG (tous joueurs)
+		uint64_t HqBytesSent = 0;
 	};
 
 	/** Joueur connu de la partie (sauvegardé). */
@@ -164,6 +188,8 @@ namespace Pan::Coop
 		CleanResult SubmitLocalStroke(const CleanStroke& Stroke, GameTimeMs Now);
 		TxRecord SubmitLocalTx(const TxRequest& Request, GameTimeMs Now);
 		UnloadResultMsg SubmitLocalUnload(const UnloadMsg& Request, GameTimeMs Now);
+		/** Achat d'un bâtiment par le joueur de l'hôte (mêmes contrôles qu'un BuildMsg reçu). */
+		BuildResultMsg SubmitLocalBuild(const BuildMsg& Request, GameTimeMs Now);
 
 		// Monde ---------------------------------------------------------------
 

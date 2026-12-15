@@ -3,6 +3,7 @@
 
 #include "Cleanliness/PanCleanliness.h"
 #include "Economy/PanEconomyAuthority.h"
+#include "Hq/PanHq.h"
 
 namespace Pan::Coop
 {
@@ -176,6 +177,27 @@ namespace Pan::Coop
 				TxRecord M;
 				if (!DecodePayload(Payload, M)) return false;
 				Listener->OnTxResult(M);
+				return true;
+			}
+			case MsgType::BuildResult:
+			{
+				BuildResultMsg M;
+				if (!DecodePayload(Payload, M)) return false;
+				Listener->OnBuildResult(M);
+				return true;
+			}
+			case MsgType::HqSnapshot:
+			{
+				BlobMsg M;
+				if (!DecodePayload(Payload, M)) return false;
+				++Stats.HqSnapshots;
+				bool bApplied = false;
+				if (Cores.Hq)
+				{
+					bApplied = Cores.Hq->ApplySnapshot(M.Bytes);
+					if (!bApplied) ++Stats.HqSnapshotFailures;
+				}
+				Listener->OnHqSnapshot(M.Bytes, bApplied);
 				return true;
 			}
 			case MsgType::UnloadResult:
@@ -362,6 +384,15 @@ namespace Pan::Coop
 		UnloadMsg R = Request;
 		R.Id.Player = P->Me;
 		P->Ch.Send(MsgType::Unload, R);
+		return true;
+	}
+
+	bool ClientSession::SendBuild(const BuildMsg& Request)
+	{
+		if (!P->bReady || Request.Id.Seq == 0) return false;
+		BuildMsg R = Request;
+		R.Id.Player = P->Me;
+		P->Ch.Send(MsgType::Build, R);
 		return true;
 	}
 

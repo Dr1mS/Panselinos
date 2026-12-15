@@ -181,6 +181,21 @@ namespace Pan::Economy
 			OutDelta[Currency::Heritage] = Catalog.DossiersPerScan;
 			return TxStatus::Accepted;
 		}
+		case TxKind::Build:
+		{
+			// Achat répétable d'un bâtiment du hub (contrats v1.2, lot E0-22) : le
+			// coût est celui du catalogue (Data/Balance/hub_ere0.json), jamais un
+			// montant venu du client ; ce qui se construit, c'est le QG qui le décide.
+			const BuildDef* B = Catalog.FindBuild(Request.Target);
+			if (!B) return TxStatus::UnknownTarget;
+			if (Request.Quantity != 1) return TxStatus::InvalidQuantity;
+			for (int C = 0; C < kNumCurrencies; ++C)
+			{
+				if (Balances.Values[C] < B->Cost.Values[C]) return TxStatus::InsufficientFunds;
+			}
+			for (int C = 0; C < kNumCurrencies; ++C) OutDelta.Values[C] = -B->Cost.Values[C];
+			return TxStatus::Accepted;
+		}
 		case TxKind::Certification:
 		{
 			if (Request.Id.Player != kNoPlayer) return TxStatus::NotAuthority;

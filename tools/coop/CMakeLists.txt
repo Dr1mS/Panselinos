@@ -43,7 +43,8 @@ else()
 endif()
 
 # Lecture seule : lot B (maths déterministes, cube-sphère), géométrie des contrats (E0-0),
-# et les cœurs que la coop transporte : propreté (E0-1), outils et dépôt (E0-3), économie (E0-4).
+# et les cœurs que la coop transporte : propreté (E0-1), outils et dépôt (E0-3), économie (E0-4),
+# QG évolutif (E0-18) et sa trésorerie (E0-22).
 # Mêmes options flottantes que le module ; pas de -Werror sur ce qui n'est pas à nous.
 add_library(pan_coop_deps STATIC
   ${PAN_SRC}/Private/GroundPatch/PanDetMath.cpp
@@ -61,7 +62,12 @@ add_library(pan_coop_deps STATIC
   ${PAN_SRC}/Private/Economy/PanJsonLite.cpp
   ${PAN_SRC}/Private/Economy/PanEconomyCatalog.cpp
   ${PAN_SRC}/Private/Economy/PanEconomyAuthority.cpp
-  ${PAN_SRC}/Private/Economy/PanEconomySave.cpp)
+  ${PAN_SRC}/Private/Economy/PanEconomySave.cpp
+  ${PAN_SRC}/Private/Economy/PanHqTreasury.cpp
+  ${PAN_SRC}/Private/Hq/PanHqJson.cpp
+  ${PAN_SRC}/Private/Hq/PanHqData.cpp
+  ${PAN_SRC}/Private/Hq/PanHqProbe.cpp
+  ${PAN_SRC}/Private/Hq/PanHq.cpp)
 target_include_directories(pan_coop_deps PUBLIC ${PAN_SRC}/Public
   PRIVATE ${PAN_SRC}/Private/Cleanliness ${PAN_SRC}/Private/Economy)
 target_compile_options(pan_coop_deps PRIVATE ${PAN_FP_FLAGS})

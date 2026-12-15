@@ -18,6 +18,9 @@ namespace Pan::Coop::Geometry
 	/** Vrai si les deux extrémités du passage sont à moins de ReachM des pieds. */
 	bool WithinReach(const Vec3d& Feet, const CleanStroke& Stroke, double ReachM);
 
+	/** Vrai si Point est à moins de ReachM des pieds (balise du hub, lot E0-22). */
+	bool WithinDistance(const Vec3d& Feet, const Vec3d& Point, double ReachM);
+
 	/** Vrai si le passage peut toucher un carré de centre Center et de
 	 *  demi-diagonale HalfDiagM (test large : milieu du passage, ramené sur la
 	 *  sphère du centre, à moins de demi-longueur + demi-largeur + HalfDiagM +

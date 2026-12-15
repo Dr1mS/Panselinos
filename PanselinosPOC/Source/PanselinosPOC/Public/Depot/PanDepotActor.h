@@ -41,6 +41,9 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Dépôt") FString DepotKey = TEXT("depot_tranquillite");
 	/** Portée de l'interaction (m, Proposition). */
 	UPROPERTY(EditAnywhere, Category = "Dépôt") double InteractRadiusM = 4.0;
+	/** Faux : mode silo (lot E0-16, hub) : vider ne vend plus, la fusée du pas de tir vend à l'arrivée
+	 *  sur Terre. Vrai : vente au dépôt comme au POC (aussi forcé par -PanDepotVente). */
+	UPROPERTY(EditAnywhere, Category = "Dépôt") bool bSellOnUnload = false;
 
 	/** Économie de la Vérité (E0-4), à fournir sur l'hôte par E0-12. */
 	void SetEconomy(Pan::Contracts::IEconomyAuthority* InEconomy) { Economy = InEconomy; }
@@ -56,6 +59,9 @@ public:
 	const Pan::Depot::Depot* GetCore() const { return Core.Get(); }
 	/** Accès en écriture pour la session d'hôte (E0-10), sans const_cast. */
 	Pan::Depot::Depot* GetMutableCore() { return Core.Get(); }
+
+	/** Le hub (vague 3) pose sa trémie à la place du socle : socle caché et sans collision, faisceau gardé. */
+	void HideBaseForHub();
 
 private:
 	bool ToMoonFixed(const FVector& Unreal, Pan::Contracts::Vec3d& Out) const;
