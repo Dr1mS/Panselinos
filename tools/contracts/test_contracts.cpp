@@ -245,6 +245,11 @@ namespace
 		CHECK(!CommandId{}.IsValid() && A.IsValid());
 		CHECK(C.Key() == ((uint64_t(2) << 32) | 1u));
 
+		// v1.1 : canaux des machines de l'hôte, hors des joueurs et de l'hôte.
+		static_assert(MachineChannel(0) == kFirstMachineChannel && IsMachineChannel(MachineChannel(5)), "canal machine");
+		CHECK(!IsMachineChannel(kNoPlayer) && !IsMachineChannel(1) && !IsMachineChannel(0x00FFFFFFu));
+		CHECK(MachineChannel(0x01000003u) == MachineChannel(3));
+
 		const char Text[] = "Pansélinos";
 		CHECK(HashBytes(Text, sizeof(Text) - 1) == HashBytes(Text, sizeof(Text) - 1));
 		CHECK(HashU64(kFnvOffset, 1) != HashU64(kFnvOffset, 2));
@@ -265,6 +270,15 @@ namespace
 		}
 		CHECK(Keys.size() == size_t(kNumEra0Tools));
 		CHECK(ToolKey(ToolId::None) == nullptr);
+		// v1.1 : clés des machines (effet « unlock_machine » de Data/Balance/).
+		std::set<std::string> MachineKeys;
+		for (MachineId Machine : kAllMachines)
+		{
+			CHECK(MachineKey(Machine) != nullptr);
+			if (MachineKey(Machine)) MachineKeys.insert(MachineKey(Machine));
+		}
+		CHECK(MachineKeys.size() == sizeof(kAllMachines) / sizeof(kAllMachines[0]) && MachineKey(MachineId::None) == nullptr);
+		CHECK(std::string(MachineKey(MachineId::RideOnScrubber)) == "autolaveuse");
 		// GDD §3.4.1 : 0,002 / 0,05 / 0,3 / 0,8 m²/s ; 4 aspirateurs = 3,2 m²/s.
 		CHECK(kGddEra0Tools[0].ThroughputMm2PerS == 2000 && kGddEra0Tools[3].ThroughputMm2PerS == 800000);
 
@@ -301,7 +315,7 @@ namespace
 		CHECK(Types.count(0) == 0);
 		CHECK(FindGameEventInfo(GameEventType::None) == nullptr);
 		CHECK(FindGameEventInfo("inconnu") == nullptr);
-		CHECK(kNumGameEventTypes == 24);
+		CHECK(kNumGameEventTypes == 28);
 
 		GameEventBus Bus;
 		CountingSink First(&Bus), Second;

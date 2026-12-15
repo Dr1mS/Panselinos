@@ -121,7 +121,7 @@
                   "additionalProperties": false,
                   "properties": {
                     "kind": { "const": "unlock_machine" },
-                    "machine": { "enum": ["autolaveuse"] }
+                    "machine": { "enum": ["autolaveuse", "fusee_navette_cargo", "fusee_cargo", "fusee_gros_porteur"] }
                   }
                 }
               ]

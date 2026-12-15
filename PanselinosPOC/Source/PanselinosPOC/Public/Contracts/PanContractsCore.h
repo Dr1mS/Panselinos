@@ -124,6 +124,19 @@ namespace Pan::Contracts
 		constexpr bool IsValid() const { return Seq != 0; }
 	};
 
+	/** Canaux de commande des machines de l'hôte (ajout v1.1, lot E0-16,
+	 *  Proposition). Une machine tenue par l'hôte qui soumet ses propres
+	 *  transactions (le pas de tir vend chaque fusée à son arrivée) numérote
+	 *  ses commandes sur un canal à elle, sous un joueur fictif pris dans cette
+	 *  plage : ses CommandId ne croisent jamais ceux des joueurs ni ceux de
+	 *  l'hôte (kNoPlayer), et rejouer une vente après une reprise garde son
+	 *  idempotence. L'hôte n'attribue jamais ces identifiants à un joueur. Un
+	 *  événement émis pour une telle commande (vente) est un événement d'équipe. */
+	constexpr PlayerId kFirstMachineChannel = 0xFF000000u;
+
+	constexpr PlayerId MachineChannel(uint32_t Index) { return kFirstMachineChannel + (Index & 0x00FFFFFFu); }
+	constexpr bool IsMachineChannel(PlayerId Player) { return Player >= kFirstMachineChannel; }
+
 	constexpr bool operator==(const CommandId& A, const CommandId& B) { return A.Key() == B.Key(); }
 	constexpr bool operator!=(const CommandId& A, const CommandId& B) { return A.Key() != B.Key(); }
 	constexpr bool operator<(const CommandId& A, const CommandId& B) { return A.Key() < B.Key(); }
