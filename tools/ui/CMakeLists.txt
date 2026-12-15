@@ -25,6 +25,7 @@ set(VISOR_SRC ${VISOR_ROOT}/PanselinosPOC/Source/PanselinosPOC)
 
 # Exigences d'Unreal : ni exceptions ni RTTI, avertissements (dont l'ombrage) en erreur.
 if(MSVC)
+  add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
   set(VISOR_FLAGS /W4 /WX /utf-8 /permissive- /EHs-c- /D_HAS_EXCEPTIONS=0 /GR-)
   set(VISOR_DEP_FLAGS /utf-8)
 else()

@@ -89,6 +89,6 @@ add_test(NAME fusee_silo COMMAND test_launch)
 
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND)
-  add_test(NAME fusee_charges_2_minutes COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/dimensionner.py
+  add_test(NAME fusee_charges_2_minutes COMMAND ${Python3_EXECUTABLE} -I -X utf8 ${CMAKE_CURRENT_SOURCE_DIR}/dimensionner.py
     ${PAN_ROOT}/PanselinosPOC/Data/Balance/ere0.json --verifier ${PAN_ROOT}/PanselinosPOC/Data/Launch/ere0.json)
 endif()
