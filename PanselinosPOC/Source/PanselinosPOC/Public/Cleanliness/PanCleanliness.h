@@ -114,7 +114,10 @@ namespace Pan::Cleanliness
 		double HotRadiusM = 48.0;
 
 		/** Plafond des tuiles au repos (compressées) gardées par l'hôte. Au-delà,
-		 *  les plus anciennes se fondent dans leur cellule (GDD §2.4). */
+		 *  les plus anciennes se fondent dans leur cellule (GDD §2.4) : leur
+		 *  aire reste dans le cumul, seule leur part de propre est gardée (une
+		 *  douzaine d'octets) et la tuile revient mouchetée à cette part.
+		 *  Une tuile jamais nettoyée se charge toujours sale. */
 		size_t DormantBudgetBytes = size_t(32) * 1024 * 1024;
 
 		/** Passages répétés (décision d'Adrien du 6 décembre 2026 : « aussi en
@@ -147,6 +150,7 @@ namespace Pan::Cleanliness
 		size_t PackedBytes = 0;
 		size_t DormantTiles = 0;  // tuiles au repos (compressées)
 		size_t DormantBytes = 0;
+		size_t MeltedTiles = 0;   // tuiles fondues dans leur cellule (dessin perdu, part de propre gardée)
 	};
 
 	// ------------------------------------------------------------------------

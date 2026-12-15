@@ -1,5 +1,5 @@
 {
-  "_note": "Lot E0-19 (carte et globe) : état de la couverture après le scénario de test_map (carte) et après le scénario de fin d'ère 0 de carte_scenario (fin_ere0), mesurés le 2026-12-15 avec g++ 13 (C++17), clang 18 (C++20) et clang 18 en fast-math. MSVC à vérifier sur le PC (check_msvc.ps1).",
+  "_note": "Lot E0-19 (carte et globe) : état de la couverture après le scénario de test_map (carte) et après le scénario de fin d'ère 0 de carte_scenario (fin_ere0), mesurés le 2026-12-15 avec g++ 13 (C++17), clang 18 (C++20) et clang 18 en fast-math. MSVC à vérifier sur le PC (check_msvc.ps1). fin_ere0 remesurée le 2026-12-15 après la correction du propre fantôme d'E0-1 (plus de sous-échantillons matérialisés au hasard : 9 030 m² au lieu de 9 028), mêmes compilateurs.",
   "carte/carte": "97a5984462b1eea3",
-  "carte_scenario/fin_ere0": "dd14d89a420ad5a7"
+  "carte_scenario/fin_ere0": "e861fb24c9832077"
 }

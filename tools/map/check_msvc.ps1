@@ -1,6 +1,6 @@
 # Pansélinos - lot E0-19 (carte et globe) : tests sous MSVC, en /fp:precise puis en /fp:fast /arch:AVX2,
 # sans exceptions ni RTTI comme Unreal. Les deux doivent afficher « EMPREINTE carte=97a5984462b1eea3 »,
-# puis « EMPREINTE fin_ere0=dd14d89a420ad5a7 » et « OK » pour le scénario.
+# puis « EMPREINTE fin_ere0=e861fb24c9832077 » et « OK » pour le scénario.
 #   powershell -ExecutionPolicy Bypass -File tools/map/check_msvc.ps1
 $ErrorActionPreference = "Stop"
 $Root = Resolve-Path (Join-Path $PSScriptRoot "..\..")

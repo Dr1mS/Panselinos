@@ -55,7 +55,7 @@ ctest --test-dir build -R carte --output-on-failure
   `EMPREINTE carte=97a5984462b1eea3`.
 - `carte_scenario` : fin d'ère 0 (9 028 m², 128 vignettes, 182 Kio, état complet de
   18 845 octets pour un joueur qui arrive), de la vue à 3 km à la Lune entière.
-  `EMPREINTE fin_ere0=dd14d89a420ad5a7`.
+  `EMPREINTE fin_ere0=e861fb24c9832077`.
 
 Mêmes empreintes avec g++ 13 (C++17), clang 18 (C++20) et clang 18 en fast-math
 (2026-12-15). MSVC : `check_msvc.ps1` sur le PC.
@@ -103,16 +103,16 @@ python3 -I tools/map/maquette.py /tmp/carte /tmp/carte_png
 - **Halo des vues larges** : au-delà de 20 km de large, le nettoyage ne fait que
   quelques pixels ; un halo blanc le rend visible.
 
-## Constat pour E0-1 (non corrigé ici)
+## Constat pour E0-1 (corrigé le 15 décembre 2026)
 
-`CleanlinessAuthority::Materialize()` remplit une tuile nouvellement chargée avec
+`CleanlinessAuthority::Materialize()` remplissait une tuile nouvellement chargée avec
 des sous-échantillons tirés au hasard d'après l'octet de sa cellule. En fin d'ère
-0, l'octet vaut ~1 : environ 1 sous-échantillon sur 256 passe « propre » au hasard
+0, l'octet vaut ~1 : environ 1 sous-échantillon sur 256 passait « propre » au hasard
 dans chaque tuile neuve. Sans seuil, la carte grisait une large bande le long des
-allées (chaque tuile chargée en passant semblait un peu nettoyée). La carte s'en
-protège (seuils ci-dessus, vérifié par `carte_scenario`), mais d'autres lecteurs
-du masque (rendu proche, CleanFeel) peuvent voir ce mouchetis : à regarder par le
-propriétaire d'E0-1.
+allées. E0-1 charge désormais sale toute tuile jamais nettoyée (voir
+`tools/cleanliness/README.md`, « Propre fantôme ») ; l'empreinte `fin_ere0` a changé
+en conséquence. Les seuils de la carte restent : ils coûtent peu, et une tuile fondue
+(budget de repos dépassé) revient encore mouchetée à sa propre part de propre.
 
 ## Ce qui manque encore
 
