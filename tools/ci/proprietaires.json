@@ -94,6 +94,12 @@
       "branches": ["claude/project-thread-lj1mw3"],
       "modules": ["GroundDetail"],
       "dossiers": ["PanselinosPOC/Shaders/GroundDetail/", "tools/grounddetail/"]
+    },
+    "E0-19": {
+      "nom": "Carte et globe (Proposition)",
+      "branches": ["claude/project-thread-cqe9d3"],
+      "modules": ["Map"],
+      "dossiers": ["tools/map/"]
     }
   }
 }

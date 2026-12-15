@@ -63,7 +63,10 @@ class TestCarte(unittest.TestCase):
 
     def test_carte_du_depot_valide(self):
         self.assertEqual(self.carte.erreurs(), [])
-        self.assertEqual(len(self.carte.lots), 15)  # E0-0 à E0-11 et E0-13 à E0-15 ; E0-12 est le fil POC
+        # E0-0 à E0-11 et E0-13 à E0-15 au moins (E0-12 est le fil POC) ; les lots suivants
+        # (E0-16, E0-18, E0-19...) s'ajoutent sans retoucher ce test, pour que leurs PR ne se gênent pas.
+        lots = set(self.carte.lots)
+        self.assertTrue({"E0-%d" % i for i in range(16) if i != 12} <= lots, sorted(lots))
 
     def test_proprietaires(self):
         c = self.carte
