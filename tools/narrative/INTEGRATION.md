@@ -28,7 +28,7 @@ if (IsLocalController())
     Narrative->InitNarrative(PlayerId /* PlayerId stable du contrat 1 */, HasAuthority(), &Bus);
     Bus.Subscribe(Narrative->GetEventSink());
     Narrative->SetAnchor(TEXT("chantier"), ZoneDeDepart);
-    Narrative->SetAnchor(TEXT("depot"), Depot->GetActorLocation());
+    Narrative->SetAnchor(TEXT("depot"), Depot->GetActorLocation());   // avec le hub : la trémie du QG d'attache
     std::vector<Pan::Contracts::HeritageSite> Sites;
     Heritage->GetSites(Sites);                       // E0-8
     Narrative->GetDirector()->SetSites(Sites);
@@ -38,6 +38,20 @@ if (IsLocalController())
 Puis, à chaque image, donner la surface de l'équipe (vue de E0-1) : `Narrative->GetDirector()->SetTeamCleanedCm2(Cm2)`. La position du joueur et l'horloge de l'hôte sont lues par le composant lui-même.
 
 Sans `InitNarrative`, le composant se branche seul sur un bus local au BeginPlay (joueur 1) : on peut l'essayer seul, en Blueprint ou par la console, avec `DebugPublishEvent("session_debut", 0, 0, 0)`, puis `premier_m2`, `depot_vide`, etc.
+
+### Hub (lot E0-23)
+
+- L'ancre `depot` est la **trémie** du QG d'attache du joueur (le dépôt d'E0-3 en mode silo) : c'est là que mène le contrat 2.
+- Le contrat 3 garde le marqueur `matrice` : la visière d'E0-20 le transforme en repère du mur d'équipement dès qu'un mur existe.
+- **Drapeau de nuit** : la ligne `pen_fusee_decolle_nuit` (`"si": "nuit_pas_de_tir"`) remplace les deux lignes de décollage de jour (`"sauf"`). La colle pose le drapeau sur chaque machine, à chaque changement :
+
+```cpp
+// Soleil sous l'horizon au pas de tir (HubArt, lot E0-21)
+Narrative->GetDirector()->SetFlag("nuit_pas_de_tir", !Pan::HubArt::IsSunlit(PasDeTir, DirectionDuSoleil));
+```
+
+  Sans colle, le drapeau reste baissé : les lignes de jour passent, la ligne de nuit jamais.
+- Les événements de la fusée (`fusee_pleine`, `fusee_decolle`, `fusee_livree`, `silo_engorge`, lot E0-16) et du QG (`capsule_posee`, `emplacement_a_nettoyer`, `qg_etape`, `depot_avance_ouvert`, `agence_complete`, lot E0-18, au contrat 6 par E0-22) doivent passer sur le bus comme les autres événements de portée Host.
 
 ## 3. Réseau (E0-10)
 

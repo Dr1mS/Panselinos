@@ -27,7 +27,7 @@
       "verifie_le": "2026-12-05"
     }
   },
-  "total_octets": 17403658,
+  "total_octets": 19012646,
   "fichiers": [
     {
       "fichier": "sfx/atterrissage_regolithe_01.wav",
@@ -732,6 +732,24 @@
       "crete_dbfs": -6.96
     },
     {
+      "fichier": "voix/pen_agence_complete.wav",
+      "cle": "voix_pen_agence_complete",
+      "ligne": "pen_agence_complete",
+      "variante": 1,
+      "canal": "radio",
+      "categorie": "voix",
+      "boucle": false,
+      "origine": "tools/audio/make_voice.py : svox-pico fr-FR (libttspico-utils 1.0+git20130326-14.1build1), filtre radio v1, ligne de PanselinosPOC/Data/Narrative/ (E0-6)",
+      "licence": "voix_pico",
+      "cible_lufs": -20.0,
+      "octets": 221438,
+      "sha256": "8eefb29d883837298755e611f056aba2e84d5cf618d0fbddeadf5df718d9b42d",
+      "frequence_hz": 16000,
+      "duree_ms": 6919,
+      "lufs": -20.0,
+      "crete_dbfs": -9.03
+    },
+    {
       "fichier": "voix/pen_amb_albedo.wav",
       "cle": "voix_pen_amb_albedo",
       "ligne": "pen_amb_albedo",
@@ -760,12 +778,12 @@
       "origine": "tools/audio/make_voice.py : svox-pico fr-FR (libttspico-utils 1.0+git20130326-14.1build1), filtre radio v1, ligne de PanselinosPOC/Data/Narrative/ (E0-6)",
       "licence": "voix_pico",
       "cible_lufs": -20.0,
-      "octets": 309992,
-      "sha256": "1da56b44b3e6f68f5cdfa8148eb9b88ab52dcc8772265ecd21c05ffe35d39fa5",
+      "octets": 367356,
+      "sha256": "677ed991be8ca0565d79bdd92b0c57a7d003fb3be34fd5602d565778a7fe8ca9",
       "frequence_hz": 16000,
-      "duree_ms": 9686,
+      "duree_ms": 11478,
       "lufs": -20.0,
-      "crete_dbfs": -9.66
+      "crete_dbfs": -9.69
     },
     {
       "fichier": "voix/pen_amb_grade.wav",
@@ -948,9 +966,9 @@
       "crete_dbfs": -9.89
     },
     {
-      "fichier": "voix/pen_capsule_approche.wav",
-      "cle": "voix_pen_capsule_approche",
-      "ligne": "pen_capsule_approche",
+      "fichier": "voix/pen_capsule_posee.wav",
+      "cle": "voix_pen_capsule_posee",
+      "ligne": "pen_capsule_posee",
       "variante": 1,
       "canal": "radio",
       "categorie": "voix",
@@ -958,12 +976,30 @@
       "origine": "tools/audio/make_voice.py : svox-pico fr-FR (libttspico-utils 1.0+git20130326-14.1build1), filtre radio v1, ligne de PanselinosPOC/Data/Narrative/ (E0-6)",
       "licence": "voix_pico",
       "cible_lufs": -20.0,
-      "octets": 278438,
-      "sha256": "98e0246a68713baffb10447968ea6cf8fb1697ebb9242adaf5fc3aeedb9ea698",
+      "octets": 264890,
+      "sha256": "edcc2ec47bfe76a36837ca2ab21c612fb400c94601c40b12b97544285041a9ea",
       "frequence_hz": 16000,
-      "duree_ms": 8700,
+      "duree_ms": 8276,
       "lufs": -20.0,
-      "crete_dbfs": -8.8
+      "crete_dbfs": -9.13
+    },
+    {
+      "fichier": "voix/pen_depot_avance.wav",
+      "cle": "voix_pen_depot_avance",
+      "ligne": "pen_depot_avance",
+      "variante": 1,
+      "canal": "radio",
+      "categorie": "voix",
+      "boucle": false,
+      "origine": "tools/audio/make_voice.py : svox-pico fr-FR (libttspico-utils 1.0+git20130326-14.1build1), filtre radio v1, ligne de PanselinosPOC/Data/Narrative/ (E0-6)",
+      "licence": "voix_pico",
+      "cible_lufs": -20.0,
+      "octets": 199284,
+      "sha256": "4331068a4d51f1a6f45616bd932c83f0bd46167f87f7c3715bad3cc385785002",
+      "frequence_hz": 16000,
+      "duree_ms": 6226,
+      "lufs": -20.0,
+      "crete_dbfs": -8.75
     },
     {
       "fichier": "voix/pen_depot_premier.wav",
@@ -976,12 +1012,12 @@
       "origine": "tools/audio/make_voice.py : svox-pico fr-FR (libttspico-utils 1.0+git20130326-14.1build1), filtre radio v1, ligne de PanselinosPOC/Data/Narrative/ (E0-6)",
       "licence": "voix_pico",
       "cible_lufs": -20.0,
-      "octets": 283646,
-      "sha256": "8f2798874ff7d74d7f790a7c4e25da0f407510ad1177ac02117ff300923476c7",
+      "octets": 291934,
+      "sha256": "f0b908105265c4b7976828723671b92fbbd437760ed388f364e50578b6cc78a7",
       "frequence_hz": 16000,
-      "duree_ms": 8863,
+      "duree_ms": 9122,
       "lufs": -20.0,
-      "crete_dbfs": -8.66
+      "crete_dbfs": -8.17
     },
     {
       "fichier": "voix/pen_fusee_cargo.wav",
@@ -1174,12 +1210,12 @@
       "origine": "tools/audio/make_voice.py : svox-pico fr-FR (libttspico-utils 1.0+git20130326-14.1build1), filtre radio v1, ligne de PanselinosPOC/Data/Narrative/ (E0-6)",
       "licence": "voix_pico",
       "cible_lufs": -20.0,
-      "octets": 283004,
-      "sha256": "515a532e4c6da43a3eb6beba73f1e8a8fbae9f78b7fb2ec4e1652169b6bfd74d",
+      "octets": 279830,
+      "sha256": "921c9b374983ce5274c0a8fb7b7e6be876245e3042bc4b1c4899c27c1c4e3542",
       "frequence_hz": 16000,
-      "duree_ms": 8842,
+      "duree_ms": 8743,
       "lufs": -20.0,
-      "crete_dbfs": -9.0
+      "crete_dbfs": -8.96
     },
     {
       "fichier": "voix/pen_obj_autolaveuse.wav",
@@ -1210,12 +1246,12 @@
       "origine": "tools/audio/make_voice.py : svox-pico fr-FR (libttspico-utils 1.0+git20130326-14.1build1), filtre radio v1, ligne de PanselinosPOC/Data/Narrative/ (E0-6)",
       "licence": "voix_pico",
       "cible_lufs": -20.0,
-      "octets": 335296,
-      "sha256": "d6c86744d5344cb1dca8e8ee5946f0502b003a664bfd03de29a4d9aea2216db7",
+      "octets": 334446,
+      "sha256": "df027e7569afe6f7bd3d278fb4615403a63ed768cae1cbaa6f837037e15b3c9c",
       "frequence_hz": 16000,
-      "duree_ms": 10477,
+      "duree_ms": 10450,
       "lufs": -20.0,
-      "crete_dbfs": -9.41
+      "crete_dbfs": -9.24
     },
     {
       "fichier": "voix/pen_obj_balayette.wav",
@@ -1228,12 +1264,12 @@
       "origine": "tools/audio/make_voice.py : svox-pico fr-FR (libttspico-utils 1.0+git20130326-14.1build1), filtre radio v1, ligne de PanselinosPOC/Data/Narrative/ (E0-6)",
       "licence": "voix_pico",
       "cible_lufs": -20.0,
-      "octets": 373512,
-      "sha256": "fddc8ef7a444e28d07f659286a9b56509adafada48ba6452eb7d05e308aca558",
+      "octets": 304474,
+      "sha256": "e6faf34bebf77ebd17d38acd8410b5144b9edf0543bcb87262f1f6adfc04b0eb",
       "frequence_hz": 16000,
-      "duree_ms": 11671,
+      "duree_ms": 9513,
       "lufs": -20.0,
-      "crete_dbfs": -8.6
+      "crete_dbfs": -9.07
     },
     {
       "fichier": "voix/pen_obj_cent_m2.wav",
@@ -1282,12 +1318,12 @@
       "origine": "tools/audio/make_voice.py : svox-pico fr-FR (libttspico-utils 1.0+git20130326-14.1build1), filtre radio v1, ligne de PanselinosPOC/Data/Narrative/ (E0-6)",
       "licence": "voix_pico",
       "cible_lufs": -20.0,
-      "octets": 319502,
-      "sha256": "9f3b32d5c93b409d9c2d34a9ee84f92bffad31c6fc0861b620cb485663397095",
+      "octets": 391962,
+      "sha256": "2367c7de97c27409377a92ab6ff3d2003f9d18beaf574807ff8b9f61309aab94",
       "frequence_hz": 16000,
-      "duree_ms": 9983,
+      "duree_ms": 12247,
       "lufs": -20.0,
-      "crete_dbfs": -9.56
+      "crete_dbfs": -9.8
     },
     {
       "fichier": "voix/pen_obj_premier_m2.wav",
@@ -1300,12 +1336,12 @@
       "origine": "tools/audio/make_voice.py : svox-pico fr-FR (libttspico-utils 1.0+git20130326-14.1build1), filtre radio v1, ligne de PanselinosPOC/Data/Narrative/ (E0-6)",
       "licence": "voix_pico",
       "cible_lufs": -20.0,
-      "octets": 331496,
-      "sha256": "959dfdfa980dd21002f8c9727634d70a96294c9b0ae9be54d2abc97b200268e8",
+      "octets": 388044,
+      "sha256": "994802df1c63e6fce17dafa93fbd3f927089655a171f14b609ca338811436380",
       "frequence_hz": 16000,
-      "duree_ms": 10358,
+      "duree_ms": 12125,
       "lufs": -20.0,
-      "crete_dbfs": -9.13
+      "crete_dbfs": -9.02
     },
     {
       "fichier": "voix/pen_obj_scan_base.wav",
@@ -1336,12 +1372,12 @@
       "origine": "tools/audio/make_voice.py : svox-pico fr-FR (libttspico-utils 1.0+git20130326-14.1build1), filtre radio v1, ligne de PanselinosPOC/Data/Narrative/ (E0-6)",
       "licence": "voix_pico",
       "cible_lufs": -20.0,
-      "octets": 280362,
-      "sha256": "366148ef43f44f0af32fcb62101fdab4ba7911c41208591e6939266f9f5a23a6",
+      "octets": 283098,
+      "sha256": "3bc08bc9a5f806819358fff6267ff874b024eaf2ecead782feffb2ef632e6c65",
       "frequence_hz": 16000,
-      "duree_ms": 8760,
+      "duree_ms": 8845,
       "lufs": -20.0,
-      "crete_dbfs": -8.35
+      "crete_dbfs": -9.59
     },
     {
       "fichier": "voix/pen_outil_balai_brosse.wav",
@@ -1354,12 +1390,12 @@
       "origine": "tools/audio/make_voice.py : svox-pico fr-FR (libttspico-utils 1.0+git20130326-14.1build1), filtre radio v1, ligne de PanselinosPOC/Data/Narrative/ (E0-6)",
       "licence": "voix_pico",
       "cible_lufs": -20.0,
-      "octets": 304788,
-      "sha256": "05cca3bd0a3ceffba7b971cbbf1df98044d5f079adb2dbe91ee8d5b85bb0b122",
+      "octets": 321272,
+      "sha256": "888a4714c34b4218e92217975d1e3dddd297d59139e86e2af6d41bb2f360d930",
       "frequence_hz": 16000,
-      "duree_ms": 9523,
+      "duree_ms": 10038,
       "lufs": -20.0,
-      "crete_dbfs": -8.98
+      "crete_dbfs": -9.49
     },
     {
       "fichier": "voix/pen_outil_balayette.wav",
@@ -1372,12 +1408,12 @@
       "origine": "tools/audio/make_voice.py : svox-pico fr-FR (libttspico-utils 1.0+git20130326-14.1build1), filtre radio v1, ligne de PanselinosPOC/Data/Narrative/ (E0-6)",
       "licence": "voix_pico",
       "cible_lufs": -20.0,
-      "octets": 205282,
-      "sha256": "58fb9650abfecb99ff57159e992cd334180ef246d8c92d13d25daad8c8b6206f",
+      "octets": 208360,
+      "sha256": "24f927a2c41d28a2af81a4f16df545951102c96293fb46363766740955861045",
       "frequence_hz": 16000,
-      "duree_ms": 6414,
+      "duree_ms": 6510,
       "lufs": -20.0,
-      "crete_dbfs": -9.35
+      "crete_dbfs": -9.68
     },
     {
       "fichier": "voix/pen_palier.wav",
@@ -1414,6 +1450,78 @@
       "duree_ms": 13925,
       "lufs": -20.0,
       "crete_dbfs": -8.84
+    },
+    {
+      "fichier": "voix/pen_qg_base.wav",
+      "cle": "voix_pen_qg_base",
+      "ligne": "pen_qg_base",
+      "variante": 1,
+      "canal": "radio",
+      "categorie": "voix",
+      "boucle": false,
+      "origine": "tools/audio/make_voice.py : svox-pico fr-FR (libttspico-utils 1.0+git20130326-14.1build1), filtre radio v1, ligne de PanselinosPOC/Data/Narrative/ (E0-6)",
+      "licence": "voix_pico",
+      "cible_lufs": -20.0,
+      "octets": 234706,
+      "sha256": "96f9480bce31b9e35ed607450cbde5b6868054f620832faaa815f6572870c2af",
+      "frequence_hz": 16000,
+      "duree_ms": 7333,
+      "lufs": -20.0,
+      "crete_dbfs": -9.22
+    },
+    {
+      "fichier": "voix/pen_qg_emplacement.wav",
+      "cle": "voix_pen_qg_emplacement",
+      "ligne": "pen_qg_emplacement",
+      "variante": 1,
+      "canal": "radio",
+      "categorie": "voix",
+      "boucle": false,
+      "origine": "tools/audio/make_voice.py : svox-pico fr-FR (libttspico-utils 1.0+git20130326-14.1build1), filtre radio v1, ligne de PanselinosPOC/Data/Narrative/ (E0-6)",
+      "licence": "voix_pico",
+      "cible_lufs": -20.0,
+      "octets": 250882,
+      "sha256": "bf275d30ab1d7db9dc48f6ea52fe7b75d66d519720695d231774bc56895bd56d",
+      "frequence_hz": 16000,
+      "duree_ms": 7839,
+      "lufs": -20.0,
+      "crete_dbfs": -9.89
+    },
+    {
+      "fichier": "voix/pen_qg_emplacement_court.wav",
+      "cle": "voix_pen_qg_emplacement_court",
+      "ligne": "pen_qg_emplacement_court",
+      "variante": 1,
+      "canal": "radio",
+      "categorie": "voix",
+      "boucle": false,
+      "origine": "tools/audio/make_voice.py : svox-pico fr-FR (libttspico-utils 1.0+git20130326-14.1build1), filtre radio v1, ligne de PanselinosPOC/Data/Narrative/ (E0-6)",
+      "licence": "voix_pico",
+      "cible_lufs": -20.0,
+      "octets": 111930,
+      "sha256": "fd89d3625d8825c157c10fd9bb312d33ba86acae58db07aec026f61c2836e78a",
+      "frequence_hz": 16000,
+      "duree_ms": 3496,
+      "lufs": -20.0,
+      "crete_dbfs": -9.91
+    },
+    {
+      "fichier": "voix/pen_qg_prefabrique.wav",
+      "cle": "voix_pen_qg_prefabrique",
+      "ligne": "pen_qg_prefabrique",
+      "variante": 1,
+      "canal": "radio",
+      "categorie": "voix",
+      "boucle": false,
+      "origine": "tools/audio/make_voice.py : svox-pico fr-FR (libttspico-utils 1.0+git20130326-14.1build1), filtre radio v1, ligne de PanselinosPOC/Data/Narrative/ (E0-6)",
+      "licence": "voix_pico",
+      "cible_lufs": -20.0,
+      "octets": 255016,
+      "sha256": "543bcf1fcabec671aeecf511734637620fc96a4ce5e0f16c7702ffbe30ec36c9",
+      "frequence_hz": 16000,
+      "duree_ms": 7968,
+      "lufs": -20.0,
+      "crete_dbfs": -9.72
     },
     {
       "fichier": "voix/pen_recrue_arrive.wav",
@@ -1462,12 +1570,12 @@
       "origine": "tools/audio/make_voice.py : svox-pico fr-FR (libttspico-utils 1.0+git20130326-14.1build1), filtre radio v1, ligne de PanselinosPOC/Data/Narrative/ (E0-6)",
       "licence": "voix_pico",
       "cible_lufs": -20.0,
-      "octets": 308092,
-      "sha256": "7ab848aa37549baaa68b6ffbc93789cf2b02ee586e8b7e6d5373cc14ced5b13e",
+      "octets": 449864,
+      "sha256": "fee31d06d87ab9f029dcebcdb899d3fa5c1949d897bcf1e9e01749779c1e4826",
       "frequence_hz": 16000,
-      "duree_ms": 9626,
+      "duree_ms": 14057,
       "lufs": -20.0,
-      "crete_dbfs": -9.67
+      "crete_dbfs": -9.47
     },
     {
       "fichier": "voix/pen_relance_depot.wav",
@@ -1480,12 +1588,12 @@
       "origine": "tools/audio/make_voice.py : svox-pico fr-FR (libttspico-utils 1.0+git20130326-14.1build1), filtre radio v1, ligne de PanselinosPOC/Data/Narrative/ (E0-6)",
       "licence": "voix_pico",
       "cible_lufs": -20.0,
-      "octets": 255576,
-      "sha256": "477d09529d5e517497364ebc20ec02e5f721341b0c0681f7311ad71453bc7e8c",
+      "octets": 272644,
+      "sha256": "50cc0474deb72ce3e20c46f1b6dfa002948c0f8bb0c3a13c97f1638a92fc49e7",
       "frequence_hz": 16000,
-      "duree_ms": 7985,
+      "duree_ms": 8519,
       "lufs": -20.0,
-      "crete_dbfs": -10.12
+      "crete_dbfs": -9.35
     },
     {
       "fichier": "voix/pen_relance_premier_m2.wav",
@@ -1498,12 +1606,12 @@
       "origine": "tools/audio/make_voice.py : svox-pico fr-FR (libttspico-utils 1.0+git20130326-14.1build1), filtre radio v1, ligne de PanselinosPOC/Data/Narrative/ (E0-6)",
       "licence": "voix_pico",
       "cible_lufs": -20.0,
-      "octets": 259328,
-      "sha256": "a0ffae7c51804e21887228c773fab9d25497f81117a6569958f32cceb2488ee1",
+      "octets": 225148,
+      "sha256": "c19d7add9314ad7e52b4ace84fa591fe9ed56d275c689eb3734dbd3c2c290a02",
       "frequence_hz": 16000,
-      "duree_ms": 8103,
+      "duree_ms": 7034,
       "lufs": -20.0,
-      "crete_dbfs": -8.59
+      "crete_dbfs": -8.54
     },
     {
       "fichier": "voix/pen_relance_scan.wav",
@@ -1552,12 +1660,12 @@
       "origine": "tools/audio/make_voice.py : svox-pico fr-FR (libttspico-utils 1.0+git20130326-14.1build1), filtre radio v1, ligne de PanselinosPOC/Data/Narrative/ (E0-6)",
       "licence": "voix_pico",
       "cible_lufs": -20.0,
-      "octets": 161342,
-      "sha256": "1a3cfcb0694a9fedeabbcf792591a4abbd9539f3948cf356369aca9f4737d320",
+      "octets": 197182,
+      "sha256": "d97b3d3fe97019d4e4473008f44ccfdc9faa6469f2d02065e18326f5f920dd33",
       "frequence_hz": 16000,
-      "duree_ms": 5041,
+      "duree_ms": 6161,
       "lufs": -20.0,
-      "crete_dbfs": -10.09
+      "crete_dbfs": -9.38
     },
     {
       "fichier": "voix/pen_reserve_pleine_court.wav",
@@ -1570,12 +1678,12 @@
       "origine": "tools/audio/make_voice.py : svox-pico fr-FR (libttspico-utils 1.0+git20130326-14.1build1), filtre radio v1, ligne de PanselinosPOC/Data/Narrative/ (E0-6)",
       "licence": "voix_pico",
       "cible_lufs": -20.0,
-      "octets": 108690,
-      "sha256": "ce2cfa1ff13928b5ec74df70b833abf91757403463ac6950b4c34b5029e01c65",
+      "octets": 109484,
+      "sha256": "f4b04e81382428779232d5e212edb74c475de337a85633b6e9fc150ade4884dd",
       "frequence_hz": 16000,
-      "duree_ms": 3395,
+      "duree_ms": 3420,
       "lufs": -20.0,
-      "crete_dbfs": -9.42
+      "crete_dbfs": -8.17
     },
     {
       "fichier": "voix/pen_scan_premier.wav",
@@ -1606,12 +1714,12 @@
       "origine": "tools/audio/make_voice.py : svox-pico fr-FR (libttspico-utils 1.0+git20130326-14.1build1), filtre radio v1, ligne de PanselinosPOC/Data/Narrative/ (E0-6)",
       "licence": "voix_pico",
       "cible_lufs": -20.0,
-      "octets": 272302,
-      "sha256": "783125853aea847775da1f74ea80ec4d2dc493aa4a66fdc1d19ea418cf514b45",
+      "octets": 316392,
+      "sha256": "68298f191c2b42d481bfe9b061bc43dab54be5715b5bb923b4219645a2217b7b",
       "frequence_hz": 16000,
-      "duree_ms": 8508,
+      "duree_ms": 9886,
       "lufs": -20.0,
-      "crete_dbfs": -8.81
+      "crete_dbfs": -8.97
     },
     {
       "fichier": "voix/pen_site_base.wav",

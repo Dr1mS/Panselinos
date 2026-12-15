@@ -8,8 +8,9 @@
 #   python3 -I tools/narrative/make_journal.py --verifier tools/narrative/journaux/session_2h_4j.journal
 #
 # Le scénario suit les jalons du GDD v0.10 (§3.5, 4 joueurs) : premier m² vers
-# 5 min, parking de 10³ m² vers 1 h, autolaveuse achetable vers 2 h. Les heures
-# d'achat sont des hypothèses (le vrai rythme viendra du simulateur E0-5 et du
+# 5 min, parking de 10³ m² vers 1 h, autolaveuse achetable vers 2 h ; depuis le
+# lot E0-23, avec le hub (trémie, silo, fusées payées à la livraison, capsules,
+# QG). Les heures d'achat sont des hypothèses (le vrai rythme viendra du simulateur E0-5 et du
 # playtest). Déterministe : même fichier à chaque exécution.
 #
 # Format (une ligne par enregistrement, « # » = commentaire) :
@@ -129,44 +130,121 @@ def build():
         rec(t, "_pos %.7f %.7f" % latlon(*pos))
         t += 10
 
-    # Dépôts et ventes de l'équipe.
-    ev(430, "depot_vide", 2, 180, 0)
-    ev(430.05, "vente", 2, 2, 1)
+    # Vidages dans la trémie du QG (hub, lot E0-23) : la poussière attend au silo,
+    # une fusée part quand elle est pleine, et la vente a lieu à la livraison sur
+    # Terre (lot E0-16 : préparation 9 s, remplissage 3 s au moins, compte à
+    # rebours 3 s, vol 90 s). Charges et heures d'achat : hypothèses de mise en scène.
+    depots = []
+
+    def depot(t, player, grams):
+        ev(t, "depot_vide", player, grams, 0)
+        depots.append((t, grams))
+
+    depot(430, 2, 180)
     ev(560, "reserve_pleine", 1, 500, TOOL["brosse_a_dents"])
     ev(600, "achat_refuse", 1, 2, "@balayette")
-    ev(640, "depot_vide", 1, 500, 0)
-    ev(640.05, "vente", 1, 5, 1)
+    depot(640, 1, 500)
     tools_of = {0: "brosse_a_dents", 720: "balayette", 1900: "balai_brosse", 4300: "aspirateur_dorsal"}
     t = 700
     k = 0
     while t < END_S - 60:
         player = 2 + (k % 3)
-        ev(t, "depot_vide", player, 2000 + 100 * k, 0)
-        ev(t + 0.05, "vente", player, 20 + k, 1)
+        depot(t, player, 2000 + 100 * k)
         t += 150 + (k * 37) % 60
         k += 1
     for t in (1100, 1700, 3300, 4000, 5000, 6000, 6800):
         tool = [v for s, v in sorted(tools_of.items()) if s <= t][-1]
         ev(t, "reserve_pleine", 1, 2000, TOOL[tool])
-        ev(t + 60, "depot_vide", 1, 2000, 0)
-        ev(t + 60.05, "vente", 1, 25, 1)
+        depot(t + 60, 1, 2000)
 
-    # Achats de la Matrice (clés du fichier d'exemple de E0-0 ; hypothèses).
+    # Achats au mur d'équipement (clés du fichier d'exemple de E0-0 ; hypothèses).
+    # Un outil ou une machine descend en capsule de la station (E0-18 : 20 s).
+    capsules = [0]
+
+    def capsule(t, player, node):
+        capsules[0] += 1
+        n = capsules[0]
+        ev(t + 0.1, "capsule_descend", player, int(round((t + 20.1) * 1000)), n)
+        ev(t + 20.1, "capsule_posee", player, 0, n)
+        ev(t + 20.1, "livraison", player, 0, "@" + node)
+
     def buy(t, player, node, tool=None, machine=None):
         ev(t, "achat", player, 50, "@" + node)
         if tool:
             ev(t + 0.05, "outil_debloque", 0, 0, TOOL[tool])
-            ev(t + 3 + player, "outil_equipe", 1, 0, TOOL[tool])
+            ev(t + 23 + player, "outil_equipe", 1, 0, TOOL[tool])
         if machine:
             ev(t + 0.05, "machine_debloquee", 0, 0, machine)
+        if tool or machine:
+            capsule(t, player, node)
+
+    ROCKETS = {0: 250, 2: 10000, 3: 25000, 4: 40000}  # MachineId -> charge (g) ; 0 = Colis
+    ROCKET_KEY = {0: "fusee_colis", 2: "fusee_navette_cargo", 3: "fusee_cargo", 4: "fusee_gros_porteur"}
+    unlocked = [(0, 0)]  # (heure, MachineId)
 
     buy(720, 3, "balayette", tool="balayette")
+    buy(1000, 2, "fusee_navette_cargo", machine=2)
+    unlocked.append((1000.05, 2))
     buy(1300, 2, "balayette_large")
     buy(1900, 4, "balai_brosse", tool="balai_brosse")
+    buy(2300, 1, "fusee_cargo", machine=3)
+    unlocked.append((2300.05, 3))
     buy(2700, 3, "sac_renforce")
     buy(4300, 1, "aspirateur_dorsal", tool="aspirateur_dorsal")
+    buy(4600, 3, "fusee_gros_porteur", machine=4)
+    unlocked.append((4600.05, 4))
     buy(5600, 2, "turbine_aspirateur")
     buy(7100, 1, "autolaveuse", machine=1)
+
+    # QG (E0-18) : les coques deviennent des modules, sur un emplacement propre.
+    def module(t_capsule, player, slot, stage=None):
+        ev(t_capsule + 20.2, "emplacement_a_nettoyer", player, 300, "@" + slot)
+        ev(t_capsule + 80, "module_construit", player, stage or 3, "@" + slot)
+        if stage:
+            ev(t_capsule + 80, "qg_etape", 0, stage, 1)
+
+    module(720, 3, "hall", stage=2)
+    module(1900, 4, "salle_du_globe", stage=3)
+    module(4300, 1, "atelier")
+    module(7100, 1, "garage", stage=4)
+    ev(3200, "balise_posee", 2, 1, 1)
+    ev(3220.1, "depot_avance_ouvert", 2, 1, 1)
+
+    # Pas de tir : choix de la fusée quand on la dresse (E0-17), vente à la livraison.
+    def unlocked_at(t):
+        return sorted(ROCKETS[m] for at, m in unlocked if at <= t)
+
+    depots.sort()
+    stock, i_dep, engorged = 0, 0, False
+    ready = 9.0
+    while True:
+        while i_dep < len(depots) and depots[i_dep][0] <= ready:
+            stock += depots[i_dep][1]
+            i_dep += 1
+        caps = unlocked_at(ready)
+        fitting = [c for c in caps if c <= stock]
+        cap = fitting[-1] if fitting else caps[0]
+        t_full = ready + 3
+        while stock < cap and i_dep < len(depots):
+            t_full = max(t_full, depots[i_dep][0])
+            stock += depots[i_dep][1]
+            i_dep += 1
+        if stock < cap or t_full + 96 > END_S:
+            break
+        stock -= cap
+        largest = unlocked_at(t_full)[-1]
+        if stock >= 2 * largest and not engorged:
+            engorged = True
+            biggest = [m for at, m in unlocked if at <= t_full and ROCKETS[m] == largest][0]
+            ev(t_full + 0.01, "silo_engorge", 0, stock, "@" + ROCKET_KEY[biggest])
+        elif stock < largest:
+            engorged = False
+        key = "@" + ROCKET_KEY[[m for m, c in ROCKETS.items() if c == cap][0]]
+        ev(t_full, "fusee_pleine", 0, cap, key)
+        ev(t_full + 3, "fusee_decolle", 0, cap, key)
+        ev(t_full + 93, "vente", 0, cap * 100 // 1000, 1)
+        ev(t_full + 93.01, "fusee_livree", 0, cap * 100 // 1000, cap)
+        ready = t_full + 3 + 9
 
     # Un joueur part puis revient.
     ev(4500, "joueur_part", 4, 3, 0)

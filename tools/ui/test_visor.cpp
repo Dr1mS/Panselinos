@@ -675,7 +675,7 @@ static std::string SpacesOnly(const std::string& In)
 		{
 			CHECK_TEXT(T[0].Text, "Premier mètre carré nettoyé");
 			CHECK_TEXT(T[1].Text, "Nouvel outil : Balayette");
-			CHECK_TEXT(T[2].Text, "Objectif rempli : Videz une réserve au dépôt");
+			CHECK_TEXT(T[2].Text, "Objectif rempli : Videz votre réserve dans la trémie du QG");
 		}
 		In.NowMs += V.Settings.ToastMs;
 		V.Update(In);

@@ -4,6 +4,7 @@
 
 #include "PanNarrativeJson.h"
 
+#include <algorithm>
 #include <cstring>
 #include <initializer_list>
 
@@ -284,12 +285,15 @@ namespace Pan::Narrative
 					}
 					return Fail(Where + " : outil inconnu « " + Key + " » (voir ToolKey)");
 				case RefKind::Machine:
-					if (Key == "autolaveuse")
+					for (Ct::MachineId Machine : Ct::kAllMachines)
 					{
-						OutRef = static_cast<uint64_t>(Ct::MachineId::RideOnScrubber);
-						return true;
+						if (Key == Ct::MachineKey(Machine))
+						{
+							OutRef = static_cast<uint64_t>(Machine);
+							return true;
+						}
 					}
-					return Fail(Where + " : machine inconnue « " + Key + " »");
+					return Fail(Where + " : machine inconnue « " + Key + " » (voir MachineKey)");
 				case RefKind::Product:
 					if (Key == "poussiere_brute")
 					{
@@ -515,11 +519,40 @@ namespace Pan::Narrative
 				return true;
 			}
 
+			/** « si » / « sauf » : une clé de drapeau ou une liste de clés (lot E0-23). */
+			bool LoadFlags(const Value& L, const char* Field, std::vector<uint64_t>& OutIds, std::vector<std::string>& OutKeys, const std::string& Where)
+			{
+				const Value* F = L.Find(Field);
+				if (!F) return true;
+				std::vector<const Value*> Items;
+				if (F->IsString()) Items.push_back(F);
+				else if (F->IsArray() && !F->Items.empty())
+				{
+					for (const Value& K : F->Items) Items.push_back(&K);
+				}
+				else return Fail(Where + " : « " + Field + " » doit être une clé de drapeau ou une liste de clés");
+				for (const Value* K : Items)
+				{
+					if (!K->IsString() || K->String.empty()) return Fail(Where + " : « " + Field + " » doit lister des clés de drapeau");
+					for (const char C : K->String)
+					{
+						if (!((C >= 'a' && C <= 'z') || (C >= '0' && C <= '9') || C == '_'))
+						{
+							return Fail(Where + " : clé de drapeau « " + K->String + " » invalide (a-z, 0-9, _)");
+						}
+					}
+					OutKeys.push_back(K->String);
+					OutIds.push_back(Ct::KeyToId(K->String.c_str()));
+				}
+				std::sort(OutIds.begin(), OutIds.end());
+				return true;
+			}
+
 			bool LoadLine(const Value& L)
 			{
 				std::string Where = "ligne n° " + std::to_string(Out.Lines.size() + 1);
 				if (!L.IsObject()) return Fail(Where + " doit être un objet");
-				if (!CheckFields(L, Where, { "cle", "statut", "ton", "priorite", "une_fois", "rearmement_s", "duree_file_s", "groupe", "quand", "texte", "texte_dit" }))
+				if (!CheckFields(L, Where, { "cle", "statut", "ton", "priorite", "une_fois", "rearmement_s", "duree_file_s", "groupe", "quand", "texte", "texte_dit", "si", "sauf", "apres" }))
 				{
 					return false;
 				}
@@ -564,6 +597,31 @@ namespace Pan::Narrative
 				if (CooldownS < 0 || TtlS < 0) return Fail(Where + " : durées négatives");
 				Def.CooldownMs = CooldownS * 1000;
 				Def.TtlMs = TtlS * 1000;
+
+				if (!LoadFlags(L, "si", Def.RequiredFlags, Def.RequiredFlagKeys, Where)
+					|| !LoadFlags(L, "sauf", Def.ExcludedFlags, Def.ExcludedFlagKeys, Where))
+				{
+					return false;
+				}
+				for (const uint64_t Id : Def.RequiredFlags)
+				{
+					if (std::binary_search(Def.ExcludedFlags.begin(), Def.ExcludedFlags.end(), Id))
+					{
+						return Fail(Where + " : un même drapeau dans « si » et « sauf »");
+					}
+				}
+				if (const Value* After = L.Find("apres"))
+				{
+					if (!After->IsObject()) return Fail(Where + " : « apres » doit être un objet");
+					if (!CheckFields(*After, Where + ", apres", { "evenement", "nombre" })) return false;
+					const Value* Ev = After->Find("evenement");
+					if (!Ev || !Ev->IsString()) return Fail(Where + " : « apres » sans « evenement »");
+					if (!ResolveEvent(Ev->String, Def.AfterEvent, Where)) return false;
+					Def.AfterCount = 1;
+					if (!GetInt(*After, "nombre", Def.AfterCount, Where)) return false;
+					if (Def.AfterCount <= 0) return Fail(Where + " : « nombre » de « apres » doit être positif");
+					Def.bHasAfter = true;
+				}
 
 				const Value* When = L.Find("quand");
 				if (!When || !When->IsArray() || When->Items.empty()) return Fail(Where + " : « quand » (liste de déclencheurs) manquant");

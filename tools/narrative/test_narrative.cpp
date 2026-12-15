@@ -185,7 +185,66 @@ namespace
 			}
 			// Une ligne dure au plus 20 s, pour tenir dans l'écart de 20 s.
 			EXPECT(Nr::EstimateLineDurationMs(L, Data.Settings) < 20000);
+			// Hub (lot E0-23) : plus de vente au dépôt ni d'achat « sur votre visière ».
+			EXPECT(L.Text.find(" au dépôt") == std::string::npos);
+			EXPECT(L.Text.find("sur votre visière. Elle") == std::string::npos);
 		}
+		// Hub (lot E0-23) : objectifs 2 et 3 réécrits pour la trémie et le mur.
+		EXPECT(Data.Objectives.size() >= 3 && Data.Objectives[1].Title.find("trémie") != std::string::npos);
+		EXPECT(Data.Objectives.size() >= 3 && Data.Objectives[2].Title.find("mur d'équipement") != std::string::npos);
+		// Décollage : la ligne de nuit et les lignes de jour s'excluent par le drapeau.
+		const Nr::LineDef* Night = Data.FindLine(std::string("pen_fusee_decolle_nuit"));
+		const Nr::LineDef* Day = Data.FindLine(std::string("pen_fusee_decolle"));
+		EXPECT(Night && Night->RequiredFlagKeys == std::vector<std::string>{ "nuit_pas_de_tir" });
+		EXPECT(Day && Day->ExcludedFlagKeys == std::vector<std::string>{ "nuit_pas_de_tir" });
+		const Nr::LineDef* Halo = Data.FindLine(std::string("pen_amb_aureole"));
+		EXPECT(Halo && Halo->bHasAfter && Halo->AfterEvent == Ct::GameEventType::RocketLaunched && Halo->AfterCount == 3);
+	}
+
+	void TestFlagsAndAfter()
+	{
+		// Lot E0-23 : « si » / « sauf » (drapeaux de la colle) et « apres » (N événements reçus).
+		const std::string Lines = std::string(kAnnounceA)
+			+ "," + Line("pen_jour", "humour", "commentaire", "{ \"evenement\": \"fusee_decolle\" }", ", \"sauf\": \"nuit_pas_de_tir\", \"rearmement_s\": 60")
+			+ "," + Line("pen_nuit", "sobre", "commentaire", "{ \"evenement\": \"fusee_decolle\" }", ", \"si\": [ \"nuit_pas_de_tir\" ], \"rearmement_s\": 60")
+			+ "," + Line("pen_halo", "humour", "ambiance", "{ \"silence\": true }", ", \"une_fois\": true, \"apres\": { \"evenement\": \"fusee_decolle\", \"nombre\": 2 }");
+		Bench B(MiniData(kOneObjective, Lines, ", \"silence_ms\": 60000"));
+		B.Publish(Ev(Ct::GameEventType::SessionStarted, 0, 0));
+		B.Publish(Ev(Ct::GameEventType::RocketLaunched, 30000, 0));  // de jour
+		B.RunTo(100000);
+		B.Director->SetFlag("nuit_pas_de_tir", true);
+		EXPECT(B.Director->IsFlagSet("nuit_pas_de_tir"));
+		B.Publish(Ev(Ct::GameEventType::RocketLaunched, 100000, 0));  // de nuit
+		B.RunTo(140000);
+		// Une seule fusée comptée avant la radio muette : pas encore l'auréole.
+		B.Director->SetFlag("nuit_pas_de_tir", false);
+		EXPECT(!B.Director->IsFlagSet("nuit_pas_de_tir"));
+		EXPECT((B.Said() == std::vector<std::string>{ "pen_obj_a", "pen_jour", "pen_nuit" }));
+		B.RunTo(400000);
+		EXPECT((B.Said() == std::vector<std::string>{ "pen_obj_a", "pen_jour", "pen_nuit", "pen_halo" }));
+
+		// Sans fusée, l'ambiance « apres » ne passe jamais.
+		Bench C(MiniData(kOneObjective, Lines, ", \"silence_ms\": 60000"));
+		C.Publish(Ev(Ct::GameEventType::SessionStarted, 0, 0));
+		C.RunTo(600000);
+		EXPECT((C.Said() == std::vector<std::string>{ "pen_obj_a" }));
+
+		// Refus du chargeur.
+		Nr::NarrativeData Data;
+		std::string Error;
+		auto Rejects = [&](const std::string& Extra, const char* Needle)
+		{
+			const std::string Json = MiniData(kOneObjective, std::string(kAnnounceA) + "," + Line("pen_x", "humour", "commentaire", "{ \"evenement\": \"vente\" }", Extra));
+			const bool bOk = Nr::LoadNarrativeData(Json, Data, Error);
+			EXPECT(!bOk && Error.find(Needle) != std::string::npos);
+			if (bOk || Error.find(Needle) == std::string::npos) std::fprintf(stderr, "  attendu « %s », reçu « %s »\n", Needle, Error.c_str());
+		};
+		Rejects(", \"si\": \"Nuit\"", "clé de drapeau");
+		Rejects(", \"si\": 3", "clé de drapeau");
+		Rejects(", \"si\": \"a\", \"sauf\": [ \"a\" ]", "« si » et « sauf »");
+		Rejects(", \"apres\": { \"evenement\": \"fusee_inconnue\" }", "événement inconnu");
+		Rejects(", \"apres\": { \"evenement\": \"vente\", \"nombre\": 0 }", "doit être positif");
+		Rejects(", \"apres\": { \"evenement\": \"vente\", \"fois\": 2 }", "champ inconnu");
 	}
 
 	void TestLoaderRejects()
@@ -454,6 +513,7 @@ int main()
 	TestQuietZone();
 	TestChainAuthorityAndMirror();
 	TestSilenceAndVoice();
+	TestFlagsAndAfter();
 	std::printf("%d vérifications, %d échec(s)\n", GChecks, GFailures);
 	return GFailures == 0 ? 0 : 1;
 }

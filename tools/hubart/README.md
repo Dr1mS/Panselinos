@@ -26,7 +26,7 @@ pas de tir d'E0-16.
 | `Public|Private/HubArt/PanHubAudio.*` | `HubAudio` : quand et à quel gain jouer les sons du hub, selon la distance et si l'auditeur a les pieds au sol. |
 | `Public|Private/HubArt/PanHubArtScene.*` | `HubArtScene` : tient les effets en cours et rend une image (`HubArtFrame`) à n'importe quel instant ; même entrée, même image chez tous les joueurs. |
 | `art/hub/meshes/*.glb`, `art/hub/textures/` | 15 maillages glTF (4 fusées, pas de tir, érecteur, trémie, convoyeur, silo, capsule de la station, capsule de module, hall, garage, tunnel) et 3 textures. Écrits par `make_meshes.py`, sommes dans `art/hub/manifest.json`. |
-| `PanselinosPOC/Data/Narrative/hub_ere0.json` | 14 répliques de P.É.N.É.L.O.P.E. (Proposition, à fusionner par E0-6). |
+| ~~`PanselinosPOC/Data/Narrative/hub_ere0.json`~~ | 14 répliques de P.É.N.É.L.O.P.E., fusionnées dans `ere0.json` par le lot E0-23. |
 | `art/audio/sfx/` (E0-9) | 7 sons : `fusee_grondement`, `fusee_grenaille`, `capsule_contact`, `convoyeur` (contact), `bip_compte_a_rebours`, `bip_livraison`, `bip_silo_plein` (casque). Recettes dans `tools/audio/make_sfx.py`. |
 | `tools/hubart/` | Tests, `hubart_dump` (scénario de démonstration), `make_meshes.py`, aperçu three.js (`apercu/`). |
 

@@ -13,7 +13,7 @@
 // - dans le casque (Helmet) : bips du compte à rebours près du pas de tir, bip
 //   de livraison et de silo engorgé pour toute l'équipe.
 // Les répliques de P.É.N.É.L.O.P.E. passent par la radio d'E0-6/E0-9
-// (Data/Narrative/hub_ere0.json), pas par ce module.
+// (Data/Narrative/ere0.json depuis le lot E0-23), pas par ce module.
 //
 // Produit des Audio::SoundCommand, exécutés par UPanSoundComponent (E0-9)
 // comme ceux du directeur de son. Les poignées de ce module commencent à
