@@ -1,0 +1,12 @@
+{
+  "_commentaire": "Pansélinos, pas de tir et fusées du hub de l'ère 0 (lot E0-16). Tout est une Proposition (plan du hub, https://claude.ai/artifact/Wq9ynB3QRbu3MuLasFQqTB). Charges : règle du plan, environ 2 min de travail d'un joueur seul avec l'outil du moment, le Colis plafonné à une réserve de brosse ; calculées depuis Data/Balance/ere0.json de main (avant la PR 22) par tools/launch/dimensionner.py. E0-17 les recale une fois la PR 22 fusionnée. Durées : 9 + 3 + 3 = 15 s de cycle minimal, 90 s de vol.",
+  "contracts_version": 1,
+  "product_id": 1,
+  "pad": { "prepare_ms": 9000, "fill_min_ms": 3000, "countdown_ms": 3000, "flight_ms": 90000, "backlog_rockets": 2 },
+  "rockets": [
+    { "key": "fusee_colis", "payload_g": 250 },
+    { "key": "fusee_navette_cargo", "machine": "fusee_navette_cargo", "payload_g": 10000 },
+    { "key": "fusee_cargo", "machine": "fusee_cargo", "payload_g": 25000 },
+    { "key": "fusee_gros_porteur", "machine": "fusee_gros_porteur", "payload_g": 40000 }
+  ]
+}

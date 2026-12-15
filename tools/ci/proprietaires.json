@@ -42,7 +42,8 @@
       "dossiers": ["tools/economy/"]
     },
     "E0-5": {
-      "nom": "Simulateur de progression",
+      "nom": "Simulateur de progression et équilibrage (repris par E0-17 pour le hub)",
+      "branches": ["claude/project-thread-oykmtk", "lot/e0-17-*"],
       "modules": [],
       "dossiers": ["tools/progsim/", "PanselinosPOC/Data/Balance/", "docs/equilibrage/"]
     },
@@ -94,6 +95,12 @@
       "branches": ["claude/project-thread-lj1mw3"],
       "modules": ["GroundDetail"],
       "dossiers": ["PanselinosPOC/Shaders/GroundDetail/", "tools/grounddetail/"]
+    },
+    "E0-16": {
+      "nom": "Fusée et silo du hub (Proposition)",
+      "branches": ["claude/project-thread-gggro2", "lot/e0-16-*"],
+      "modules": ["Launch"],
+      "dossiers": ["PanselinosPOC/Data/Launch/", "tools/launch/"]
     },
     "E0-18": {
       "nom": "QG évolutif (hub de l'ère 0, Proposition)",

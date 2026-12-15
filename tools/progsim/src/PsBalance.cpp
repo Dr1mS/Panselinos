@@ -140,9 +140,12 @@ namespace Pan::ProgSim
 				else if (Kind == "unlock_machine")
 				{
 					Fx.Kind = C::MatrixEffectKind::UnlockMachine;
-					if (E["machine"].Str != "autolaveuse")
+					Fx.Machine = C::MachineId::None;
+					for (C::MachineId M : C::kAllMachines)
+						if (E["machine"].Str == C::MachineKey(M))
+							Fx.Machine = M;
+					if (Fx.Machine == C::MachineId::None)
 						return Bad(Node.Key + " : machine inconnue");
-					Fx.Machine = C::MachineId::RideOnScrubber;
 				}
 				else
 					return Bad(Node.Key + " : effet inconnu " + Kind);

@@ -106,11 +106,31 @@ namespace Pan::Contracts
 		{ ToolId::BackpackVacuum, 1000, 800, 800000 },  // 1 m × 0,8 m/s = 0,8 m²/s
 	};
 
-	/** Machines débloquées par la Matrice. Dans la slice de l'ère 0, seule
-	 *  l'autolaveuse existe : la débloquer (l'acheter) termine la slice. */
+	/** Machines débloquées par la Matrice. La débloquer (l'acheter) termine la
+	 *  slice de l'ère 0 pour l'autolaveuse seulement. Les fusées (ajout v1.1,
+	 *  lot E0-16, Proposition) remplacent la fusée du pas de tir par une plus
+	 *  grosse ; la première, le Colis, n'a pas de nœud (disponible au départ). */
 	enum class MachineId : uint16_t
 	{
 		None = 0,
 		RideOnScrubber = 1, // autolaveuse à conducteur (GDD §3.4.1, ère 1)
+		RocketShuttle = 2,  // fusée Navette-cargo (hub de l'ère 0, Proposition)
+		RocketCargo = 3,    // fusée Cargo
+		RocketHeavy = 4,    // fusée Gros-porteur
 	};
+
+	/** Clé d'une machine dans Data/Balance/ (effet « unlock_machine »). */
+	constexpr const char* MachineKey(MachineId Machine)
+	{
+		switch (Machine)
+		{
+		case MachineId::RideOnScrubber: return "autolaveuse";
+		case MachineId::RocketShuttle: return "fusee_navette_cargo";
+		case MachineId::RocketCargo: return "fusee_cargo";
+		case MachineId::RocketHeavy: return "fusee_gros_porteur";
+		default: return nullptr;
+		}
+	}
+
+	constexpr MachineId kAllMachines[] = { MachineId::RideOnScrubber, MachineId::RocketShuttle, MachineId::RocketCargo, MachineId::RocketHeavy };
 }

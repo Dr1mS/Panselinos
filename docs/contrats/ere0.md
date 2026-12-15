@@ -166,3 +166,9 @@ Le test compile chaque en-tête seul, instancie chaque type, implémente chaque 
 ## Journal des versions
 
 - **v1** (5 décembre 2026) : première version, proposée par le lot E0-0.
+- **v1.1** (15 décembre 2026, **Proposition** du lot E0-16, fusée et silo du hub) : ajouts seulement, rien n'est renuméroté.
+  - Événements `fusee_pleine` (36), `fusee_decolle` (37), `fusee_livree` (38), `silo_engorge` (39), émis par l'hôte (E0-16).
+  - `MachineId` : `RocketShuttle` (2), `RocketCargo` (3), `RocketHeavy` (4), et `MachineKey()` (clés `fusee_navette_cargo`, `fusee_cargo`, `fusee_gros_porteur` dans `schemas/balance_ere0.schema.json`). Seule l'autolaveuse termine la slice.
+  - Canaux de commande des machines de l'hôte : `kFirstMachineChannel` (0xFF000000), `MachineChannel(n)`, `IsMachineChannel()`. Le pas de tir n° n vend chaque fusée sous `CommandId{ MachineChannel(n), numéro du vol }`.
+  - `kVersion` reste à 1 dans cette proposition : le passer à 2 change `contracts_version` de `Data/Balance/ere0.json` (E0-5, que la PR 22 modifie aussi), la poignée de main de la coop, les sauvegardes et plusieurs empreintes. **À trancher à l'intégration** par le fil POC.
+

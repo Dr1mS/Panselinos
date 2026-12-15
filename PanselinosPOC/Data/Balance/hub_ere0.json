@@ -1,0 +1,21 @@
+{
+  "_commentaire": "Pansélinos, équilibrage du hub de l'ère 0 (lot E0-17, Proposition). Source des coûts du dépôt avancé et du vestiaire, et du temps de nettoyage des emplacements de modules du QG. Le QG (lot E0-18) lit encore ses coûts dans Data/Hq/qg_ere0.json : tools/progsim/verifier_hub.py vérifie que les deux fichiers concordent. Les fusées (charges) sont dans Data/Launch/ere0.json (format E0-16, recalculées par tools/launch/dimensionner.py) et leurs nœuds dans la Matrice de Data/Balance/ere0.json. Choix et raisons : docs/equilibrage/README.md, section « Hub ».",
+  "contracts_version": 1,
+  "depot_avance": { "cout": { "credits": 2000 } },
+  "vestiaire": { "cout": { "credits": 1500 } },
+  "nettoyage_emplacements": {
+    "_commentaire": "Un joueur seul et appliqué (70 % du débit nominal, allure 3,5 m/s) nettoie l'emplacement à la part de propreté exigée par le QG avec l'outil indiqué : celui qui arrive dans la capsule du module, ou le meilleur de l'étape. Temps visé : environ une minute, entre min_s et max_s.",
+    "efficacite_permil": 700,
+    "allure_mm_s": 3500,
+    "min_s": 20,
+    "max_s": 90,
+    "outils": {
+      "hall": "balayette",
+      "salle_du_globe": "balai_brosse",
+      "atelier": "aspirateur_dorsal",
+      "garage": "aspirateur_dorsal",
+      "vestiaire": "balayette",
+      "depot_avance": "balai_brosse"
+    }
+  }
+}

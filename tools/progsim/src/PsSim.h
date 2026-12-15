@@ -18,9 +18,19 @@
 //   écart de départ + rayon du disque de la surface nettoyée par l'équipe ;
 // - l'hôte certifie la surface nettoyée toutes les 10 s (Points de Certification) ;
 // - un joueur de l'équipe va scanner Apollo 11 (premier Dossier Patrimoine).
+//
+// Hub de l'ère 0 (lot E0-17, depuis le 15 décembre 2026) : vider au dépôt ne
+// vend plus. La poussière va au silo et l'équipe est payée quand la fusée
+// arrive sur Terre (décidé par Adrien). Le simulateur joue le vrai pas de tir
+// du lot E0-16 (Launch/PanLaunchPad.h) et le vrai dépôt du lot E0-3 en mode
+// silo, avec les fusées de Data/Launch/ere0.json et leurs nœuds de la Matrice.
+// Les bots achètent la fusée suivante quand le silo s'engorge (c'est ce que
+// P.É.N.É.L.O.P.E. leur dit, Proposition) ; l'optimiseur compte aussi le débit
+// maximal du pas de tir dans son calcul de gain.
 #pragma once
 
 #include "PsBalance.h"
+#include "Launch/PanLaunchBalance.h"
 
 #include <string>
 #include <vector>
@@ -85,12 +95,17 @@ namespace Pan::ProgSim
 		WorldParams World;
 		std::vector<BotProfile> Profiles;
 		std::vector<Scenario> Scenarios;
+		/** Vente par fusée (hub de l'ère 0, lot E0-16) ; faux : vente au dépôt, comme avant le hub. */
+		bool bRockets = false;
+		Pan::Launch::LaunchBalance Launch;  // Data/Launch/ere0.json (si bRockets)
 
 		const BotProfile* FindProfile(const std::string& Key) const;
 		const Scenario* FindScenario(const std::string& Key) const;
 	};
 
 	bool LoadSimConfig(const std::string& Path, SimConfig& Out, std::string& Error);
+	/** Lit Data/Launch/ere0.json et passe la configuration en vente par fusée. */
+	bool LoadLaunchConfig(const std::string& Path, SimConfig& InOut, std::string& Error);
 
 	struct UnlockEvent
 	{
@@ -107,6 +122,7 @@ namespace Pan::ProgSim
 		int64_t Certification = 0;
 		int64_t NominalTeamMm2PerS = 0;  // somme des débits nominaux des outils tenus
 		int64_t FrontDistanceMm = 0;
+		int64_t SiloG = 0;               // hub : poussière au silo, pas encore chargée
 	};
 
 	struct RunResult
@@ -127,6 +143,15 @@ namespace Pan::ProgSim
 		int64_t NominalTeamMm2PerSAtEnd = 0;
 		int64_t EffectiveTeamMm2PerSLast10Min = 0;
 		std::vector<Sample> Samples; // une par minute
+		// Hub (vente par fusée) ; 0 ou -1 sans fusée.
+		int64_t FirstPaidMs = -1;    // premiers Crédits de l'équipe (première fusée livrée)
+		int64_t FirstDepositMs = -1; // premier vidage au dépôt
+		int64_t RocketsLaunched = 0;
+		int64_t MaxSiloG = 0;        // plus haut stock du silo
+		int64_t BacklogMs = 0;       // temps passé avec le silo engorgé (au moins BacklogRockets fusées pleines)
+		int64_t MaxPayGapMs = 0;     // plus long intervalle entre deux livraisons payées, après la première
+		int64_t SiloAtEndG = 0;      // poussière pas encore payée à la fin (silo + fusée + vol)
+		std::vector<UnlockEvent> RocketUnlocks;  // achats des fusées (aussi dans Unlocks)
 		uint64_t Hash = 0;
 	};
 

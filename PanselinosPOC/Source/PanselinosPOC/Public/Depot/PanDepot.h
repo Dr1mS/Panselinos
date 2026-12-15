@@ -18,6 +18,12 @@
 // dans la séquence des transactions vue par E0-4. Une commande rejouée (même
 // CommandId) renvoie le résultat d'origine sans rien changer.
 //
+// Mode silo (lot E0-16, hub de l'ère 0, Proposition) : quand bSellOnUnload est
+// faux, vider au dépôt ne vend plus rien. Toute la poussière déposée va au
+// stock, qui devient le silo du pas de tir : la fusée y puise (TakeStock) et
+// l'équipe n'est payée qu'à l'arrivée de la fusée sur Terre. Le mode par
+// défaut (vente immédiate) ne change pas, empreinte comprise.
+//
 // Entiers seulement, sauf la distance au dépôt.
 #pragma once
 
@@ -40,6 +46,7 @@ namespace Pan::Depot
 		double InteractRadiusM = 4.0;        // Proposition : portée de l'interaction
 		ProductId Product = ProductId::RawDust;
 		Amount PricePerKg = 0;               // Data/Balance/ (ToolBalance::RawDustPricePerKg)
+		bool bSellOnUnload = true;           // faux : mode silo, la fusée vend (lot E0-16)
 	};
 
 	/** Commande « vider ma réserve », envoyée par le joueur. */
@@ -89,6 +96,12 @@ namespace Pan::Depot
 		UnloadResult Unload(const UnloadRequest& Request, const Vec3d& PlayerFeet, CleaningTools::Reserve& PlayerReserve,
 			IEconomyAuthority& Economy, IGameEventSink* Events);
 
+		/** Mode silo : retire au plus MaxG du stock pour la fusée et renvoie ce
+		 *  qui a été pris. Utilisable aussi en mode vente (reste sous un lot). */
+		MassG TakeStock(MassG MaxG);
+		/** Remet de la poussière au stock (livraison refusée par la Vérité). */
+		void ReturnStock(MassG G);
+
 		bool IsInReach(const Vec3d& PlayerFeet) const;
 		/** Recale la position (dépôt reposé sur le sol chargé) sans toucher au stock. */
 		void SetPosition(const Vec3d& Where) { Cfg.Position = Where; }
@@ -97,6 +110,7 @@ namespace Pan::Depot
 		MassG LotG() const { return Lot; }
 		MassG TotalDepositedG() const { return TotalDeposited; }
 		MassG TotalSoldG() const { return TotalSold; }
+		MassG TotalTakenG() const { return TotalTaken; }  // parti vers les fusées (net des retours)
 		Amount TotalCredits() const { return TotalCreditsExpected; }
 		uint64_t StateHash() const;
 
@@ -118,6 +132,7 @@ namespace Pan::Depot
 		MassG Stock = 0;
 		MassG TotalDeposited = 0;
 		MassG TotalSold = 0;
+		MassG TotalTaken = 0;
 		Amount TotalCreditsExpected = 0;
 		std::vector<PlayerLog> Logs;  // triés par joueur
 	};

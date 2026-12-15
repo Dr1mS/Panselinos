@@ -7,7 +7,9 @@
 //   progsim --partie <scénario> <graine>   déroulé d'une partie
 //   progsim --economie e04       parties jouées avec le cœur de E0-4 (binaire progsim_e04)
 //   progsim --comparer-economies code 1 si le bouchon et le cœur de E0-4 jouent différemment
-//   --equilibrage <json>  --profils <json>  --racine <dossier du dépôt>
+//   --sans-fusee                 vente au dépôt, comme avant le hub (comparaison)
+//   PROGSIM_COURBE=1 progsim --partie ...   ajoute la courbe (surface, Crédits, silo) toutes les 2 min
+//   --equilibrage <json>  --profils <json>  --fusees <json>  --racine <dossier du dépôt>
 #include "PsReport.h"
 #include "PsJson.h"
 
@@ -41,6 +43,8 @@ int main(int Argc, char** Argv)
 	std::string Root = PAN_REPO_ROOT;
 	std::string BalanceRel = "PanselinosPOC/Data/Balance/ere0.json";
 	std::string ConfigRel = "tools/progsim/profils.json";
+	std::string LaunchRel = "PanselinosPOC/Data/Launch/ere0.json";
+	bool bNoRocket = false;
 	bool bCheck = false, bWrite = false, bUpToDate = false, bCompare = false;
 	EconomyBackend Backend = EconomyBackend::Stub;
 	std::string OneScenario;
@@ -72,6 +76,8 @@ int main(int Argc, char** Argv)
 		}
 		else if (A == "--equilibrage") BalanceRel = Next();
 		else if (A == "--profils") ConfigRel = Next();
+		else if (A == "--fusees") LaunchRel = Next();
+		else if (A == "--sans-fusee") bNoRocket = true;
 		else if (A == "--racine") Root = Next();
 		else if (A == "--partie")
 		{
@@ -89,7 +95,8 @@ int main(int Argc, char** Argv)
 	Balance Bal;
 	SimConfig Cfg;
 	std::string Err;
-	if (!LoadBalance(Abs(BalanceRel), Bal, Err) || !LoadSimConfig(Abs(ConfigRel), Cfg, Err))
+	if (!LoadBalance(Abs(BalanceRel), Bal, Err) || !LoadSimConfig(Abs(ConfigRel), Cfg, Err)
+		|| (!bNoRocket && !LoadLaunchConfig(Abs(LaunchRel), Cfg, Err)))
 	{
 		std::fprintf(stderr, "ERREUR %s\n", Err.c_str());
 		return 2;
@@ -142,7 +149,7 @@ int main(int Argc, char** Argv)
 	for (const Criterion& C : St.Criteria)
 		std::printf("%-6s %s : %s (seuil : %s)\n", C.bOk ? "OK" : "ECHEC", C.Label.c_str(), C.Measured.c_str(), C.Threshold.c_str());
 
-	std::string Report = MakeReport(Bal, Cfg, St, BalanceRel, ConfigRel);
+	std::string Report = MakeReport(Bal, Cfg, St, BalanceRel, ConfigRel, bNoRocket ? std::string() : LaunchRel);
 	std::string Csv = MakeReferenceCsv(St);
 	const std::string ReportPath = Abs("docs/equilibrage/ere0.md");
 	const std::string CsvPath = Abs("docs/equilibrage/ere0_reference.csv");

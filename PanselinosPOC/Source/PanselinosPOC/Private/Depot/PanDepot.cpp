@@ -75,8 +75,8 @@ namespace Pan::Depot
 		Stock += R.DepositedG;
 		TotalDeposited += R.DepositedG;
 
-		// Conditionner en lots entiers et vendre.
-		const MassG ToSell = (Stock / Lot) * Lot;
+		// Conditionner en lots entiers et vendre (mode silo : rien, la fusée vend).
+		const MassG ToSell = Cfg.bSellOnUnload ? (Stock / Lot) * Lot : 0;
 		if (ToSell > 0)
 		{
 			TxRequest Sale;
@@ -116,6 +116,22 @@ namespace Pan::Depot
 		return R;
 	}
 
+	MassG Depot::TakeStock(MassG MaxG)
+	{
+		if (MaxG <= 0) return 0;
+		const MassG Taken = MaxG < Stock ? MaxG : Stock;
+		Stock -= Taken;
+		TotalTaken += Taken;
+		return Taken;
+	}
+
+	void Depot::ReturnStock(MassG G)
+	{
+		if (G <= 0) return;
+		Stock += G;
+		TotalTaken -= G;
+	}
+
 	uint64_t Depot::StateHash() const
 	{
 		uint64_t H = HashU64(kFnvOffset, Cfg.Depot);
@@ -124,6 +140,12 @@ namespace Pan::Depot
 		H = HashU64(H, uint64_t(TotalDeposited));
 		H = HashU64(H, uint64_t(TotalSold));
 		H = HashU64(H, uint64_t(TotalCreditsExpected));
+		if (!Cfg.bSellOnUnload || TotalTaken != 0)
+		{
+			// Mode silo seulement : le mode vente garde son empreinte d'origine.
+			H = HashU64(H, Cfg.bSellOnUnload ? 1u : 2u);
+			H = HashU64(H, uint64_t(TotalTaken));
+		}
 		for (const PlayerLog& L : Logs)
 		{
 			H = HashU64(H, L.Player);

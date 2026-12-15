@@ -40,7 +40,13 @@ namespace Pan::Contracts
 		PurchaseCompleted = 32,
 		PurchaseRefused = 33,
 		ToolUnlocked = 34,
-		MachineUnlocked = 35,        // autolaveuse débloquée : fin de la slice de l'ère 0
+		MachineUnlocked = 35,        // machine débloquée ; l'autolaveuse (RideOnScrubber) termine la slice de l'ère 0
+
+		// Fusée vers la Terre (lot E0-16, ajout v1.1, Proposition)
+		RocketFull = 36,             // la fusée du pas de tir est pleine : compte à rebours
+		RocketLaunched = 37,         // décollage vers la Terre
+		RocketDelivered = 38,        // la Terre a reçu la livraison : l'équipe est payée
+		SiloBacklog = 39,            // le silo du dépôt dépasse ce que le pas de tir expédie (une fois par engorgement)
 
 		// Monde et patrimoine (50..69)
 		CellEntered = 50,            // le joueur entre dans une cellule de propreté
@@ -103,6 +109,10 @@ namespace Pan::Contracts
 		{ GameEventType::PurchaseRefused, "achat_refuse", EventScope::Host, "E0-4", "TxStatus", "MatrixNodeId" },
 		{ GameEventType::ToolUnlocked, "outil_debloque", EventScope::Host, "E0-4", "-", "ToolId" },
 		{ GameEventType::MachineUnlocked, "machine_debloquee", EventScope::Host, "E0-4", "-", "MachineId" },
+		{ GameEventType::RocketFull, "fusee_pleine", EventScope::Host, "E0-16", "g à bord", "KeyToId(clé de la fusée)" },
+		{ GameEventType::RocketLaunched, "fusee_decolle", EventScope::Host, "E0-16", "g à bord", "KeyToId(clé de la fusée)" },
+		{ GameEventType::RocketDelivered, "fusee_livree", EventScope::Host, "E0-16", "Crédits Albédo reçus", "g livrés" },
+		{ GameEventType::SiloBacklog, "silo_engorge", EventScope::Host, "E0-16", "g en attente au silo", "KeyToId(clé de la plus grosse fusée débloquée)" },
 
 		{ GameEventType::CellEntered, "cellule_entree", EventScope::Local, "E0-1", "propreté de la cellule (0..255)", "CellId" },
 		{ GameEventType::SiteApproached, "site_proche", EventScope::Local, "E0-8", "-", "SiteId" },

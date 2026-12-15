@@ -1,4 +1,4 @@
 {
   "_note": "Lot E0-10 (coop) : empreinte de la partie simulée à 4 de sim_coop (hôte, joueurs, masques, économie), mesurée le 2026-12-05 avec g++ 13 (C++17), clang 18 (C++20) et clang 18 en fast-math. MSVC à vérifier par le fil POC. Changée le 2026-12-06 (PR #15) : la brosse à dents enlève la couche en 4 passages (layer_quarters_per_pass dans Data/Balance/ere0.json), mêmes valeurs sur les trois compilateurs. Changée le 2026-12-15 (ère 0 raccourcie) : outils à 3,5 m/s de tête, brosse en un passage, nouvelles réserves et Matrice ; vérifiée en g++ 13 (C++17) et clang 18 (C++20).",
-  "coop_scenarios/coop": "4040d95d7013a320"
+  "coop_scenarios/coop": "02b071e5f8142548"
 }

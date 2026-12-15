@@ -263,7 +263,10 @@ namespace
 				for (const auto& E : Effects->Items)
 				{
 					const auto* Kind = E.Find("kind");
-					bUnlock = bUnlock || (Kind && (Kind->Text == "unlock_tool" || Kind->Text == "unlock_machine"));
+					const auto* Machine = E.Find("machine");
+					// Les fusées (lot E0-17) se dressent au pas de tir : pas de capsule.
+					const bool bRocket = Machine && Machine->Text.rfind("fusee_", 0) == 0;
+					bUnlock = bUnlock || (Kind && (Kind->Text == "unlock_tool" || (Kind->Text == "unlock_machine" && !bRocket)));
 				}
 				if (bUnlock)
 				{
@@ -408,8 +411,9 @@ namespace
 		C(RecordOf((*SiteP), "salle_du_globe").State == ModuleState::Built && SiteP->Stage == HqStage::Base, "état 3, Base, au contact de la capsule");
 		C(Hq.HasNightLights(*SiteP) && Hq.HasVisibleLockers(*SiteP), "lumières la nuit et casiers visibles");
 
-		// Dépôt avancé.
-		Bank.Credits = 1200;
+		// Dépôt avancé (coût : Data/Balance/hub_ere0.json, repris dans Data/Hq/, lot E0-17).
+		const Amount DepotCost = D.DepotCost[Currency::Credits];
+		Bank.Credits = DepotCost + 700;
 		BeaconRequest TooClose{ CommandId{ 3, 1 }, EastOf(Hq, (*SiteP), 150.0), 1000000 };
 		const BuildResult R1 = Hq.PlaceBeacon(TooClose, Probe, Bank);
 		C(R1.Status == BuildStatus::TooClose && std::fabs(R1.NearestM - 150.0) < 0.01, "balise à 150 m du QG : trop près", std::to_string(R1.NearestM));
@@ -421,10 +425,10 @@ namespace
 		BeaconRequest Poor{ CommandId{ 3, 3 }, Far, 1002000 };
 		const BuildResult R3 = Hq.PlaceBeacon(Poor, Probe, Bank);
 		C(R3.Status == BuildStatus::Refused && R3.Tx == TxStatus::InsufficientFunds, "pas assez de Crédits : refusée");
-		Bank.Credits = 1200;
+		Bank.Credits = DepotCost + 700;
 		BeaconRequest Good{ CommandId{ 3, 4 }, Far, 1003000 };
 		const BuildResult R4 = Hq.PlaceBeacon(Good, Probe, Bank);
-		C(R4.IsAccepted() && R4.DepotRank == 1 && R4.Depot == ForwardDepotId(1) && Bank.Credits == 700, "balise acceptée, 500 CA débités");
+		C(R4.IsAccepted() && R4.DepotRank == 1 && R4.Depot == ForwardDepotId(1) && Bank.Credits == 700, "balise acceptée, son coût débité");
 		const BuildResult R4b = Hq.PlaceBeacon(Good, Probe, Bank);
 		C(R4b.bReplayed && R4b.IsAccepted() && R4b.Capsule == R4.Capsule && Bank.Credits == 700 && Hq.ForwardDepots().size() == 1, "commande rejouée : même résultat, aucun second débit");
 		BeaconRequest Twin{ CommandId{ 4, 1 }, EastOf(Hq, (*SiteP), 550.0), 1003500 };
@@ -443,9 +447,9 @@ namespace
 		const HomeResult Late = Hq.OnPlayerJoined(17, 1100000);
 		C(Late.Status == HomeStatus::Full && Hq.WaitingPlayers().size() == 1, "17e joueur : « Votre agence est complète. »");
 		C(Hq.ChooseHome(17, Id, 1100500).Status == HomeStatus::Full && Hq.ChooseHome(17, Id, 1100500).Suggested == 0, "aucun autre QG à proposer");
-		Bank.Credits = 2500;
+		Bank.Credits = D.ChangingCost[Currency::Credits] + 500;
 		const BuildResult V = Hq.BuyChanging(ChangingRequest{ CommandId{ 1, 2 }, Id, 1101000 }, Bank);
-		C(V.IsAccepted() && Bank.Credits == 500, "vestiaire acheté, 2 000 CA");
+		C(V.IsAccepted() && Bank.Credits == 500, "vestiaire acheté, son coût débité");
 		C(Hq.BuyChanging(ChangingRequest{ CommandId{ 1, 3 }, KeyToId("qg_inconnu"), 1101000 }, Bank).Status == BuildStatus::UnknownHq, "vestiaire pour un QG inconnu");
 		Probe.Set(Hq.SlotWorld((*SiteP), SlotByKey(D, "vestiaire_1")), 900);
 		Hq.Tick(1121000, Probe);

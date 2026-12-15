@@ -1,5 +1,5 @@
 {
-  "_commentaire": "QG évolutif de l'ère 0 (lot E0-18). Plan du hub validé le 15/12/2026 ; tout ce qui suit est une Proposition du lot, réglable ici. Positions en cm dans le repère local du QG (origine = dépôt du QG, est et nord), cap en degrés (0 = nord). Les coûts (cout_vestiaire, depot_avance.cout) sont de l'équilibrage : E0-17 les reprendra dans Data/Balance/.",
+  "_commentaire": "QG évolutif de l'ère 0 (lot E0-18). Plan du hub validé le 15/12/2026 ; tout ce qui suit est une Proposition du lot, réglable ici. Positions en cm dans le repère local du QG (origine = dépôt du QG, est et nord), cap en degrés (0 = nord). Les coûts (cout_vestiaire, depot_avance.cout) sont de l'équilibrage : ils viennent de Data/Balance/hub_ere0.json (lot E0-17), et tools/progsim/verifier_hub.py vérifie que les deux fichiers concordent ; le rayon de l'atelier (6 m) est aussi recalé par E0-17 (environ une minute de nettoyage à l'outil qui arrive).",
   "contracts_version": 1,
   "qg": "qg_tranquillite",
 
@@ -22,7 +22,7 @@
     { "cle": "capsule_equipe", "module": "capsule_equipe", "est_cm": -800, "nord_cm": 600, "cap_deg": 135, "rayon_cm": 250, "initial": true },
     { "cle": "hall", "module": "hall", "est_cm": -1500, "nord_cm": -500, "cap_deg": 90, "rayon_cm": 400 },
     { "cle": "salle_du_globe", "module": "salle_du_globe", "est_cm": -1500, "nord_cm": -1700, "cap_deg": 90, "rayon_cm": 600 },
-    { "cle": "atelier", "module": "atelier", "est_cm": 1200, "nord_cm": -1200, "cap_deg": 315, "rayon_cm": 400 },
+    { "cle": "atelier", "module": "atelier", "est_cm": 1200, "nord_cm": -1200, "cap_deg": 315, "rayon_cm": 600 },
     { "cle": "garage", "module": "garage", "est_cm": 2400, "nord_cm": -400, "cap_deg": 270, "rayon_cm": 700 },
     { "cle": "vestiaire_1", "module": "vestiaire", "est_cm": -2700, "nord_cm": -600, "cap_deg": 90, "rayon_cm": 400 },
     { "cle": "vestiaire_2", "module": "vestiaire", "est_cm": -2700, "nord_cm": -1700, "cap_deg": 90, "rayon_cm": 400 },
@@ -47,7 +47,7 @@
 
   "construction": { "proprete_min_permil": 750, "verification_ms": 1000, "lumieres_nuit_etape": 3 },
 
-  "casiers": { "par_qg": 16, "visibles_etape": 3, "cout_vestiaire": { "credits": 2000 } },
+  "casiers": { "par_qg": 16, "visibles_etape": 3, "cout_vestiaire": { "credits": 1500 } },
 
-  "depot_avance": { "etape_min": 3, "rayon_cm": 500, "proprete_min_permil": 750, "ecart_min_m": 200, "cout": { "credits": 500 } }
+  "depot_avance": { "etape_min": 3, "rayon_cm": 500, "proprete_min_permil": 750, "ecart_min_m": 200, "cout": { "credits": 2000 } }
 }
