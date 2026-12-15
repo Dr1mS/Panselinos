@@ -161,7 +161,7 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 			// C : hors de la zone patrimoniale (75 m autour du module), où les outils se coupent.
 			if (Scenario == TEXT("C")) { Lon = SiteLon + LonOffsetDeg(100.0, SiteLat); }
 			// S : partie solo de l'ère 0 (E0-12), depuis le point de départ des joueurs.
-			if (Scenario == TEXT("S") || Scenario == TEXT("F") || Scenario == TEXT("P") || Scenario == TEXT("H") || Scenario == TEXT("G")) { Lat = FPanMoon::StartLat; Lon = FPanMoon::StartLon; }
+			if (Scenario == TEXT("S") || Scenario == TEXT("F") || Scenario == TEXT("P") || Scenario == TEXT("H") || Scenario == TEXT("G") || Scenario == TEXT("J")) { Lat = FPanMoon::StartLat; Lon = FPanMoon::StartLon; }
 		}
 		else
 		{
@@ -175,6 +175,12 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 		{
 			// E : empreintes de pas ; A marche depuis le départ, les autres regardent 4 m plus au nord.
 			Lat = FPanMoon::StartLat + FMath::RadiansToDegrees(4.0 * RoleIndex / Pan::Contracts::kMoonRadiusM);
+			Lon = FPanMoon::StartLon;
+		}
+		if (Scenario == TEXT("J"))
+		{
+			// J : partie automatique ; tout le monde part du chantier, 3 m au nord l'un de l'autre.
+			Lat = FPanMoon::StartLat + FMath::RadiansToDegrees(3.0 * RoleIndex / Pan::Contracts::kMoonRadiusM);
 			Lon = FPanMoon::StartLon;
 		}
 		if (Scenario == TEXT("Q") || Scenario == TEXT("V"))
@@ -290,6 +296,14 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 			WalkStart = Me->GetActorLocation();
 			PC->bBenchClean = true;
 			Enter(EPhase::Walk);
+			break;
+		}
+		if (Scenario == TEXT("J") && PhaseTime > HoldSeconds && Me)
+		{
+			SessionStartedAt = TotalTime;
+			SessionTrips = 0;
+			Bot = FBotState();
+			Enter(EPhase::Visit);
 			break;
 		}
 		if ((!bIsA || Scenario == TEXT("W")) && PhaseTime > HoldSeconds)
@@ -450,6 +464,11 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 		if (Scenario == TEXT("G"))
 		{
 			TickGearScenario(PC, Me, DeltaTime);
+			break;
+		}
+		if (Scenario == TEXT("J"))
+		{
+			TickBotScenario(PC, Me, DeltaTime);
 			break;
 		}
 		if (Scenario == TEXT("P"))

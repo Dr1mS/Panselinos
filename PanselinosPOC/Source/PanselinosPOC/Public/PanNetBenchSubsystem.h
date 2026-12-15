@@ -41,6 +41,32 @@ protected:
 private:
 	void TickHubScenario(class APanPlayerController* PC, class AMoonCharacter* Me, float DeltaTime);
 	void TickGearScenario(class APanPlayerController* PC, class AMoonCharacter* Me, float DeltaTime);
+	/** Scénario J : partie automatique de l'ère 0 jusqu'à l'autolaveuse (PanNetBenchBot.cpp). */
+	void TickBotScenario(class APanPlayerController* PC, class AMoonCharacter* Me, float DeltaTime);
+	struct FBotState
+	{
+		bool bFrame = false;
+		FVector Origin = FVector::ZeroVector;
+		FVector Away = FVector::ForwardVector;
+		FVector Side = FVector::RightVector;
+		int32 Lane = 0;
+		int32 Block = 0;
+		double LaneOffsetM = 0.0;
+		bool bBack = false;
+		double LaneProgressM = 0.0;
+		int32 State = 0;
+		double StateAt = 0.0;
+		int32 Sub = 0;
+		double SubAt = 0.0;
+		int32 Buys = 0;
+		int64 CreditsBefore = 0;
+		bool bScanTried = false;
+		double LastProgressAt = 0.0;
+		FVector LastProgressPos = FVector::ZeroVector;
+		int32 Stuck = 0;
+		int32 LastMinute = -1;
+		int32 LastEquipCheck = -1;
+	} Bot;
 	FVector GearJumpStart = FVector::ZeroVector;
 	double GearJumpPeak = 0.0;
 	/** Caméra de vue d'ensemble du scénario H (vue large du hub, décollage vu de loin). */
