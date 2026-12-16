@@ -27,9 +27,13 @@
 #include "Contracts/PanContracts.h"
 #include "Depot/PanDepotActor.h"
 #include "Economy/PanEconomyAuthority.h"
+
+#include <vector>
 #include "EngineUtils.h"
 #include "Engine/World.h"
 #include "Heritage/PanHeritageSiteActor.h"
+#include "CesiumGeoreference.h"
+#include "Hq/PanHq.h"
 #include "Hub/PanHubActor.h"
 #include "Misc/Paths.h"
 #include "MoonCharacter.h"
@@ -49,6 +53,13 @@ namespace PanBot
 	constexpr double kStripWidthM = 40.0;  // largeur de la bande de chaque joueur
 	constexpr double kWorkStartM = 45.0;   // début des bandes, depuis le dépôt, à l'opposé du module lunaire
 	constexpr double kBlockGapM = 4.0;     // marge entre deux blocs d'allées
+	// Ordre d'achat d'un joueur méthodique (Proposition de banc) : l'outil suivant, la fusée dès que le
+	// Colis engorge le silo, puis ce qui accélère le chantier, enfin l'autolaveuse.
+	constexpr const char* kBuyOrder[] = {
+		"balayette", "fusee_navette_cargo", "balayette_bac", "semelles_crantees", "balayette_frange",
+		"balai_brosse", "balai_sac", "fusee_cargo", "balai_large", "tuyau_vidage",
+		"aspirateur_dorsal", "aspirateur_cyclone", "fusee_gros_porteur", "filtres_apollo",
+		"aspirateur_suceur_1", "aspirateur_suceur_2", "autolaveuse" };
 }
 
 void UPanNetBenchSubsystem::TickBotScenario(APanPlayerController* PC, AMoonCharacter* Me, float DeltaTime)
@@ -133,10 +144,10 @@ void UPanNetBenchSubsystem::TickBotScenario(APanPlayerController* PC, AMoonChara
 	// Allée courante : bloc (le long de Away) et décalage dans la bande (le long de Side), aller ou retour.
 	auto LaneStart = [&](FVector& OutStart, FVector& OutDir)
 	{
-		const FVector Base = Bot.Origin + Bot.Away * (Bot.Block * (kLaneLengthM + kBlockGapM) * 100.0)
+		const FVector Base = Bot.Origin + Bot.Away * (Bot.Block * (Bot.LaneLenM + kBlockGapM) * 100.0)
 			+ Bot.Side * ((Bot.LaneOffsetM + 0.5 * SpanM) * 100.0);
 		OutDir = Bot.bBack ? -Bot.Away : Bot.Away;
-		OutStart = Bot.bBack ? Base + Bot.Away * (kLaneLengthM * 100.0) : Base;
+		OutStart = Bot.bBack ? Base + Bot.Away * (Bot.LaneLenM * 100.0) : Base;
 	};
 	auto NextLane = [&]()
 	{
@@ -144,13 +155,64 @@ void UPanNetBenchSubsystem::TickBotScenario(APanPlayerController* PC, AMoonChara
 		Bot.LaneProgressM = 0.0;
 		Bot.LaneOffsetM += SpanM;
 		Bot.bBack = !Bot.bBack;
-		if (Bot.LaneOffsetM + SpanM > kStripWidthM)
+		if (Bot.LaneOffsetM + SpanM > Bot.StripM)
 		{
 			++Bot.Block;
 			Bot.LaneOffsetM = 0.0;
 			Bot.bBack = false;
 		}
 	};
+
+	// Emplacement du QG à nettoyer (hôte) : une capsule posée attend une empreinte propre pour devenir
+	// module, et tant qu'elle occupe l'aire, la capsule suivante (l'outil acheté) reste à la station.
+	// Le joueur méthodique va nettoyer le disque, puis reprend son allée.
+	if (bIsA && (Bot.State == 0 || Bot.State == 1))
+	{
+		uint32 Slot = 0;
+		FVector SlotCenter = FVector::ZeroVector;
+		double SlotRadiusM = 0.0;
+		if (const Pan::Hq::HqAuthority* Hq = Era0->GetHq())
+		{
+			for (const Pan::Hq::Capsule& C : Hq->Capsules())
+			{
+				if (C.State != Pan::Hq::CapsuleState::Landed || C.TargetSlot == 0) continue;
+				const Pan::Hq::HqSite* HqSite = Hq->FindHq(C.Hq);
+				const Pan::Hq::SlotDef* Def = Hq->Data().FindSlot(C.TargetSlot);
+				if (!HqSite || !Def) continue;
+				const Pan::Contracts::Vec3d W = Hq->SlotWorld(*HqSite, *Def);
+				SlotCenter = Georeference->TransformEarthCenteredEarthFixedPositionToUnreal(FVector(W.X, W.Y, W.Z));
+				SlotRadiusM = Def->RadiusCm / 100.0;
+				Slot = C.TargetSlot;
+				break;
+			}
+		}
+		if (Slot != 0 && Bot.SlotJob == 0 && Now >= Bot.SlotRetryAt)
+		{
+			// On garde l'allée en cours ; le disque se nettoie en allées sur un carré de côté 2R + marge.
+			Bot.Saved = { Bot.Origin, Bot.Block, Bot.Lane, Bot.LaneOffsetM, Bot.LaneProgressM, Bot.bBack };
+			const double SideM = 2.0 * SlotRadiusM + 1.0;
+			Bot.Origin = SlotCenter - Bot.Away * (0.5 * SideM * 100.0) - Bot.Side * (0.5 * SideM * 100.0);
+			Bot.Block = 0; Bot.Lane = 0; Bot.LaneOffsetM = 0.0; Bot.LaneProgressM = 0.0; Bot.bBack = false;
+			Bot.LaneLenM = SideM;
+			Bot.StripM = SideM;
+			Bot.SlotJob = Slot;
+			Bot.State = 0;
+			Bot.StateAt = Now;
+			Report(*FString::Printf(TEXT("emplacement du QG à nettoyer (rayon %.1f m)"), SlotRadiusM));
+		}
+		else if (Bot.SlotJob != 0 && (Slot != Bot.SlotJob || Bot.Block > 0))
+		{
+			Report(Slot != Bot.SlotJob ? TEXT("emplacement du QG propre, module construit") : TEXT("emplacement du QG repassé, on reprend"));
+			Bot.Origin = Bot.Saved.Origin; Bot.Block = Bot.Saved.Block; Bot.Lane = Bot.Saved.Lane;
+			Bot.LaneOffsetM = Bot.Saved.Offset; Bot.LaneProgressM = Bot.Saved.Progress; Bot.bBack = Bot.Saved.bBack;
+			Bot.LaneLenM = kLaneLengthM;
+			Bot.StripM = kStripWidthM;
+			if (Slot == Bot.SlotJob) Bot.SlotRetryAt = Now + 120.0;  // pas encore assez propre : on y revient dans 2 min
+			Bot.SlotJob = 0;
+			Bot.State = 0;
+			Bot.StateAt = Now;
+		}
+	}
 
 	if ((Flat(Here - Bot.LastProgressPos)).Size() > 50.0) { Bot.LastProgressAt = Now; Bot.LastProgressPos = Here; }
 
@@ -211,6 +273,36 @@ void UPanNetBenchSubsystem::TickBotScenario(APanPlayerController* PC, AMoonChara
 		Report(TEXT("point minute"));
 	}
 
+	// Mur d'équipement du QG : la capsule de l'équipe au début, le centre du hall une fois construit
+	// (la visière dit « au mur » à 6 m de ce point).
+	auto WallAt = [&]() -> FVector
+	{
+		Pan::Contracts::Vec3d W;
+		if (Visor && Visor->WallPoint && Visor->WallPoint(W))
+		{
+			return Georeference->TransformEarthCenteredEarthFixedPositionToUnreal(FVector(W.X, W.Y, W.Z));
+		}
+		return Hub ? Hub->HubToUnreal(-8.0, 6.0, 0.0) : Here;
+	};
+
+	// Achat suivant de la liste du joueur méthodique, s'il est payable ; nul sinon (on économise).
+	auto NextBuy = [&](std::vector<Pan::Economy::MatrixNodeView>& Matrix) -> const Pan::Economy::MatrixNodeView*
+	{
+		const Pan::Economy::MatrixNodeView* Next = nullptr;
+		if (Eco) Eco->GetMatrix(Matrix);
+		for (const char* Key : kBuyOrder)
+		{
+			for (const Pan::Economy::MatrixNodeView& V : Matrix)
+			{
+				if (V.Key == Key && V.State != Pan::Economy::MatrixNodeState::Purchased) { Next = &V; break; }
+			}
+			if (Next) break;
+		}
+		const bool bAfford = Next && Next->State == Pan::Economy::MatrixNodeState::Available
+			&& Credits() >= int64(Next->Cost.Values[0]) && Certif() >= int64(Next->Cost.Values[1]) && Dossiers() >= int64(Next->Cost.Values[2]);
+		return bAfford ? Next : nullptr;
+	};
+
 	switch (Bot.State)
 	{
 	case 0:  // aller au point de reprise de l'allée courante
@@ -254,7 +346,7 @@ void UPanNetBenchSubsystem::TickBotScenario(APanPlayerController* PC, AMoonChara
 		Me->PanApplyInput(In, DeltaTime);
 		Bot.LastProgressAt = Now;  // le nettoyage avance lentement : pas de détection de blocage ici
 		Bot.LaneProgressM = FMath::Max(Bot.LaneProgressM, FVector::DotProduct(Flat(Here - S), Dir) / 100.0);
-		if (Bot.LaneProgressM >= kLaneLengthM)
+		if (Bot.LaneProgressM >= Bot.LaneLenM)
 		{
 			NextLane();
 			Bot.State = 0;
@@ -296,24 +388,27 @@ void UPanNetBenchSubsystem::TickBotScenario(APanPlayerController* PC, AMoonChara
 		}
 		break;
 	case 3:  // l'hôte va au mur d'équipement (capsule de l'équipe, au hub)
-		if (!bIsA || !Hub || !Visor)
+	{
+		std::vector<Pan::Economy::MatrixNodeView> Matrix;
+		if (!bIsA || !Hub || !Visor || (!NextBuy(Matrix) && (Dossiers() > 0 || Bot.bScanTried)))
 		{
 			Bot.State = 6;
 			Bot.StateAt = Now;
 			break;
 		}
-		if (WalkTo(Hub->HubToUnreal(-5.0, 2.5, 0.0), 0.6) || Now - Bot.StateAt > 120.0)
+		if (WalkTo(WallAt(), 5.0) || Now - Bot.StateAt > 120.0)
 		{
 			Bot.State = 4;
 			Bot.StateAt = Now;
 			Bot.Sub = 0;
 		}
 		break;
+	}
 	case 4:  // E au mur, « Acheter », on referme ; on recommence tant qu'un achat passe
 	{
 		const double T = Now - Bot.StateAt;
 		Me->BenchSpeedOverride = 0.f;
-		Face(Hub->HubToUnreal(-8.0, 6.0, 0.0) - Here, -5.f);
+		Face(WallAt() - Here, -5.f);
 		if (T > 1.0 && Bot.Sub == 0)
 		{
 			Bot.CreditsBefore = Credits();
@@ -321,6 +416,22 @@ void UPanNetBenchSubsystem::TickBotScenario(APanPlayerController* PC, AMoonChara
 			if (Bot.Sub == 3) Report(TEXT("mur d'équipement HORS DE PORTÉE"));
 		}
 		else if (T > 2.0 && Bot.Sub == 1)
+		{
+			std::vector<Pan::Economy::MatrixNodeView> Matrix;
+			const Pan::Economy::MatrixNodeView* Next = NextBuy(Matrix);
+			const bool bAfford = Next != nullptr;
+			if (bAfford)
+			{
+				Visor->BenchSelect(Next->Node);
+				Bot.NextKey = FString(UTF8_TO_TCHAR(Next->Key.c_str()));
+				Bot.Sub = 5;
+			}
+			else
+			{
+				Bot.Sub = 2;
+			}
+		}
+		else if (T > 2.6 && Bot.Sub == 5)
 		{
 			Visor->BenchBuy();
 			Bot.Sub = 2;
@@ -336,7 +447,7 @@ void UPanNetBenchSubsystem::TickBotScenario(APanPlayerController* PC, AMoonChara
 			if (bBought)
 			{
 				++Bot.Buys;
-				Report(TEXT("achat au mur"));
+				Report(*FString::Printf(TEXT("achat au mur : %s"), *Bot.NextKey));
 			}
 			Bot.Sub = 0;
 			Bot.StateAt = Now;
@@ -392,7 +503,7 @@ void UPanNetBenchSubsystem::TickBotScenario(APanPlayerController* PC, AMoonChara
 		if (Now - Bot.StateAt > 5.0) Finish(TEXT("partie terminée : autolaveuse débloquée"));
 		break;
 	}
-	// Timelapse (hôte, -PanBotTimelapse=<s>) : toutes les N s, une caméra posée derrière le dépôt, 35 m de
+	// Timelapse (hôte, -PanBotTimelapse=<s>) : toutes les N s, une caméra posée 15 m devant le dépôt, 22 m de
 	// haut, regarde le chantier ; une image, puis retour à la vue du joueur. Le geste ne dépend pas de la
 	// caméra (regard pris sur les yeux du personnage).
 	if (bIsA && Bot.bFrame)
@@ -416,9 +527,9 @@ void UPanNetBenchSubsystem::TickBotScenario(APanPlayerController* PC, AMoonChara
 				if (HubCamera.IsValid())
 				{
 					const FVector Target = Depot->GetActorLocation() + Bot.Away * ((kWorkStartM + 18.0 + Bot.Block * (kLaneLengthM + kBlockGapM)) * 100.0);
-					const FVector From = Depot->GetActorLocation() - Bot.Away * 2500.0 + Up * 3500.0;
+					const FVector From = Depot->GetActorLocation() + Bot.Away * (1500.0 + Bot.Block * (kLaneLengthM + kBlockGapM) * 100.0) + Up * 2200.0;
 					HubCamera->SetActorLocationAndRotation(From, FRotationMatrix::MakeFromXZ((Target - From).GetSafeNormal(), Up).Rotator());
-					HubCamera->GetCameraComponent()->SetFieldOfView(75.f);
+					HubCamera->GetCameraComponent()->SetFieldOfView(85.f);
 					PC->SetViewTarget(HubCamera.Get());
 					Bot.TlPhase = 1;
 					Bot.TlAt = Now;
