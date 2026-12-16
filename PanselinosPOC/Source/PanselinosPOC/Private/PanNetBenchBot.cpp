@@ -16,7 +16,11 @@
 // Tout ce qui est ici est Proposition (comportement de banc, pas de design).
 #include "PanNetBenchSubsystem.h"
 
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 #include "Cleaning/PanCleaningNet.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "CleaningTools/PanCleaningToolComponent.h"
 #include "CleaningTools/PanToolHead.h"
 #include "Components/CapsuleComponent.h"
@@ -234,7 +238,7 @@ void UPanNetBenchSubsystem::TickBotScenario(APanPlayerController* PC, AMoonChara
 		const double AimM = FMath::Clamp(bHead && AheadM > MinReachM ? AheadM + 0.05 : MidReachM, MinReachM + 0.05, MaxReachM - 0.05);
 		FVector EyeLoc;
 		FRotator EyeRot;
-		PC->GetPlayerViewPoint(EyeLoc, EyeRot);
+		Me->GetActorEyesViewPoint(EyeLoc, EyeRot);  // pas la caméra du timelapse
 		const double HalfH = Me->GetCapsuleComponent() ? Me->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 90.0;
 		const FVector AimPt = Here - Up * HalfH + Dir * (AimM * 100.0);
 		const FVector ToAim = (AimPt - EyeLoc).GetSafeNormal();
@@ -360,7 +364,7 @@ void UPanNetBenchSubsystem::TickBotScenario(APanPlayerController* PC, AMoonChara
 		Me->BenchSpeedOverride = 0.f;
 		FVector EyeLoc;
 		FRotator EyeRot;
-		PC->GetPlayerViewPoint(EyeLoc, EyeRot);
+		Me->GetActorEyesViewPoint(EyeLoc, EyeRot);  // pas la caméra du timelapse
 		Face(Lm - EyeLoc, -2.f);
 		if (Bot.Sub == 0)
 		{
@@ -387,6 +391,50 @@ void UPanNetBenchSubsystem::TickBotScenario(APanPlayerController* PC, AMoonChara
 	case 9:  // fin
 		if (Now - Bot.StateAt > 5.0) Finish(TEXT("partie terminée : autolaveuse débloquée"));
 		break;
+	}
+	// Timelapse (hôte, -PanBotTimelapse=<s>) : toutes les N s, une caméra posée derrière le dépôt, 35 m de
+	// haut, regarde le chantier ; une image, puis retour à la vue du joueur. Le geste ne dépend pas de la
+	// caméra (regard pris sur les yeux du personnage).
+	if (bIsA && Bot.bFrame)
+	{
+		if (Bot.TimelapseS < 0.0)
+		{
+			Bot.TimelapseS = 0.0;
+			FParse::Value(FCommandLine::Get(), TEXT("PanBotTimelapse="), Bot.TimelapseS);
+		}
+		if (Bot.TimelapseS > 0.0)
+		{
+			if (Bot.TlPhase == 0 && Now - Bot.TlAt >= Bot.TimelapseS)
+			{
+				if (!HubCamera.IsValid())
+				{
+					FActorSpawnParameters P;
+					P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+					HubCamera = World->SpawnActor<ACameraActor>(ACameraActor::StaticClass(), FTransform::Identity, P);
+					if (HubCamera.IsValid()) HubCamera->GetCameraComponent()->bConstrainAspectRatio = false;
+				}
+				if (HubCamera.IsValid())
+				{
+					const FVector Target = Depot->GetActorLocation() + Bot.Away * ((kWorkStartM + 18.0 + Bot.Block * (kLaneLengthM + kBlockGapM)) * 100.0);
+					const FVector From = Depot->GetActorLocation() - Bot.Away * 2500.0 + Up * 3500.0;
+					HubCamera->SetActorLocationAndRotation(From, FRotationMatrix::MakeFromXZ((Target - From).GetSafeNormal(), Up).Rotator());
+					HubCamera->GetCameraComponent()->SetFieldOfView(75.f);
+					PC->SetViewTarget(HubCamera.Get());
+					Bot.TlPhase = 1;
+					Bot.TlAt = Now;
+				}
+			}
+			else if (Bot.TlPhase == 1 && Now - Bot.TlAt > 0.3)
+			{
+				Shot(FString::Printf(TEXT("timelapse/tl_%05d.png"), Bot.TlFrame++));
+				Bot.TlPhase = 2;
+			}
+			else if (Bot.TlPhase == 2 && Now - Bot.TlAt > 0.8)
+			{
+				PC->SetViewTarget(Me);
+				Bot.TlPhase = 0;
+			}
+		}
 	}
 	// Outil livré en cours de route (capsule au QG) : on regarde toutes les 30 s.
 	if (Bot.State == 1 && int32(Elapsed / 30.0) != Bot.LastEquipCheck)

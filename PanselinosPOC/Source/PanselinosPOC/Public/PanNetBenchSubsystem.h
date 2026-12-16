@@ -66,6 +66,10 @@ private:
 		int32 Stuck = 0;
 		int32 LastMinute = -1;
 		int32 LastEquipCheck = -1;
+		double TimelapseS = -1.0;
+		int32 TlPhase = 0;
+		double TlAt = 0.0;
+		int32 TlFrame = 0;
 	} Bot;
 	FVector GearJumpStart = FVector::ZeroVector;
 	double GearJumpPeak = 0.0;
