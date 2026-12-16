@@ -33,9 +33,11 @@
 #include "Cleaning/PanCleaningNet.h"
 #include "UnrealClient.h"
 #include "Hub/PanHubActor.h"
+#include "Heritage/PanHeritageSiteActor.h"
 #include "Map/PanMapComponent.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
+#include "Components/SpotLightComponent.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogPanNet, Log, All);
 
@@ -159,7 +161,7 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 			// C : hors de la zone patrimoniale (75 m autour du module), où les outils se coupent.
 			if (Scenario == TEXT("C")) { Lon = SiteLon + LonOffsetDeg(100.0, SiteLat); }
 			// S : partie solo de l'ère 0 (E0-12), depuis le point de départ des joueurs.
-			if (Scenario == TEXT("S") || Scenario == TEXT("F") || Scenario == TEXT("P") || Scenario == TEXT("H")) { Lat = FPanMoon::StartLat; Lon = FPanMoon::StartLon; }
+			if (Scenario == TEXT("S") || Scenario == TEXT("F") || Scenario == TEXT("P") || Scenario == TEXT("H") || Scenario == TEXT("G") || Scenario == TEXT("J")) { Lat = FPanMoon::StartLat; Lon = FPanMoon::StartLon; }
 		}
 		else
 		{
@@ -173,6 +175,12 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 		{
 			// E : empreintes de pas ; A marche depuis le départ, les autres regardent 4 m plus au nord.
 			Lat = FPanMoon::StartLat + FMath::RadiansToDegrees(4.0 * RoleIndex / Pan::Contracts::kMoonRadiusM);
+			Lon = FPanMoon::StartLon;
+		}
+		if (Scenario == TEXT("J"))
+		{
+			// J : partie automatique ; tout le monde part du chantier, 3 m au nord l'un de l'autre.
+			Lat = FPanMoon::StartLat + FMath::RadiansToDegrees(3.0 * RoleIndex / Pan::Contracts::kMoonRadiusM);
 			Lon = FPanMoon::StartLon;
 		}
 		if (Scenario == TEXT("Q") || Scenario == TEXT("V"))
@@ -231,6 +239,15 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 			Enter(EPhase::Visit);
 			break;
 		}
+		if (Scenario == TEXT("G") && PhaseTime > HoldSeconds && Me)
+		{
+			// G : équipement du joueur (PR 33) : bottes, saut, amortisseurs, lampe, mesurés avant et après achat.
+			SessionStartedAt = TotalTime;
+			SessionStep = 0;
+			SessionStepAt = TotalTime;
+			Enter(EPhase::Visit);
+			break;
+		}
 		if (Scenario == TEXT("P") && PhaseTime > HoldSeconds && Me)
 		{
 			// P : session de la brosse au premier achat (critère 8 du POC), en solo sur la tranche.
@@ -279,6 +296,14 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 			WalkStart = Me->GetActorLocation();
 			PC->bBenchClean = true;
 			Enter(EPhase::Walk);
+			break;
+		}
+		if (Scenario == TEXT("J") && PhaseTime > HoldSeconds && Me)
+		{
+			SessionStartedAt = TotalTime;
+			SessionTrips = 0;
+			Bot = FBotState();
+			Enter(EPhase::Visit);
 			break;
 		}
 		if ((!bIsA || Scenario == TEXT("W")) && PhaseTime > HoldSeconds)
@@ -434,6 +459,16 @@ void UPanNetBenchSubsystem::Tick(float DeltaTime)
 		if (Scenario == TEXT("H"))
 		{
 			TickHubScenario(PC, Me, DeltaTime);
+			break;
+		}
+		if (Scenario == TEXT("G"))
+		{
+			TickGearScenario(PC, Me, DeltaTime);
+			break;
+		}
+		if (Scenario == TEXT("J"))
+		{
+			TickBotScenario(PC, Me, DeltaTime);
 			break;
 		}
 		if (Scenario == TEXT("P"))
@@ -1266,6 +1301,154 @@ void UPanNetBenchSubsystem::TickHubScenario(APanPlayerController* PC, AMoonChara
 		}
 		break;
 	default:
+		break;
+	}
+}
+
+void UPanNetBenchSubsystem::TickGearScenario(APanPlayerController* PC, AMoonCharacter* Me, float DeltaTime)
+{
+	// Banc G (vague finale de l'ère 0) : vérifie en jeu le code personnage de la PR 33.
+	UWorld* World = GetWorld();
+	UPanEra0Subsystem* Era0 = UPanEra0Subsystem::Get(World);
+	Pan::Economy::EconomyAuthority* Eco = Era0 ? Era0->GetEconomy() : nullptr;
+	if (!Me || !PC || !Era0 || !Eco) return;
+	const double StepT = TotalTime - SessionStepAt;
+	UCharacterMovementComponent* Move = Me->GetCharacterMovement();
+	const FVector Up = -Me->GetGravityDirection();
+	auto Lamp = [&]()
+	{
+		TArray<USpotLightComponent*> Lights;
+		Me->GetComponents<USpotLightComponent>(Lights);
+		return Lights.Num() > 0 && Lights[0]->IsVisible();
+	};
+	auto Report = [&](const TCHAR* What)
+	{
+		const Pan::Contracts::PlayerModifiers Mods = Eco->GetPlayerModifiers();
+		UE_LOG(LogPanNet, Display, TEXT("Équipement (%.0f s) : %s ; marche max %.1f cm/s, saut %.1f cm/s, freinage %.0f, friction %.1f, lampe %s, modificateurs vitesse %d / saut %d ‰, saut mesuré %.2f m"),
+			TotalTime - SessionStartedAt, What, Move->MaxWalkSpeed, Move->JumpZVelocity, Move->BrakingDecelerationWalking, Move->GroundFriction,
+			Lamp() ? TEXT("allumée") : TEXT("éteinte"), int32(Mods.MoveSpeed), int32(Mods.JumpHeight), GearJumpPeak / 100.0);
+	};
+	auto Jump = [&]()
+	{
+		FPanInput In;
+		In.bUp = true;
+		In.bUpPressed = true;
+		Me->PanApplyInput(In, DeltaTime);
+		GearJumpStart = Me->GetActorLocation();
+		GearJumpPeak = 0.0;
+	};
+	auto TrackJump = [&]()
+	{
+		GearJumpPeak = FMath::Max(GearJumpPeak, double(FVector::DotProduct(Me->GetActorLocation() - GearJumpStart, Up)));
+	};
+	switch (SessionStep)
+	{
+	case 0:
+		if (StepT > 3.0 && !Me->IsWaitingForGround()) { Report(TEXT("avant achat")); Jump(); SessionStep = 1; SessionStepAt = TotalTime; }
+		break;
+	case 1:
+		TrackJump();
+		if (StepT > 6.0 && Move->IsMovingOnGround()) { Report(TEXT("saut de base retombé")); SessionStep = 2; SessionStepAt = TotalTime; }
+		break;
+	case 2:
+	{
+		Eco->SubmitAsHost(Pan::Contracts::TxKind::Sale, uint32(Pan::Contracts::ProductId::RawDust), 5000000, Era0->NowMs());
+		// Toute la Matrice achetable (prérequis compris : balayette, balai-brosse, aspirateur dorsal…),
+		// en plusieurs passes pour suivre l'ordre des prérequis.
+		static const char* Gear[] = { "semelles_crantees", "bottes_ressort", "servo_genoux", "ressorts_mollet", "longue_detente", "amortisseurs", "lampe_frontale" };
+		for (int Pass = 0; Pass < 8; ++Pass)
+		{
+			std::vector<Pan::Contracts::MatrixNodeView> Matrix;
+			Eco->GetMatrix(Matrix);
+			for (const Pan::Contracts::MatrixNodeView& N : Matrix)
+			{
+				if (N.State == Pan::Contracts::MatrixNodeState::Available) Eco->SubmitAsHost(Pan::Contracts::TxKind::Purchase, N.Node, 1, Era0->NowMs());
+			}
+		}
+		{
+			std::vector<Pan::Contracts::MatrixNodeView> Matrix;
+			Eco->GetMatrix(Matrix);
+			int32 Owned = 0;
+			for (const Pan::Contracts::MatrixNodeView& N : Matrix) { if (N.State == Pan::Contracts::MatrixNodeState::Purchased) ++Owned; }
+			UE_LOG(LogPanNet, Display, TEXT("Équipement : %d nœuds achetés sur %d"), Owned, int32(Matrix.size()));
+			for (const char* Key : Gear)
+			{
+				const Pan::Contracts::MatrixNodeId Id = Pan::Contracts::KeyToId(Key);
+				bool bOwned = false;
+				for (const Pan::Contracts::MatrixNodeView& N : Matrix) { if (N.Node == Id) bOwned = N.State == Pan::Contracts::MatrixNodeState::Purchased; }
+				UE_LOG(LogPanNet, Display, TEXT("Équipement : %s %s"), UTF8_TO_TCHAR(Key), bOwned ? TEXT("acheté") : TEXT("PAS acheté"));
+			}
+		}
+		SessionStep = 3; SessionStepAt = TotalTime;
+		break;
+	}
+	case 3:
+		if (StepT > 2.0) { Report(TEXT("après achat")); Jump(); SessionStep = 4; SessionStepAt = TotalTime; }
+		break;
+	case 4:
+		TrackJump();
+		if (StepT > 1.0 && Move->IsMovingOnGround())
+		{
+			Report(TEXT("saut équipé retombé (glisse des amortisseurs)"));
+			FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Measurements") / TEXT("equipement_lampe.png")), true, false);
+			SessionStep = 5; SessionStepAt = TotalTime;
+		}
+		else if (StepT > 12.0) { Report(TEXT("saut équipé PAS retombé")); SessionStep = 5; SessionStepAt = TotalTime; }
+		break;
+	case 5:  // scan d'Apollo 11 : on se pose à 20 m de l'étage de descente, on le vise, E
+		if (StepT > 2.0)
+		{
+			APanHeritageSiteActor* Site = nullptr;
+			for (TActorIterator<APanHeritageSiteActor> It(World); It; ++It) { Site = *It; break; }
+			FVector Lm;
+			if (Site && Site->GetObjectLocation(TEXT("etage_descente"), Lm))
+			{
+				const FVector Llh = FPanMoon::UnrealToLlh(Georeference, Lm);
+				PC->TeleportOnFoot(Llh.Y + FMath::RadiansToDegrees(20.0 / Pan::Contracts::kMoonRadiusM), Llh.X);
+				UE_LOG(LogPanNet, Display, TEXT("Équipement : vers l'étage de descente d'Apollo 11, %d Dossier(s) Patrimoine"), int32(Eco->GetWallet().Balances.Values[int(Pan::Contracts::Currency::Heritage)]));
+				SessionStep = 6; SessionStepAt = TotalTime;
+			}
+			else
+			{
+				UE_LOG(LogPanNet, Display, TEXT("Équipement : étage de descente introuvable"));
+				SessionStep = 8; SessionStepAt = TotalTime;
+			}
+		}
+		break;
+	case 6:
+		if (StepT > 8.0 && !Me->IsWaitingForGround())
+		{
+			APanHeritageSiteActor* Site = nullptr;
+			for (TActorIterator<APanHeritageSiteActor> It(World); It; ++It) { Site = *It; break; }
+			FVector Lm;
+			if (Site && Site->GetObjectLocation(TEXT("etage_descente"), Lm))
+			{
+				const FVector Dir = (Lm + Up * 150.0 - Me->GetActorLocation() - Up * 160.0).GetSafeNormal();
+				const FVector Flat = FVector::VectorPlaneProject(Dir, Up).GetSafeNormal();
+				Me->PanSetHeading(Flat);
+				const FRotator R = FRotationMatrix::MakeFromXZ(Flat, Up).Rotator();
+				Me->SetActorRotation(R);
+				PC->SetControlRotation(R);
+				Me->SetBenchPitch(float(FMath::RadiansToDegrees(FMath::Asin(FVector::DotProduct(Dir, Up)))));
+			}
+			if (StepT > 9.0)
+			{
+				FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Measurements") / TEXT("scan_apollo11.png")), true, false);
+				const bool bAimed = PC->TryScanHeritage();
+				UE_LOG(LogPanNet, Display, TEXT("Équipement : scan %s"), bAimed ? TEXT("demandé") : TEXT("AUCUN OBJET VISÉ"));
+				SessionStep = 7; SessionStepAt = TotalTime;
+			}
+		}
+		break;
+	case 7:
+		if (StepT > 3.0)
+		{
+			UE_LOG(LogPanNet, Display, TEXT("Équipement : après le scan, %d Dossier(s) Patrimoine"), int32(Eco->GetWallet().Balances.Values[int(Pan::Contracts::Currency::Heritage)]));
+			SessionStep = 8; SessionStepAt = TotalTime;
+		}
+		break;
+	case 8:
+		if (StepT > 2.0) Finish(TEXT("scénario de l'équipement terminé sans plantage"));
 		break;
 	}
 }

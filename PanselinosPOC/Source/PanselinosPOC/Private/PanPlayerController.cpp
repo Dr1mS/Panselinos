@@ -75,6 +75,21 @@ void APanPlayerController::TickSlice()
 			It->GetCatalog().GetSites(Sites);
 			if (Narrative->GetDirector()) { Narrative->GetDirector()->SetSites(Sites); }
 			It->SetEventSink(&Bus);
+			// Scan du patrimoine (E0-8) : l'hôte (ou le solo) tranche avec l'économie ; la certification de
+			// l'aire du site prend la séquence d'hôte suivante du registre.
+			if (HasAuthority() && Era0->GetEconomy())
+			{
+				Pan::Economy::EconomyAuthority* Eco = Era0->GetEconomy();
+				It->BindHostServices(*Eco, [Eco]()
+				{
+					uint32_t Seq = 0;
+					for (const Pan::Contracts::TxRecord& R : Eco->GetLedger())
+					{
+						if (R.Request.Id.Player == Pan::Contracts::kNoPlayer && R.Request.Id.Seq > Seq) Seq = R.Request.Id.Seq;
+					}
+					return Pan::Contracts::CommandId{ Pan::Contracts::kNoPlayer, Seq + 1 };
+				});
+			}
 			break;
 		}
 		if (HasAuthority())
@@ -206,9 +221,13 @@ void APanPlayerController::PlayerTick(float DeltaTime)
 	if (AnyJustPressed({ EKeys::T })) { CycleTool(); }
 	if (AnyJustPressed({ EKeys::E }))
 	{
-		// Interagir (E0-3) : vider la réserve au dépôt le plus proche, s'il est à portée.
+		// Interagir : scanner l'objet patrimonial visé s'il y en a un à portée (Proposition : même touche que
+		// le dépôt, pour ne pas ajouter de touche), sinon vider la réserve au dépôt le plus proche (E0-3).
 		AMoonCharacter* Walker = Cast<AMoonCharacter>(GetPawn());
-		if (UPanCleaningToolComponent* Tools = Walker ? Walker->GetTools() : nullptr) { Tools->Interact(); }
+		if (!TryScanHeritage())
+		{
+			if (UPanCleaningToolComponent* Tools = Walker ? Walker->GetTools() : nullptr) { Tools->Interact(); }
+		}
 	}
 	TickCleaning(DeltaTime);
 }
@@ -466,4 +485,51 @@ void APanPlayerController::ResetToSite()
 	ServerSpawnAndPossess(EPanMode::Flyer, At, FRotationMatrix::MakeFromXZ(Heading, FPanMoon::UpAt(Georeference, At)).Rotator());
 	bAutoLanded = false;
 	LoadStableTime = 0.0;
+}
+
+bool APanPlayerController::TryScanHeritage()
+{
+	AMoonCharacter* Walker = Cast<AMoonCharacter>(GetPawn());
+	if (!Walker) return false;
+	APanHeritageSiteActor* Site = nullptr;
+	for (TActorIterator<APanHeritageSiteActor> It(GetWorld()); It; ++It) { Site = *It; break; }
+	if (!Site || !Site->HasCatalog()) return false;
+	FVector ViewLoc;
+	FRotator ViewRot;
+	GetPlayerViewPoint(ViewLoc, ViewRot);
+	// Cône de 12° : viser un objet de 30 cm à quelques mètres au clavier et à la souris (Proposition ; 5° par défaut).
+	const FName Target = Site->FindScanTarget(ViewLoc, ViewRot.Vector(), 12.f);
+	if (Target.IsNone()) return false;
+	const Pan::Contracts::HeritageObjectId Object = Pan::Contracts::KeyToId(TCHAR_TO_UTF8(*Target.ToString()));
+	UPanCleaningToolComponent* Tools = Walker->GetTools();
+	const UWorld* World = GetWorld();
+	const int64 NowMs = World ? int64(World->GetTimeSeconds() * 1000.0) : 0;
+	if (HasAuthority())
+	{
+		Pan::Heritage::ScanRequest Request;
+		const uint32 LocalId = PlayerState ? uint32(PlayerState->GetPlayerId()) : 1u;
+		Request.Id = Pan::Contracts::CommandId{ LocalId, (Tools && Tools->NextTxSeq) ? Tools->NextTxSeq() : ++FallbackScanSeq };
+		Request.Object = Object;
+		Request.PlayerWhere = Site->ToMoonFixed(Walker->GetActorLocation());
+		Request.TimeMs = NowMs;
+		const Pan::Heritage::ScanOutcome Out = Site->HostRequestScan(Request);
+		UE_LOG(LogTemp, Display, TEXT("Patrimoine : scan de %s %s (refus %d, état %d, site traité %s)"), *Target.ToString(),
+			Out.IsAccepted() ? TEXT("accepté") : TEXT("refusé"), int32(Out.Refusal), int32(Out.Tx.Status), Out.bSiteTreated ? TEXT("oui") : TEXT("non"));
+		if (Out.IsAccepted() && Tools) Tools->RefreshEconomy();
+		return true;
+	}
+	// Client : la commande Scan part à l'hôte par la coop (Proposition : l'hôte ne refait pas le contrôle de
+	// portée, déjà fait ici ; l'événement « scan » n'est émis que pour un scan de l'hôte).
+	if (APanCleaningNet* Net = APanCleaningNet::Get(GetWorld()))
+	{
+		Pan::Contracts::TxRequest Tx;
+		Tx.Kind = Pan::Contracts::TxKind::Scan;
+		Tx.Target = Object;
+		Tx.Quantity = 1;
+		Tx.TimeMs = NowMs;
+		Net->SubmitPurchase(Tx);
+		UE_LOG(LogTemp, Display, TEXT("Patrimoine : scan de %s envoyé à l'hôte"), *Target.ToString());
+		return true;
+	}
+	return false;
 }

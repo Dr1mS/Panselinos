@@ -124,7 +124,11 @@ void APanHubActor::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (UPanEra0Subsystem* Era0 = UPanEra0Subsystem::Get(GetWorld()))
 	{
 		if (BusSink) Era0->GetBus().Unsubscribe(BusSink.Get());
-		if (Era0->GetHq() == Hq.get()) Era0->SetHq(nullptr);
+		// Fermeture du jeu ou changement de carte : ne pas rééquiper les outils (sans QG, tous les nœuds
+		// achetés deviennent livrés et Equip publie sur un bus dont des abonnés sont déjà détruits :
+		// plantage à la sortie vu au banc G). Seul un hub détruit en cours de partie rééquipe.
+		const bool bWorldEnding = EndPlayReason != EEndPlayReason::Destroyed && EndPlayReason != EEndPlayReason::RemovedFromWorld;
+		if (Era0->GetHq() == Hq.get()) Era0->SetHq(nullptr, !bWorldEnding);
 	}
 	Super::EndPlay(EndPlayReason);
 }

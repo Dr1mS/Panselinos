@@ -36,6 +36,10 @@ def echappe(texte: str) -> str:
         elif c == '"':
             sortie.append('\\"')
         elif 0x20 <= octet < 0x7F:
+            # Un chiffre juste après un échappement octal : MSVC lève C4125 (erreur dans Unreal),
+            # on coupe le littéral (« \227" "1 ») pour que le chiffre ne colle pas à l'échappement.
+            if c.isdigit() and sortie and sortie[-1].startswith("\\") and len(sortie[-1]) == 4:
+                sortie.append('" "')
             sortie.append(c)
         else:
             sortie.append("\\%03o" % octet)

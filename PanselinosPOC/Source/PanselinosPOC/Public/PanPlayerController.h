@@ -29,6 +29,8 @@ class PANSELINOSPOC_API APanPlayerController : public APlayerController
 	GENERATED_BODY()
 
 public:
+	/** E près d'un objet patrimonial visé : le scanne (Dossier Patrimoine). Vrai si un objet était visé. */
+	bool TryScanHeritage();
 	APanPlayerController();
 
 	virtual void BeginPlay() override;
@@ -77,6 +79,7 @@ private:
 	void TickCleaning(float DeltaTime);
 
 	void CycleTool();
+	uint32 FallbackScanSeq = 0x40000000u;
 	void TickSlice();
 	bool bSliceWired = false;
 	bool bVisorWired = false;

@@ -190,7 +190,15 @@ FName APanHeritageSiteActor::FindScanTarget(const FVector& ViewLocation, const F
 	{
 		if (!Object.bScannable) continue;
 		const Pan::Heritage::SiteInfo* Site = Catalog->FindSite(Object.Base.Site);
-		if (!Site || Pan::Contracts::DistanceM(Viewer, Object.Base.Where) > Site->ScanRangeM + 50.0) continue;
+		if (!Site) continue;
+		// Distance horizontale (comme le contrôle de l'hôte, WithinHorizontal) : les objets du catalogue sont à
+		// la hauteur LOLA, le joueur sur le sol Cesium (~2,5 km plus haut à Apollo 11) ; la distance 3D
+		// écartait donc tous les objets et le scan ne trouvait jamais rien.
+		const double Lv = FMath::Sqrt(Viewer.X * Viewer.X + Viewer.Y * Viewer.Y + Viewer.Z * Viewer.Z);
+		const double Lo = FMath::Sqrt(Object.Base.Where.X * Object.Base.Where.X + Object.Base.Where.Y * Object.Base.Where.Y + Object.Base.Where.Z * Object.Base.Where.Z);
+		if (Lv <= 0.0 || Lo <= 0.0) continue;
+		const double CosArc = FMath::Clamp((Viewer.X * Object.Base.Where.X + Viewer.Y * Object.Base.Where.Y + Viewer.Z * Object.Base.Where.Z) / (Lv * Lo), -1.0, 1.0);
+		if (FMath::Acos(CosArc) * Pan::Contracts::kMoonRadiusM > Site->ScanRangeM + 50.0) continue;
 		const FName Key(UTF8_TO_TCHAR(Object.Base.Key.c_str()));
 		const FVector* Where = PlacedLocations.Find(Key);
 		if (!Where) continue;

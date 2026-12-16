@@ -50,7 +50,8 @@ public:
 	 *  ne sert qu'une fois la capsule posée (IsNodeDelivered). Sans QG : l'économie elle-même. */
 	const Pan::Contracts::IEconomyAuthority* GetToolEconomy() const;
 	/** Le QG de la partie (hôte et solo), posé par APanHubActor ; nul pour le retirer. */
-	void SetHq(const Pan::Hq::HqAuthority* InHq);
+	/** bResync = false à la fermeture du monde : rééquiper les outils publierait sur un bus dont les abonnés sont déjà détruits. */
+	void SetHq(const Pan::Hq::HqAuthority* InHq, bool bResync = true);
 	const Pan::Hq::HqAuthority* GetHq() const { return Hq; }
 	/** Après une livraison (capsule posée) : les outils relisent l'économie. */
 	void ResyncTools();

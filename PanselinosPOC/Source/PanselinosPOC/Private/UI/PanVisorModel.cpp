@@ -253,6 +253,18 @@ namespace Pan::Visor
 		}
 	}
 
+	/** Distance horizontale (arc à la hauteur du joueur) : les sites du patrimoine sont à la hauteur LOLA,
+	 *  le joueur sur le sol Cesium, ~2,5 km plus haut à Apollo 11 ; la distance 3D affichait « 2,5 km »
+	 *  au pied du module. */
+	double HorizontalM(const Ct::Vec3d& From, const Ct::Vec3d& To)
+	{
+		const double Lf = std::sqrt(From.X * From.X + From.Y * From.Y + From.Z * From.Z);
+		const double Lt = std::sqrt(To.X * To.X + To.Y * To.Y + To.Z * To.Z);
+		if (Lf <= 0.0 || Lt <= 0.0) return Ct::DistanceM(From, To);
+		const double C = std::max(-1.0, std::min(1.0, (From.X * To.X + From.Y * To.Y + From.Z * To.Z) / (Lf * Lt)));
+		return std::acos(C) * Lf;
+	}
+
 	int CompassSector(double EastM, double NorthM)
 	{
 		const double AE = std::fabs(EastM);
@@ -1354,7 +1366,7 @@ namespace Pan::Visor
 			M.ColorIndex = Color;
 			M.bLarge = bLarge || bPulse;
 			M.bPulse = bPulse;
-			M.DistanceM = Ct::DistanceM(In.Position, Where);
+			M.DistanceM = Kind == CompassKind::Heritage ? HorizontalM(In.Position, Where) : Ct::DistanceM(In.Position, Where);
 			M.RelativeDeg = WrapDeg(BearingDeg(In.Position, Where) - C.HeadingDeg);
 			if (std::fabs(M.RelativeDeg) > Half)
 			{
@@ -1406,7 +1418,7 @@ namespace Pan::Visor
 		}
 		for (const Ct::HeritageSite& S : Sites)
 		{
-			if (Ct::DistanceM(In.Position, S.Center) > H.HeritageCompassM) continue;
+			if (HorizontalM(In.Position, S.Center) > H.HeritageCompassM) continue;
 			Add(CompassKind::Heritage, S.Site, S.Center, SiteName(S.Site), 0, -1, false, false, false, false);
 		}
 

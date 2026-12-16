@@ -73,10 +73,10 @@ const Pan::Contracts::IEconomyAuthority* UPanEra0Subsystem::GetToolEconomy() con
 	return Economy ? static_cast<const Pan::Contracts::IEconomyAuthority*>(ToolEconomy.Get()) : nullptr;
 }
 
-void UPanEra0Subsystem::SetHq(const Pan::Hq::HqAuthority* InHq)
+void UPanEra0Subsystem::SetHq(const Pan::Hq::HqAuthority* InHq, bool bResync)
 {
 	Hq = InHq;
-	ResyncTools();
+	if (bResync) ResyncTools();
 }
 
 void UPanEra0Subsystem::ResyncTools()
