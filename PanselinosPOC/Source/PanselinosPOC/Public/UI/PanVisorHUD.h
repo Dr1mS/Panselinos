@@ -115,6 +115,7 @@ public:
 
 	/** Banc (scénario P) : mêmes commandes que les boutons « Acheter » et « Équiper » de la Matrice. */
 	void BenchBuy() { OnBuy(); }
+	void BenchSelect(uint32 Node) { OnSelectNode(Node); }
 	void BenchEquip(uint8 Tool) { OnEquip(Tool); }
 
 private:

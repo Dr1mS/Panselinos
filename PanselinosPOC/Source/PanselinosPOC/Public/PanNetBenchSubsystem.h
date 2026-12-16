@@ -70,6 +70,12 @@ private:
 		int32 TlPhase = 0;
 		double TlAt = 0.0;
 		int32 TlFrame = 0;
+		FString NextKey;
+		double LaneLenM = 36.0;
+		double StripM = 40.0;
+		uint32 SlotJob = 0;
+		double SlotRetryAt = 0.0;
+		struct FSavedLane { FVector Origin = FVector::ZeroVector; int32 Block = 0; int32 Lane = 0; double Offset = 0.0; double Progress = 0.0; bool bBack = false; } Saved;
 	} Bot;
 	FVector GearJumpStart = FVector::ZeroVector;
 	double GearJumpPeak = 0.0;
