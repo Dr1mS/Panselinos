@@ -104,6 +104,15 @@ void APanCleaningNet::BeginPlay()
 		Cfg.QuartersPerPass[I + 1] = uint8(FMath::Clamp(Balance.QuartersPerPass[I], 1, 4));
 	}
 	State = MakeShared<Pan::Cleanliness::CleanlinessAuthority>(Cfg);
+	// Événements de l'autorité (hôte) : premier_m2, palier_surface, refus de E0-1 (zone interdite…). Sans
+	// ce branchement, ni la visière, ni P.É.N.É.L.O.P.E., ni la télémétrie ne voyaient le premier m².
+	if (Cfg.bAuthority)
+	{
+		if (UPanEra0Subsystem* Era0 = UPanEra0Subsystem::Get(GetWorld()))
+		{
+			State->SetEventSink(&Era0->GetBus());
+		}
+	}
 	// Ressenti du nettoyage (PR 15) : le creusé lit ce masque et prédit les passages du joueur local.
 	if (UPanCleanFeelSubsystem* Feel = UPanCleanFeelSubsystem::Get(GetWorld()))
 	{
@@ -232,6 +241,7 @@ struct APanCleaningNet::FCoop final : public Pan::Coop::IClientListener
 
 void APanCleaningNet::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (State) State->SetEventSink(nullptr);
 	if (Coop && Coop->RelaySubscribed)
 	{
 		if (UPanEra0Subsystem* Era0 = UPanEra0Subsystem::Get(GetWorld()))
